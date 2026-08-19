@@ -33,6 +33,37 @@ function locClient(loc) { return byId('CLIENTS', (loc['Client'] || [])[0]); }
 function locMachine(loc) { return byId('FLOTTE', (loc['Machine envoyée'] || [])[0]); }
 function firstName(client) { return client ? (client['Nom'] || '').split(' ')[0] : ''; }
 
+// Décalage d'une date YYYY-MM-DD de n jours (midi local pour éviter les surprises de fuseau)
+function shiftYmd(iso, n) {
+  const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+// Fenêtre logistique d'une location : envoi J-3 -> retour attendu J+2
+function locWindow(l) {
+  const s = l['Date début'], e = l['Date retour effective'] || l['Date fin prévue'];
+  return s && e ? [shiftYmd(s, -3), shiftYmd(e, 2)] : null;
+}
+function machineBusy(mid, loc) {
+  const w = locWindow(loc);
+  if (!w) return false;
+  return DB.LOCATIONS.some(l => {
+    if (l.id === loc.id || CLOSED.includes(l['Étape'] || '')) return false;
+    if ((l['Machine envoyée'] || [])[0] !== mid) return false;
+    const v = locWindow(l);
+    return v && v[0] <= w[1] && w[0] <= v[1];
+  });
+}
+// Suggestion : machine du bon modèle, libre sur la fenêtre, la moins utilisée (répartition d'usage)
+function suggestMachine(loc) {
+  const model = loc['Modèle commandé'];
+  const cands = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && m['Statut'] !== 'Vendu'
+    && (!model || m['Modèle'] === model) && !machineBusy(m.id, loc));
+  if (!cands.length) return null;
+  const usage = id => DB.LOCATIONS.filter(l => (l['Machine envoyée'] || [])[0] === id).length;
+  cands.sort((a, b) => usage(a.id) - usage(b.id) || (a['Nom'] || '').localeCompare(b['Nom'] || ''));
+  return cands[0];
+}
+
 async function api(path, options) {
   const res = await fetch(path, options);
   const body = await res.json().catch(() => ({}));
@@ -98,6 +129,9 @@ function renderPlanning() {
   $('#range-label').textContent = `${fmtDay(days[0])} - ${fmtDay(days[days.length - 1])}`;
 
   const machines = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && m['Statut'] !== 'Vendu');
+  const MODEL_RANK = { go: 0, pro: 1, carbon: 2, ultra: 3 };
+  const rankOf = m => { const t = ((m['Modèle'] || '') + ' ' + (m['Nom'] || '')).toLowerCase(); for (const k in MODEL_RANK) if (t.includes(k)) return MODEL_RANK[k]; return 9; };
+  machines.sort((a, b) => rankOf(a) - rankOf(b) || (a['Nom'] || '').localeCompare(b['Nom'] || '', 'fr', { numeric: true }));
   const rows = machines.map(m => ({ key: m.id, label: m['Nom'], sub: m['Statut'] || '', locs: [] }));
   const unassigned = { key: '_none', label: 'Non attribué', sub: 'machine à identifier', locs: [] };
 
@@ -115,7 +149,7 @@ function renderPlanning() {
     const laneEnds = [];
     row.locs.sort((a, b) => a['Date début'].localeCompare(b['Date début']));
     for (const loc of row.locs) {
-      const s = loc['Date début'], e = loc['Date retour effective'] || loc['Date fin prévue'];
+      const s = shiftYmd(loc['Date début'], -3), e = shiftYmd(loc['Date retour effective'] || loc['Date fin prévue'], 2);
       let lane = laneEnds.findIndex(end => end < s);
       if (lane === -1) { lane = laneEnds.length; laneEnds.push(e); } else laneEnds[lane] = e;
       loc._lane = lane;
@@ -142,17 +176,28 @@ function renderPlanning() {
         for (const loc of row.locs) {
           const s = startOfDay(new Date(loc['Date début'] + 'T00:00:00'));
           const e = startOfDay(new Date((loc['Date retour effective'] || loc['Date fin prévue']) + 'T00:00:00'));
-          const startIdx = Math.max(0, Math.round((s - rangeStart) / 86400000));
-          const endIdx = Math.min(RANGE_DAYS - 1, Math.round((e - rangeStart) / 86400000));
-          if (endIdx < 0 || startIdx > RANGE_DAYS - 1) continue;
+          const rawStart = Math.round((s - rangeStart) / 86400000);
+          const rawEnd = Math.round((e - rangeStart) / 86400000);
+          if (rawEnd + 2 < 0 || rawStart - 3 > RANGE_DAYS - 1) continue;
+          const startIdx = Math.max(0, rawStart);
+          const endIdx = Math.min(RANGE_DAYS - 1, rawEnd);
           const span = endIdx - startIdx + 1;
           const color = stepColor(loc);
           const done = color === 'var(--bar-done)' ? ' done' : '';
           const client = locClient(loc);
           const top = PAD + (loc._lane || 0) * (BAR_H + BAR_GAP);
-          inner += `<span class="g-bar${done}" data-loc="${loc.id}" title="${esc(loc['Référence'])}" ` +
-            `style="left:calc(${startIdx} * 100%); width:calc(${span} * 100% - 4px); top:${top}px; background:${color}">` +
-            `${esc(firstName(client) || loc['Référence'] || '')}</span>`;
+          const ghost = (a, b, label) => `<span class="g-ghost" title="${label}" style="left:calc(${a} * 100%); width:calc(${b - a + 1} * 100% - 4px); top:${top}px"></span>`;
+          if (!CLOSED.includes(loc['Étape'] || '')) {
+            const shipA = Math.max(0, rawStart - 3), shipB = Math.min(RANGE_DAYS - 1, rawStart - 1);
+            if (shipB >= shipA && rawStart - 1 >= 0) inner += ghost(shipA, shipB, 'Envoi conseillé (J-3)');
+            const retA = Math.max(0, rawEnd + 1), retB = Math.min(RANGE_DAYS - 1, rawEnd + 2);
+            if (retB >= retA && rawEnd + 2 >= 0) inner += ghost(retA, retB, 'Retour attendu (J+2)');
+          }
+          if (rawEnd >= 0 && rawStart <= RANGE_DAYS - 1) {
+            inner += `<span class="g-bar${done}" data-loc="${loc.id}" title="${esc(loc['Référence'])}" ` +
+              `style="left:calc(${startIdx} * 100%); width:calc(${span} * 100% - 4px); top:${top}px; background:${color}">` +
+              `${esc((client && client['Nom']) || loc['Référence'] || '')}</span>`;
+          }
         }
       }
       html += `<div class="g-cell g-row-bg${wk}"${rowStyle}>${inner}</div>`;
@@ -165,7 +210,8 @@ function renderPlanning() {
   $('#gantt-legend').innerHTML = [
     ['var(--bar-live)', 'En cours'], ['var(--bar-future)', 'À venir / préparation'],
     ['var(--bar-done)', 'Retour reçu / clôturée'], ['var(--bar-late)', 'Retard / anomalie'],
-  ].map(([c, l]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>`).join('');
+  ].map(([c, l]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>`).join('') +
+    '<span><span class="sw sw-ghost"></span>Envoi conseillé (J-3) · retour attendu (J+2)</span>';
 }
 
 /* ------------------ PIPELINE ------------------ */
@@ -322,9 +368,12 @@ function openDrawer(locId) {
         <div class="field"><label>Machine envoyée</label>
           <select data-machine>
             <option value="">(non attribuée)</option>
-            ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette').map(m =>
-              `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''}>${esc(m['Nom'])}</option>`).join('')}
+            ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && (m['Statut'] !== 'Vendu' || (machine && machine.id === m.id))).map(m => {
+              const busy = machineBusy(m.id, loc) && !(machine && machine.id === m.id);
+              return `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(m['Nom'])}${busy ? ' — occupée' : ''}</option>`;
+            }).join('')}
           </select>
+          <div id="machine-hint"></div>
         </div>
         ${drawerField(loc, 'Date début', 'date')}
         ${drawerField(loc, 'Date fin prévue', 'date')}
@@ -380,6 +429,17 @@ function openDrawer(locId) {
   };
   $('#sms-template').addEventListener('change', updatePreview);
   updatePreview();
+
+  const hintEl = $('#machine-hint');
+  if (hintEl && !machine) {
+    const sug = suggestMachine(loc);
+    if (sug) {
+      hintEl.innerHTML = `<button type="button" class="btn" id="use-sug">Suggestion : ${esc(sug['Nom'])}</button>`;
+      $('#use-sug').addEventListener('click', () => { $('[data-machine]', drawer).value = sug.id; });
+    } else if (loc['Date début']) {
+      hintEl.innerHTML = `<span class="hint-alert">Alerte : aucune ${esc(loc['Modèle commandé'] || 'machine')} libre sur ces dates</span>`;
+    }
+  }
 
   $('#sms-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#sms-preview').textContent); toast('Texte copié.'); }

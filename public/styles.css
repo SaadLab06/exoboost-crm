@@ -164,3 +164,10 @@ button, input, select, textarea { font-family: inherit; }
   h1 { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* fenêtres logistiques (envoi J-3 / retour J+2) + suggestion machine */
+.g-ghost { position: absolute; height: 30px; border: 1.5px dashed var(--grey-400); border-radius: var(--radius-sm); z-index: 2; opacity: .75; pointer-events: none; }
+.legend .sw-ghost { background: transparent; border: 1.5px dashed var(--grey-400); }
+#machine-hint { margin-top: 6px; }
+#machine-hint .btn { font-size: 12px; padding: 4px 10px; }
+.hint-alert { color: var(--danger); font-size: 12px; font-weight: 600; }
