@@ -1,0 +1,23 @@
+# Deploiement sur srv1048592 (Hostinger) derriere le Traefik existant.
+# URL : https://exoboost.srv1048592.hstgr.cloud (basic auth via APP_USER/APP_PASS du .env)
+# Usage : docker compose -f docker-compose.vps.yml up -d --build
+services:
+  crm:
+    build: .
+    container_name: exoboost-crm
+    restart: unless-stopped
+    env_file: .env
+    mem_limit: 512m
+    memswap_limit: 512m
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.exoboost.rule=Host(`exoboost.srv1048592.hstgr.cloud`)
+      - traefik.http.routers.exoboost.entrypoints=websecure
+      - traefik.http.routers.exoboost.tls=true
+      - traefik.http.routers.exoboost.tls.certresolver=mytlschallenge
+      - traefik.http.services.exoboost.loadbalancer.server.port=3010
+
+networks:
+  default:
+    name: root_default
+    external: true

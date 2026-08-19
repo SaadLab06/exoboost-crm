@@ -1,0 +1,455 @@
+/* CRM Locations Exoboost - front minimal */
+'use strict';
+
+const STEPS = [
+  '1. Commande', '2. Contrat', '3. Préparation', '4. Expédié', '5. En location',
+  '6. Rappel J-24h envoyé', '7. Retour déposé', '8. Retour reçu / contrôle', '9. Clôturée',
+  'Anomalie réception (5.1)', 'Retard retour (7.1)', 'Litige état (9.1)', 'Annulée',
+];
+const CLOSED = ['9. Clôturée', 'Annulée'];
+const ALERT_STEPS = ['Anomalie réception (5.1)', 'Retard retour (7.1)', 'Litige état (9.1)'];
+
+const DB = { FLOTTE: [], CLIENTS: [], LOCATIONS: [], COMMUNICATIONS: [], CONTROLES: [], MODELES: [] };
+let rangeStart = addDays(startOfDay(new Date()), -7);
+const RANGE_DAYS = 28;
+let currentClientId = null;
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function fmtDay(d) { return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }); }
+function fmtDate(iso) { return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR') : ''; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+function byId(table, id) { return DB[table].find(r => r.id === id); }
+function locClient(loc) { return byId('CLIENTS', (loc['Client'] || [])[0]); }
+function locMachine(loc) { return byId('FLOTTE', (loc['Machine envoyée'] || [])[0]); }
+function firstName(client) { return client ? (client['Nom'] || '').split(' ')[0] : ''; }
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+  return body;
+}
+
+async function load() {
+  $('#loading').hidden = false; $('#error').hidden = true;
+  try {
+    // Synchro Shopify -> Airtable avant lecture (ne bloque pas l'affichage si elle échoue).
+    try { const s = await api('/api/sync-shopify', { method: 'POST' }); if (s.locCreated || s.locUpdated) toast(`Shopify : ${s.locCreated} nouvelle(s) location(s), ${s.locUpdated} mise(s) à jour.`); }
+    catch (e) { toast(`Synchro Shopify impossible : ${e.message}`); }
+    const data = await api('/api/bootstrap');
+    Object.assign(DB, data);
+    $('#loading').hidden = true;
+    renderAll();
+  } catch (e) {
+    $('#loading').hidden = true;
+    const err = $('#error');
+    err.hidden = false;
+    err.textContent = `Impossible de charger les données : ${e.message}. Vérifie la clé Airtable côté serveur puis clique sur Actualiser.`;
+  }
+}
+
+async function patchRecord(table, id, fields) {
+  const rec = await api(`/api/records/${table}/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields }),
+  });
+  const local = byId(table, id);
+  if (local) Object.assign(local, rec);
+  return rec;
+}
+
+async function createRecord(table, fields) {
+  const rec = await api(`/api/records/${table}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields }),
+  });
+  DB[table].push(rec);
+  return rec;
+}
+
+/* ------------------ PLANNING ------------------ */
+function stepColor(loc) {
+  const step = loc['Étape'] || '';
+  const today = startOfDay(new Date());
+  if (ALERT_STEPS.includes(step)) return 'var(--bar-late)';
+  if (CLOSED.includes(step) || step.startsWith('8')) return 'var(--bar-done)';
+  const end = loc['Date fin prévue'] ? startOfDay(new Date(loc['Date fin prévue'] + 'T00:00:00')) : null;
+  if (step === '5. En location' || step === '6. Rappel J-24h envoyé' || step === '7. Retour déposé') {
+    if (end && end < today && step !== '7. Retour déposé') return 'var(--bar-late)';
+    return 'var(--bar-live)';
+  }
+  return 'var(--bar-future)';
+}
+
+function renderPlanning() {
+  const gantt = $('#gantt');
+  const days = [...Array(RANGE_DAYS)].map((_, i) => addDays(rangeStart, i));
+  const today = startOfDay(new Date());
+  $('#range-label').textContent = `${fmtDay(days[0])} - ${fmtDay(days[days.length - 1])}`;
+
+  const machines = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && m['Statut'] !== 'Vendu');
+  const rows = machines.map(m => ({ key: m.id, label: m['Nom'], sub: m['Statut'] || '', locs: [] }));
+  const unassigned = { key: '_none', label: 'Non attribué', sub: 'machine à identifier', locs: [] };
+
+  for (const loc of DB.LOCATIONS) {
+    if (!loc['Date début'] || !loc['Date fin prévue']) continue;
+    const mid = (loc['Machine envoyée'] || [])[0];
+    const row = rows.find(r => r.key === mid) || unassigned;
+    row.locs.push(loc);
+  }
+  if (unassigned.locs.length) rows.push(unassigned);
+
+  // Sous-lignes : des locations qui se chevauchent dans une même ligne (typiquement "Non attribué") sont empilées.
+  const BAR_H = 30, BAR_GAP = 6, PAD = 10;
+  for (const row of rows) {
+    const laneEnds = [];
+    row.locs.sort((a, b) => a['Date début'].localeCompare(b['Date début']));
+    for (const loc of row.locs) {
+      const s = loc['Date début'], e = loc['Date retour effective'] || loc['Date fin prévue'];
+      let lane = laneEnds.findIndex(end => end < s);
+      if (lane === -1) { lane = laneEnds.length; laneEnds.push(e); } else laneEnds[lane] = e;
+      loc._lane = lane;
+    }
+    row.height = PAD * 2 + Math.max(1, laneEnds.length) * BAR_H + Math.max(0, laneEnds.length - 1) * BAR_GAP;
+  }
+
+  const cols = `220px repeat(${RANGE_DAYS}, minmax(34px, 1fr))`;
+  let html = `<div class="gantt-grid" style="grid-template-columns:${cols}">`;
+  html += `<div class="g-cell g-head"></div>`;
+  for (const d of days) {
+    const wk = [0, 6].includes(d.getDay()) ? ' weekend' : '';
+    const isT = d.getTime() === today.getTime() ? ' is-today' : '';
+    html += `<div class="g-cell g-head${wk}${isT}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span><span class="dnum">${d.getDate()}</span></div>`;
+  }
+  for (const row of rows) {
+    const rowStyle = ` style="min-height:${row.height}px"`;
+    html += `<div class="g-cell g-machine"${rowStyle}><span class="m-name">${esc(row.label)}</span><span class="m-status">${esc(row.sub)}</span></div>`;
+    for (let i = 0; i < RANGE_DAYS; i++) {
+      const d = days[i];
+      const wk = [0, 6].includes(d.getDay()) ? ' weekend' : '';
+      let inner = d.getTime() === today.getTime() ? '<span class="g-today-line"></span>' : '';
+      if (i === 0) {
+        for (const loc of row.locs) {
+          const s = startOfDay(new Date(loc['Date début'] + 'T00:00:00'));
+          const e = startOfDay(new Date((loc['Date retour effective'] || loc['Date fin prévue']) + 'T00:00:00'));
+          const startIdx = Math.max(0, Math.round((s - rangeStart) / 86400000));
+          const endIdx = Math.min(RANGE_DAYS - 1, Math.round((e - rangeStart) / 86400000));
+          if (endIdx < 0 || startIdx > RANGE_DAYS - 1) continue;
+          const span = endIdx - startIdx + 1;
+          const color = stepColor(loc);
+          const done = color === 'var(--bar-done)' ? ' done' : '';
+          const client = locClient(loc);
+          const top = PAD + (loc._lane || 0) * (BAR_H + BAR_GAP);
+          inner += `<span class="g-bar${done}" data-loc="${loc.id}" title="${esc(loc['Référence'])}" ` +
+            `style="left:calc(${startIdx} * 100%); width:calc(${span} * 100% - 4px); top:${top}px; background:${color}">` +
+            `${esc(firstName(client) || loc['Référence'] || '')}</span>`;
+        }
+      }
+      html += `<div class="g-cell g-row-bg${wk}"${rowStyle}>${inner}</div>`;
+    }
+  }
+  html += `</div>`;
+  gantt.innerHTML = html;
+  $$('.g-bar', gantt).forEach(b => b.addEventListener('click', () => openDrawer(b.dataset.loc)));
+
+  $('#gantt-legend').innerHTML = [
+    ['var(--bar-live)', 'En cours'], ['var(--bar-future)', 'À venir / préparation'],
+    ['var(--bar-done)', 'Retour reçu / clôturée'], ['var(--bar-late)', 'Retard / anomalie'],
+  ].map(([c, l]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>`).join('');
+}
+
+/* ------------------ PIPELINE ------------------ */
+function renderPipeline() {
+  const hideClosed = $('#hide-closed').checked;
+  const kanban = $('#kanban');
+  kanban.innerHTML = '';
+  for (const step of STEPS) {
+    if (hideClosed && CLOSED.includes(step)) continue;
+    const locs = DB.LOCATIONS.filter(l => (l['Étape'] || '') === step);
+    if (!locs.length && (ALERT_STEPS.includes(step) || CLOSED.includes(step))) continue;
+    const col = document.createElement('div');
+    col.className = 'kb-col' + (ALERT_STEPS.includes(step) ? ' alert' : '');
+    col.innerHTML = `<div class="kb-col-head"><span>${esc(step)}</span><span class="count">${locs.length}</span></div><div class="kb-cards"></div>`;
+    const wrap = $('.kb-cards', col);
+    for (const loc of locs) {
+      const client = locClient(loc);
+      const machine = locMachine(loc);
+      const card = document.createElement('div');
+      card.className = 'kb-card';
+      card.innerHTML = `
+        <div class="ref">${esc(loc['Référence'] || '')}</div>
+        <div class="meta">${esc(client ? client['Nom'] : '')} · ${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}</div>
+        ${machine ? `<div class="mach">${esc(machine['Nom'])}</div>` : '<div class="mach" style="color:var(--warn)">machine non attribuée</div>'}
+        ${loc['Notes'] ? `<div class="flag">Note à lire</div>` : ''}`;
+      card.addEventListener('click', () => openDrawer(loc.id));
+      wrap.appendChild(card);
+    }
+    kanban.appendChild(col);
+  }
+}
+
+/* ------------------ CLIENTS ------------------ */
+function renderClients() {
+  const q = ($('#client-search').value || '').toLowerCase();
+  const ul = $('#client-ul');
+  ul.innerHTML = '';
+  const clients = DB.CLIENTS
+    .filter(c => (c['Nom'] || '').toLowerCase().includes(q))
+    .sort((a, b) => (a['Nom'] || '').localeCompare(b['Nom'] || ''));
+  for (const c of clients) {
+    const nb = DB.LOCATIONS.filter(l => (l['Client'] || []).includes(c.id)).length;
+    const li = document.createElement('li');
+    li.className = c.id === currentClientId ? 'active' : '';
+    li.innerHTML = `${esc(c['Nom'])}<span class="sub">${nb} location${nb > 1 ? 's' : ''}</span>`;
+    li.addEventListener('click', () => { currentClientId = c.id; renderClients(); renderClientDetail(); });
+    ul.appendChild(li);
+  }
+}
+
+function clientField(c, name, type = 'text') {
+  return `<div class="field"><label>${esc(name)}</label>
+    <input type="${type}" data-cf="${esc(name)}" value="${esc(c[name] || '')}"></div>`;
+}
+
+function renderClientDetail() {
+  const root = $('#client-detail');
+  const c = byId('CLIENTS', currentClientId);
+  if (!c) { root.innerHTML = '<div class="center-msg">Sélectionne un client.</div>'; return; }
+  const locs = DB.LOCATIONS.filter(l => (l['Client'] || []).includes(c.id));
+  const comms = DB.COMMUNICATIONS.filter(m => (m['Client'] || []).includes(c.id) || locs.some(l => (m['Location'] || []).includes(l.id)));
+  root.innerHTML = `
+    <div class="card">
+      <h2>${esc(c['Nom'])}</h2>
+      <div class="field-grid">
+        ${clientField(c, 'Téléphone', 'tel')}
+        ${clientField(c, 'Email', 'email')}
+        ${clientField(c, 'Société')}
+      </div>
+      <div class="field" style="margin-top:10px"><label>Notes</label>
+        <textarea data-cf="Notes">${esc(c['Notes'] || '')}</textarea></div>
+      <div style="margin-top:10px"><button class="btn primary" id="save-client">Enregistrer la fiche</button></div>
+    </div>
+    <div class="card">
+      <h2>Locations (${locs.length})</h2>
+      ${locs.map(l => `
+        <div class="row-line" data-loc="${l.id}">
+          <span class="r-main">${esc(l['Référence'])}</span>
+          <span class="r-sub">${fmtDate(l['Date début'])} → ${fmtDate(l['Date fin prévue'])}</span>
+          <span class="badge ${badgeClass(l['Étape'])}">${esc(l['Étape'] || '')}</span>
+        </div>`).join('') || '<div class="r-sub">Aucune location.</div>'}
+    </div>
+    <div class="card">
+      <h2>Communications (${comms.length})</h2>
+      ${comms.sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || '')).map(m => `
+        <div class="comm-item">
+          <div class="c-head"><span class="badge">${esc(m['Canal'] || '')}</span>
+            <span>${m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : ''}</span>
+            <span>${esc(m['Statut'] || '')}</span></div>
+          <div>${esc(m['Contenu'] || m['Titre'] || '')}</div>
+        </div>`).join('') || '<div class="r-sub">Aucune communication enregistrée.</div>'}
+    </div>`;
+  $('#save-client').addEventListener('click', async () => {
+    const fields = {};
+    $$('[data-cf]', root).forEach(el => { fields[el.dataset.cf] = el.value; });
+    try { await patchRecord('CLIENTS', c.id, fields); toast('Fiche client enregistrée.'); }
+    catch (e) { toast(`Erreur : ${e.message}`); }
+  });
+  $$('.row-line[data-loc]', root).forEach(r => r.addEventListener('click', () => openDrawer(r.dataset.loc)));
+}
+
+function badgeClass(step) {
+  if (!step) return '';
+  if (ALERT_STEPS.includes(step)) return 'balert';
+  if (step.startsWith('9')) return 'b9';
+  return 'b5';
+}
+
+/* ------------------ DRAWER LOCATION ------------------ */
+function fillTemplate(text, loc) {
+  const client = locClient(loc);
+  const machine = locMachine(loc);
+  const vars = {
+    prenom: firstName(client) || '(prénom)',
+    modele: machine ? machine['Modèle'] : (loc['Modèle commandé'] || '(modèle)'),
+    date_debut: fmtDate(loc['Date début']) || '(date début)',
+    date_fin: fmtDate(loc['Date fin prévue']) || '(date fin)',
+    adresse_point_relais: loc['Point relais'] || '(point relais)',
+    montant_caution: loc['Caution'] ?? '(caution)',
+  };
+  return text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
+}
+
+function drawerField(loc, name, type = 'text') {
+  const val = loc[name] ?? '';
+  return `<div class="field"><label>${esc(name)}</label>
+    <input type="${type}" data-lf="${esc(name)}" value="${esc(val)}"></div>`;
+}
+
+function openDrawer(locId) {
+  const loc = byId('LOCATIONS', locId);
+  if (!loc) return;
+  const client = locClient(loc);
+  const machine = locMachine(loc);
+  const drawer = $('#drawer');
+  const comms = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id));
+  const controles = DB.CONTROLES.filter(k => (k['Location'] || []).includes(loc.id));
+
+  drawer.innerHTML = `
+    <div class="drawer-head">
+      <div>
+        <h2>${esc(loc['Référence'] || '')}</h2>
+        <div class="r-sub">${esc(client ? client['Nom'] : '')}${client && client['Téléphone'] ? ' · ' + esc(client['Téléphone']) : ''}</div>
+      </div>
+      <button class="btn ghost" id="drawer-close">Fermer</button>
+    </div>
+    ${loc['Notes'] ? `<div class="note-flag">${esc(loc['Notes'])}</div>` : ''}
+    <section>
+      <h3>Suivi</h3>
+      <div class="field-grid">
+        <div class="field"><label>Étape</label>
+          <select data-lf="Étape">${STEPS.map(s => `<option ${s === loc['Étape'] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>Machine envoyée</label>
+          <select data-machine>
+            <option value="">(non attribuée)</option>
+            ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette').map(m =>
+              `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''}>${esc(m['Nom'])}</option>`).join('')}
+          </select>
+        </div>
+        ${drawerField(loc, 'Date début', 'date')}
+        ${drawerField(loc, 'Date fin prévue', 'date')}
+        ${drawerField(loc, 'Date retour effective', 'date')}
+        ${drawerField(loc, 'N° suivi aller')}
+        ${drawerField(loc, 'N° suivi retour')}
+        ${drawerField(loc, 'Point relais')}
+        <div class="field"><label>Caution remboursée</label>
+          <select data-lf="Caution remboursée">
+            <option value=""></option>
+            ${['Oui', 'Non', 'Partielle'].map(o => `<option ${o === loc['Caution remboursée'] ? 'selected' : ''}>${o}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Notes</label>
+        <textarea data-lf="Notes">${esc(loc['Notes'] || '')}</textarea></div>
+      <div style="margin-top:10px"><button class="btn primary" id="save-loc">Enregistrer</button></div>
+    </section>
+    <section>
+      <h3>SMS à envoyer</h3>
+      <div class="field"><label>Modèle</label>
+        <select id="sms-template">
+          ${DB.MODELES.filter(t => t['Canal'] === 'SMS').map(t => `<option value="${t.id}">${esc(t['Nom'])}</option>`).join('')}
+        </select>
+      </div>
+      <div class="sms-preview" id="sms-preview"></div>
+      <div class="sms-actions">
+        <button class="btn" id="sms-copy">Copier le texte</button>
+        <button class="btn primary" id="sms-sent">Marquer envoyé</button>
+      </div>
+    </section>
+    <section>
+      <h3>Communications (${comms.length})</h3>
+      ${comms.sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || '')).map(m => `
+        <div class="comm-item">
+          <div class="c-head"><span class="badge">${esc(m['Canal'] || '')}</span>
+            <span>${m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : ''}</span>
+            <span>${esc(m['Statut'] || '')}</span></div>
+          <div>${esc(m['Contenu'] || m['Titre'] || '')}</div>
+        </div>`).join('') || '<div class="r-sub">Aucune pour l\'instant.</div>'}
+    </section>
+    <section>
+      <h3>Contrôles liés (${controles.length})</h3>
+      ${controles.map(k => `
+        <div class="row-line"><span class="r-main">${esc(k['Titre'] || k['Type'] || '')}</span>
+          <span class="r-sub">${fmtDate(k['Date'])} · ${esc(k['Réalisé par'] || '')}</span>
+          <span class="badge">${esc(k['Statut global'] || '')}</span></div>`).join('') || '<div class="r-sub">Aucun contrôle saisi.</div>'}
+    </section>`;
+
+  const updatePreview = () => {
+    const t = byId('MODELES', $('#sms-template').value);
+    $('#sms-preview').textContent = t ? fillTemplate(t['Texte'] || '', loc) : '';
+  };
+  $('#sms-template').addEventListener('change', updatePreview);
+  updatePreview();
+
+  $('#sms-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#sms-preview').textContent); toast('Texte copié.'); }
+    catch { toast('Copie impossible, sélectionne le texte à la main.'); }
+  });
+
+  $('#sms-sent').addEventListener('click', async () => {
+    const t = byId('MODELES', $('#sms-template').value);
+    if (!t) return;
+    try {
+      await createRecord('COMMUNICATIONS', {
+        'Titre': `${t['Nom']} - ${loc['Référence'] || ''}`,
+        'Canal': 'SMS',
+        'Statut': 'Envoyé',
+        'Date': new Date().toISOString(),
+        'Contenu': $('#sms-preview').textContent,
+        'Location': [loc.id],
+        'Client': client ? [client.id] : [],
+      });
+      toast('SMS enregistré comme envoyé.');
+      openDrawer(loc.id);
+    } catch (e) { toast(`Erreur : ${e.message}`); }
+  });
+
+  $('#save-loc').addEventListener('click', async () => {
+    const fields = {};
+    $$('[data-lf]', drawer).forEach(el => {
+      fields[el.dataset.lf] = el.value === '' ? null : el.value;
+    });
+    const mSel = $('[data-machine]', drawer);
+    fields['Machine envoyée'] = mSel.value ? [mSel.value] : [];
+    try {
+      await patchRecord('LOCATIONS', loc.id, fields);
+      toast('Location enregistrée.');
+      renderAll();
+      openDrawer(loc.id);
+    } catch (e) { toast(`Erreur : ${e.message}`); }
+  });
+
+  $('#drawer-close').addEventListener('click', closeDrawer);
+  $('#drawer-backdrop').hidden = false;
+  drawer.hidden = false;
+}
+
+function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
+
+/* ------------------ NAV / INIT ------------------ */
+function renderAll() {
+  renderPlanning();
+  renderPipeline();
+  renderClients();
+  renderClientDetail();
+}
+
+function showView(name) {
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === name));
+  $$('.view').forEach(v => { v.hidden = v.id !== `view-${name}`; });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('#today-label').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $$('.tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.view)));
+  $('#refresh').addEventListener('click', load);
+  $('#hide-closed').addEventListener('change', renderPipeline);
+  $('#client-search').addEventListener('input', renderClients);
+  $('#range-prev').addEventListener('click', () => { rangeStart = addDays(rangeStart, -7); renderPlanning(); });
+  $('#range-next').addEventListener('click', () => { rangeStart = addDays(rangeStart, 7); renderPlanning(); });
+  $('#range-today').addEventListener('click', () => { rangeStart = addDays(startOfDay(new Date()), -7); renderPlanning(); });
+  $('#drawer-backdrop').addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  showView('planning');
+  load();
+});

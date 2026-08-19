@@ -1,0 +1,8 @@
+services:
+  crm:
+    build: .
+    container_name: exoboost-crm
+    restart: unless-stopped
+    ports:
+      - "3010:3010"
+    env_file: .env
