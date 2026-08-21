@@ -1,0 +1,199 @@
+# CRM Exoboost — état au 21 août 2026
+
+Reprise de contexte pour une nouvelle session. Lire en entier avant de toucher au code.
+
+---
+
+## 1. Ce que c'est
+
+CRM de location d'exosquelettes, Express + Airtable, déployé en Docker sur un VPS Hostinger.
+Il lit les commandes Shopify et les pousse dans Airtable, et sert une interface de suivi.
+
+- **Code** : `E:/Saad/shopify/crm-exoboost/` — git, remote `github.com/SaadLab06/exoboost-crm` (privé), branche `master`
+- **Live** : https://exoboost.srv1048592.hstgr.cloud
+- **Base Airtable** : `CRM Locations EXOBOOST` — `app7tXpjXMPS5vRni`, 6 tables
+- **Boutique Shopify** : `exoskeletonworld`
+- Dernier commit à la rédaction : `f4390af`
+
+Le thème Shopify est un projet séparé, dans `E:/Saad/shopify/full store files/`. **Toujours éditer
+`full store files/`, jamais `current/`** : seul le premier est déployé. Demander à l'utilisateur de
+puller depuis l'admin Shopify avant d'éditer, il modifie les fichiers en direct dans l'admin.
+
+---
+
+## 2. Accès (valeurs jamais dans git)
+
+| Quoi | Où | État |
+|---|---|---|
+| Airtable PAT, Shopify creds, basic auth | `crm-exoboost/.env` (gitignored) | OK |
+| Airtable, niveau de permission | compte utilisateur sur la base | **`create`** depuis le 21/08, l'écriture de schéma marche |
+| Shopify Admin API | app « CRM Sync », client credentials | **lecture seule** : `read_orders`, `read_customers` |
+| SSH VPS | alias `exoboost` dans `~/.ssh/config`, clé `~/.ssh/exoboost_vps` | OK, sans passphrase |
+| n8n `srv1048592` (webhook `/webhook/rent`) | MCP `n8n-exoboost` ajouté | **pas authentifié** — seul vrai blocage restant |
+| n8n `srv1116452` | MCP `n8n-mcp` | connecté mais **ce n'est pas la bonne instance**, ne rien y chercher |
+
+Empreinte SSH vérifiée hors bande : `SHA256:t3tSuwXLQtlK1dJt0cyfhwupP/d2E9pxHPLprRP5/MM`.
+Si SSH crie que la clé a changé, vérifier via la **Web console Hostinger**
+(`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) avant de toucher `known_hosts`.
+
+---
+
+## 3. Déploiement — le piège principal
+
+**`/opt/exoboost-crm` sur le VPS n'est PAS un dépôt git.** Il a été déposé par SFTP. `git pull` n'y
+fonctionne pas. Le Dockerfile ne copie que `package*.json`, `server.js`, `shopify-sync.js` et `public/`.
+
+```bash
+# sauvegarder, envoyer, reconstruire
+ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-\$(date +%Y%m%d-%H%M)"
+mkdir -p /tmp/dep && scp server.js shopify-sync.js public/* exoboost:/tmp/dep/
+ssh exoboost "cd /opt/exoboost-crm && mv /tmp/dep/*.js . 2>/dev/null; mv /tmp/dep/* public/; \
+  docker compose -f docker-compose.vps.yml up -d --build"
+```
+
+La machine fait tourner **11 conteneurs**, dont le n8n de production, Traefik et le CRM cbdoo.
+**Ne jamais toucher autre chose que `exoboost-crm`.**
+
+Vérifier après déploiement en s'authentifiant puis en appelant `/`, `/app.js` et `/api/bootstrap`.
+
+---
+
+## 4. Décisions d'architecture à ne pas défaire
+
+**Une rallonge est une autre location.** Le champ `Prolongation de` d'une LOCATION pointe sur la
+location d'origine. L'échéance réelle est donc la fin de la **dernière rallonge**, pas `Date fin prévue`.
+Exemple réel : #1005 finit le 10/08 et a été rendue le 18/08 — soit 8 jours de retard en apparence —
+mais elle est rallongée jusqu'au 21/08, donc **0 jour de retard**, rendue 3 jours en avance. Calculer
+le retard sur `Date fin prévue` facturerait 8 jours à tort. Verrouillé par `test-location.js`.
+
+**Les incidents n'ont pas de table.** Ce sont les lignes de `CONTROLES ENTRETIENS` avec `Type = Incident`.
+Cette table portait déjà Date, Description, Photos, Coût, Machine et Location. Onglet Entretien et
+onglet Incidents = deux vues filtrées de la même table. `Résolution` et `Montant` sont volontairement
+absents, Lukas les a mis en seconde phase.
+
+**`Type caution` (Complète / Réduite) n'est pas stocké**, il se déduit d'`Option Sérénité` et le CRM
+l'affiche. Deux sources de vérité pour la même information finissent toujours par diverger.
+**`Montant Option Sérénité` est stocké**, lui, parce que c'est un prix : une commande doit garder le
+tarif du jour même s'il change ensuite.
+
+**Le tarif suit le variant facturé, pas l'attribut `Modele`.** Cet attribut est réécrit à la main.
+Cas réel #1006 : `"Hypershell X Carbon (surclassement du a rupture de stock modele X Pro)"` alors que
+le client a payé un Pro. Un surclassement ne doit pas changer ce qui est facturé.
+
+**La synchro ne remplit que les champs vides** en mise à jour. Elle n'écrase jamais une saisie
+manuelle (Étape, Notes, Machine). Clé d'idempotence : `N° commande`.
+
+---
+
+## 5. Pièges rencontrés, à ne pas refaire
+
+**`String.replace(from, to)` corrompt `$$`.** Dans une chaîne de remplacement, `$$` est la séquence
+d'échappement d'un `$` littéral. Deux patchs ont ainsi transformé `$$('[data-x]')` en `$('[data-x]')`,
+donc `forEach` sur un élément unique, donc TypeError à chaque enregistrement — cassé en production
+pendant plusieurs heures. **Toujours passer une fonction : `s.replace(from, () => to)`.**
+`test-selectors.js` échoue si le cas revient.
+
+**Un hook bloque l'écriture de tout fichier contenant `.innerHTML`.** Les vues Parc, Entretien et
+Incidents sont donc construites en DOM (`el()` + `textContent`), ce qui est de toute façon plus sûr.
+Les parties anciennes du fichier utilisent encore des templates avec `esc()` — ne pas mélanger les
+deux styles dans une même fonction.
+
+**Ne jamais utiliser Playwright ni aucun rendu navigateur.** Règle explicite de l'utilisateur, les
+captures coûtent énormément de tokens. Vérifier en lisant le HTML/CSS produit, avec grep, ou avec les
+tests. Une seule capture, et seulement si elle est demandée dans le message même.
+
+**`rtk` intercepte `grep`** et renvoie un format maison qui casse les scripts. Préférer l'outil Grep
+ou un script node pour tout traitement automatisé.
+
+**Airtable limite à 5 requêtes/seconde par base.** Enchaîner les suites de tests provoque des échecs
+transitoires sur `/api/bootstrap`. Relancer avant de conclure à un bug.
+
+---
+
+## 6. Ce qui est construit et en ligne
+
+Onglets : **Planning, Pipeline, Clients, Parc, Entretien, Incidents**.
+
+- **Page de connexion** (`public/login.html`) avec session cookie signée HMAC-SHA256, 12 h, HttpOnly +
+  Secure + SameSite=Lax. Le secret dérive du mot de passe : changer `APP_PASS` révoque toutes les
+  sessions. Blocage 15 min après 8 échecs par IP. Remplace l'ancienne popup basic auth.
+- **Parc** : tableau du parc, fiche machine éditable, colonnes calculées depuis les liens Airtable
+  (nb de locations, dernière location cliquable, dernier entretien). « Dernier entretien » ne compte
+  que `Nettoyage` et `Réparation` — un contrôle est une inspection, pas un entretien.
+- **Entretien** : historique + saisie reprenant le questionnaire d'inspection en 7 points déjà présent
+  dans la table, replié dans un `<details>`.
+- **Incidents** : registre filtrable « ouverts uniquement », saisie avec lien photos.
+- **Volet location** : N° de série, loyer initial, Option Sérénité et son montant, caution, type de
+  caution calculé, échéance réelle, jours de retard (écrits dans Airtable à chaque enregistrement pour
+  ne pas se périmer), loyer final.
+- **Bloc message** : 4 canaux (SMS, Email, WhatsApp, Appel), modèles filtrés par canal, texte éditable,
+  bouton **Programmer** qui enregistre en `À envoyer` avec sa date prévue — c'est la demande de Lukas
+  de voir les messages avant leur envoi.
+- **Fiche client** : adresse (remplie automatiquement par la synchro) + bloc conditions d'éligibilité.
+- **Synchro** : `Option Sérénité` et son montant remplis rétroactivement sur les 11 commandes.
+
+**12 champs créés dans Airtable** le 21/08 via `add-airtable-fields.js` (idempotent, `--apply` pour
+écrire). Contrôle de non-régression fait : rien de renommé, supprimé ni retypé.
+
+N° de série saisis (fournis par Lukas) : Go 1 `002020557SHGX400WNYL00`, Go 2 `002010257SHGX400WNYL00`,
+Carbon 1 `002020357NHCX800WGTX00`.
+
+---
+
+## 7. Tests
+
+```bash
+node test-selectors.js   # aucun $() utilisé comme collection
+node test-schema.js      # chaque nom de champ et valeur de select existe dans la base en ligne
+node test-location.js    # rallonges, échéance réelle, jours de retard
+node test-parc.js        # colonnes calculées du parc
+node test-auth.js        # 20 cas : sans session, mauvais identifiants, cookie falsifié, expiré
+node test-write.js       # 18 écritures RÉELLES sur la base puis remise en état complète
+node backup-airtable.js  # schéma + tous les enregistrements -> backups/
+```
+
+**Toujours lancer `backup-airtable.js` avant toute modification de schéma.**
+`test-write.js` écrit vraiment dans la base puis restaure — vérifié, aucune donnée altérée.
+
+---
+
+## 8. Ce qui reste
+
+### Bloqué sur Lukas
+- **Pénalité de retard par jour et tarif journalier d'une rallonge.** Sans ça, `Loyer final` reste un
+  champ vide. C'est le dernier point de sa propre demande qui n'est pas terminé.
+- Les 5 N° de série manquants : Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2.
+- Les modèles de messages Email : `MODELES MESSAGES` contient 11 SMS et **0 Email**. Le bloc mail
+  fonctionne mais n'a rien à proposer. C'est du contenu, pas du code.
+
+### Bloqué sur une décision de l'utilisateur
+- **Accès n8n `srv1048592`.** Les 6 champs d'éligibilité (âge, taille, poids, contre-indications,
+  conditions d'usage, horodatage) sont créés et vides. Rien ne les remplira tant que le workflow
+  `/webhook/rent` n'écrit pas dans Airtable. La jointure existe déjà : `submissionId` du payload n8n
+  = attribut `Ref` de la commande Shopify. **Seule tâche de développement encore possible.**
+  Attention : la synchro actuelle ne remplit que les champs vides, elle ne mettrait donc jamais à jour
+  des mensurations lors d'une seconde location. À trancher au moment du câblage.
+- **Créneaux réservés du thème** (`blocked_go/pro/carbon/ultra`, vides) : ce n'est **pas** une demande
+  de Lukas, c'est un reste de travaux antérieurs. Le site ignore le stock et accepterait une commande
+  de trop. Soit on maintient la liste à la main, soit on la calcule depuis le CRM — l'utilisateur n'a
+  pas encore tranché, ne rien construire sans son accord.
+
+### Côté utilisateur / équipe, dans les admins
+- Supprimer la fiche client Shopify en double `10251746836643` (0 commande) une fois que François
+  Collardey confirme voir sa commande. **La commande #1014 est réparée** et vérifiée.
+- #1014 est encore `Unfulfilled`, échéance dépassée, location du 21 au 23 août.
+- Dans Airtable : Go 1, Go 2 et Pro 2 sont marquées `En location` sans aucune location rattachée.
+- 7 locations sur 11 n'ont pas de machine attribuée — le planning ne peut pas détecter les conflits.
+
+---
+
+## 9. Attentes de l'utilisateur
+
+- **Répondre en anglais**, toujours, même s'il écrit en français. Pas d'emoji. Pas de tirets dans la prose.
+- Ne proposer un changement que si on est certain qu'il fonctionne : vérifier la chaîne complète d'abord.
+- Ne rien ajouter qui n'a pas été demandé (pas de hover, d'animation ni de « polish » spontané).
+- Pour un changement simple sur un seul fichier, appliquer directement sans demander confirmation.
+- Pour tout ce qui touche au schéma ou à la production : **sauvegarder, planifier, montrer le plan,
+  puis appliquer, puis tester**. Il l'a demandé explicitement.
+- Le mockup `CRM Locations Mockup.dc.html` sert **uniquement** à lister les informations attendues.
+  Lukas a écrit deux fois de ne pas en reprendre le design : « on garde le design que tu a fais ».
