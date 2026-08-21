@@ -195,3 +195,23 @@ button, input, select, textarea { font-family: inherit; }
 .ent-details summary:hover { color: var(--blue-dark); }
 .tbl .linkcell { color: var(--blue-dark); cursor: pointer; }
 .tbl .linkcell:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- page de connexion ---- */
+.login-body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; }
+.login-card {
+  background: var(--white); border: 1px solid var(--grey-200); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 36px 32px; width: 100%; max-width: 380px; text-align: center;
+}
+.login-logo { height: 34px; width: auto; display: block; margin: 0 auto 6px; }
+.login-sub {
+  font-family: var(--mono); font-size: 11px; color: var(--grey-400);
+  text-transform: uppercase; letter-spacing: .18em; margin-bottom: 28px;
+}
+.login-card form { text-align: left; }
+.login-btn { width: 100%; margin-top: 20px; padding: 11px 16px; font-size: 15px; }
+.login-btn:disabled { opacity: .6; cursor: default; }
+.login-error {
+  color: var(--danger); font-size: 13px; margin: 14px 0 0;
+  background: #fdecec; border-radius: var(--radius-sm); padding: 9px 12px;
+}
+.logout-btn { font-size: 13px; padding: 6px 12px; }

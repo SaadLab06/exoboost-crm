@@ -1,9 +1,11 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 
 const app = express();
+app.set('trust proxy', true); // derriere Traefik : req.ip = vraie IP client
 app.use(express.json({ limit: '2mb' }));
 
 const API_KEY = process.env.AIRTABLE_API_KEY;
@@ -20,21 +22,84 @@ const TABLES = {
   MODELES: 'MODELES MESSAGES',
 };
 
-// ---- Basic auth optionnelle (APP_USER / APP_PASS dans .env) ----
-app.use((req, res, next) => {
-  const { APP_USER, APP_PASS } = process.env;
-  if (!APP_USER || !APP_PASS) return next();
-  const header = req.headers.authorization || '';
-  const [scheme, encoded] = header.split(' ');
-  if (scheme === 'Basic' && encoded) {
-    const [user, pass] = Buffer.from(encoded, 'base64').toString().split(':');
-    if (user === APP_USER && pass === APP_PASS) return next();
+/* ---- Session par cookie signe (page de connexion, plus de popup navigateur) ----
+ * Le secret derive du mot de passe : stable entre les redemarrages, et changer
+ * le mot de passe invalide toutes les sessions ouvertes, ce qui est le comportement voulu.
+ */
+const { APP_USER, APP_PASS } = process.env;
+const COOKIE = 'exo_session';
+const SESSION_MS = 12 * 3600 * 1000;
+const SECRET = crypto.createHash('sha256').update(`${APP_USER || ''}:${APP_PASS || ''}`).digest();
+
+const hmac = v => crypto.createHmac('sha256', SECRET).update(String(v)).digest('hex');
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a), 'utf8'), y = Buffer.from(String(b), 'utf8');
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function validSession(token) {
+  if (!token) return false;
+  const i = token.indexOf('.');
+  if (i < 1) return false;
+  const exp = token.slice(0, i);
+  if (!/^\d+$/.test(exp) || Number(exp) < Date.now()) return false;
+  return safeEqual(token.slice(i + 1), hmac(exp));
+}
+function readCookie(req, name) {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const eq = part.indexOf('=');
+    if (eq > 0 && part.slice(0, eq).trim() === name) return decodeURIComponent(part.slice(eq + 1));
   }
-  res.set('WWW-Authenticate', 'Basic realm="CRM Exoboost"');
-  return res.status(401).send('Authentification requise');
+  return null;
+}
+
+// ponytail: compteur en memoire, remis a zero au redemarrage. Suffisant pour un outil interne ;
+// passer a un store partage seulement s'il y a plusieurs instances.
+const attempts = new Map();
+const blocked = ip => { const a = attempts.get(ip); return !!a && a.until > Date.now(); };
+function noteFail(ip) {
+  const a = attempts.get(ip) || { n: 0, until: 0 };
+  if (++a.n >= 8) { a.until = Date.now() + 15 * 60000; a.n = 0; }
+  attempts.set(ip, a);
+}
+
+app.post('/api/login', (req, res) => {
+  if (!APP_USER || !APP_PASS) return res.json({ ok: true });
+  if (blocked(req.ip)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie dans 15 minutes.' });
+  const { user, pass } = req.body || {};
+  if (safeEqual(user || '', APP_USER) && safeEqual(pass || '', APP_PASS)) {
+    attempts.delete(req.ip);
+    const exp = Date.now() + SESSION_MS;
+    const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? ' Secure;' : '';
+    res.setHeader('Set-Cookie',
+      `${COOKIE}=${exp}.${hmac(exp)}; HttpOnly;${secure} SameSite=Lax; Path=/; Max-Age=${SESSION_MS / 1000}`);
+    return res.json({ ok: true });
+  }
+  noteFail(req.ip);
+  res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' });
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.post('/api/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+// Tout le reste exige une session. Seule la page de connexion et ses ressources passent.
+const PUBLIC = new Set(['/login.html', '/logo.png', '/styles.css', '/favicon.ico']);
+app.use((req, res, next) => {
+  if (!APP_USER || !APP_PASS) return next();
+  if (validSession(readCookie(req, COOKIE))) return next();
+  if (PUBLIC.has(req.path)) return next();
+  if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Session expirée' });
+  res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+
+app.use(express.static(path.join(__dirname, 'public'), {
+  // index.html doit toujours etre revalide : sinon un vieux HTML en cache peut
+  // etre servi avec un app.js recent, et le rendu casse.
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
 // ---- Helpers Airtable ----
 const AT = 'https://api.airtable.com/v0';

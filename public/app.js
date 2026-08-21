@@ -66,6 +66,7 @@ function suggestMachine(loc) {
 
 async function api(path, options) {
   const res = await fetch(path, options);
+  if (res.status === 401) { window.location.replace('/login.html'); throw new Error('Session expirée'); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
   return body;
@@ -532,6 +533,8 @@ function statutBadge(s) {
 }
 
 function renderParc() {
+  // HTML absent (vieux index.html en cache) : on saute cette vue au lieu de casser renderAll
+  if (!$('#parc-table') || !$('#parc-exo-only')) return;
   const exoOnly = $('#parc-exo-only').checked;
   const machines = DB.FLOTTE
     .filter(m => !exoOnly || m['Type'] === 'Exosquelette')
@@ -626,6 +629,7 @@ function openMachineDrawer(mid) {
 
 /* ------------------ ENTRETIEN ------------------ */
 function renderEntretien() {
+  if (!$('#ent-table') || !$('#ent-machine')) return;
   // Les selects sont reconstruits à chaque rendu : on conserve la saisie en cours.
   const keep = { m: $('#ent-machine').value, t: $('#ent-type').value, s: $('#ent-statut').value };
   $('#ent-machine').replaceChildren(...DB.FLOTTE
@@ -711,6 +715,10 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#today-label').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   $$('.tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.view)));
   $('#refresh').addEventListener('click', load);
+  $('#logout').addEventListener('click', async () => {
+    try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { /* on sort quand meme */ }
+    window.location.replace('/login.html');
+  });
   $('#hide-closed').addEventListener('change', renderPipeline);
   $('#client-search').addEventListener('input', renderClients);
   $('#parc-exo-only').addEventListener('change', renderParc);

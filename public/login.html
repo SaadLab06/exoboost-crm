@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Connexion - CRM Locations Exoboost</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <img src="logo.png" alt="ExoBoost" class="login-logo">
+    <div class="login-sub">Locations</div>
+
+    <form id="login-form" autocomplete="on">
+      <div class="field">
+        <label for="login-user">Identifiant</label>
+        <input type="text" id="login-user" name="username" autocomplete="username" required autofocus>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label for="login-pass">Mot de passe</label>
+        <input type="password" id="login-pass" name="password" autocomplete="current-password" required>
+      </div>
+      <p id="login-error" class="login-error" role="alert" hidden></p>
+      <button type="submit" class="btn primary login-btn" id="login-btn">Se connecter</button>
+    </form>
+  </main>
+
+<script>
+'use strict';
+(function () {
+  var form = document.getElementById('login-form');
+  var btn = document.getElementById('login-btn');
+  var err = document.getElementById('login-error');
+
+  function fail(msg) {
+    err.textContent = msg;
+    err.hidden = false;
+    btn.disabled = false;
+    btn.textContent = 'Se connecter';
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    err.hidden = true;
+    btn.disabled = true;
+    btn.textContent = 'Connexion…';
+
+    fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user: document.getElementById('login-user').value,
+        pass: document.getElementById('login-pass').value,
+      }),
+    })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (res.ok) { window.location.replace('/'); return; }
+        fail(res.body.error || 'Connexion impossible.');
+      })
+      .catch(function () { fail('Serveur injoignable. Réessaie dans un instant.'); });
+  });
+})();
+</script>
+</body>
+</html>
