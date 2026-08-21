@@ -193,3 +193,5 @@ button, input, select, textarea { font-family: inherit; }
 .ent-details { margin-top: 12px; border-top: 1px solid var(--grey-200); padding-top: 10px; }
 .ent-details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--grey-600); margin-bottom: 10px; }
 .ent-details summary:hover { color: var(--blue-dark); }
+.tbl .linkcell { color: var(--blue-dark); cursor: pointer; }
+.tbl .linkcell:hover { text-decoration: underline; text-underline-offset: 2px; }

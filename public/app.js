@@ -520,7 +520,9 @@ function lastBy(rows, key) {
   return rows.filter(r => r[key]).sort((a, b) => String(b[key]).localeCompare(String(a[key])))[0] || null;
 }
 function machineLastLoc(m) { return lastBy(machineLocs(m), 'Date début'); }
-function machineLastEntretien(m) { return lastBy(machineControles(m).filter(k => k['Type'] !== 'Incident'), 'Date'); }
+// Un controle depart/retour est une inspection, pas un entretien ; un incident non plus.
+const ENT_TRAVAIL = ['Nettoyage', 'Réparation'];
+function machineLastEntretien(m) { return lastBy(machineControles(m).filter(k => ENT_TRAVAIL.includes(k['Type'])), 'Date'); }
 
 function statutBadge(s) {
   if (s === 'SAV / Réparation') return 'balert';
@@ -547,7 +549,8 @@ function renderParc() {
       el('td', { text: m['Modèle'] || '' }),
       el('td', {}, el('span', { class: `badge ${statutBadge(m['Statut'])}`, text: m['Statut'] || '' })),
       el('td', { class: 'num', text: String(machineLocs(m).length) }),
-      el('td', {}, last ? [last['Référence'] || '', sub(fmtDate(last['Date début']))] : sub('—')),
+      el('td', last ? { class: 'linkcell', onclick: e => { e.stopPropagation(); openDrawer(last.id); } } : {},
+        last ? [last['Référence'] || '', sub(fmtDate(last['Date début']))] : sub('—')),
       el('td', {}, ent ? [fmtDate(ent['Date']), sub(ent['Type'] || '')] : sub('jamais')),
       el('td', { text: fmtDate(m['Date achat']) || '—' }));
   });

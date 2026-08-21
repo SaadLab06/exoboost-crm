@@ -35,7 +35,9 @@ for (const m of DB.FLOTTE) {
   assert.strictEqual(last ? last['Date début'] : null, debuts.length ? debuts[debuts.length - 1] : null,
     `derniere location : ${m['Nom']}`);
 
-  const ents = DB.CONTROLES.filter(k => (k['Machine'] || []).indexOf(m.id) !== -1 && k['Type'] !== 'Incident');
+  // entretien = travail reel sur la machine (voir ENT_TRAVAIL dans app.js)
+  const ents = DB.CONTROLES.filter(k => (k['Machine'] || []).indexOf(m.id) !== -1
+    && ['Nettoyage', 'Réparation'].includes(k['Type']));
   const dates = ents.map(k => k['Date']).filter(Boolean).sort();
   const ent = app.machineLastEntretien(m);
   assert.strictEqual(ent ? ent['Date'] : null, dates.length ? dates[dates.length - 1] : null,
@@ -43,17 +45,25 @@ for (const m of DB.FLOTTE) {
 }
 console.log(`OK colonnes calculees (${DB.FLOTTE.length} machines)`);
 
-// --- un incident ne doit jamais compter comme un entretien ---
+// --- seuls Nettoyage et Reparation comptent comme entretien ---
 const reel = DB.CONTROLES.slice();
 DB.CONTROLES.length = 0;
 DB.CONTROLES.push(
   { id: 'a', Machine: ['recX'], Type: 'Incident', Date: '2026-08-20' },
-  { id: 'b', Machine: ['recX'], Type: 'Nettoyage', Date: '2026-08-01' });
-assert.strictEqual(app.machineLastEntretien({ id: 'recX' })['Date'], '2026-08-01',
-  'un incident ne doit pas compter comme dernier entretien');
+  { id: 'b', Machine: ['recX'], Type: 'Contrôle retour', Date: '2026-08-15' },
+  { id: 'c', Machine: ['recX'], Type: 'Contrôle départ', Date: '2026-08-10' },
+  { id: 'd', Machine: ['recX'], Type: 'Réparation', Date: '2026-08-05' },
+  { id: 'e', Machine: ['recX'], Type: 'Nettoyage', Date: '2026-08-01' });
+assert.strictEqual(app.machineLastEntretien({ id: 'recX' })['Date'], '2026-08-05',
+  'incidents et controles exclus, la reparation du 05 doit gagner');
 assert.strictEqual(app.machineLastEntretien({ id: 'recAucune' }), null, 'machine sans entretien -> null');
+// une machine qui n'a eu que des controles n'a jamais ete entretenue
+DB.CONTROLES.length = 0;
+DB.CONTROLES.push({ id: 'f', Machine: ['recY'], Type: 'Contrôle départ', Date: '2026-08-19' });
+assert.strictEqual(app.machineLastEntretien({ id: 'recY' }), null,
+  'un controle seul ne vaut pas un entretien');
 DB.CONTROLES.length = 0; reel.forEach(x => DB.CONTROLES.push(x));
-console.log('OK incidents exclus du dernier entretien');
+console.log('OK seuls Nettoyage et Réparation comptent comme entretien');
 
 // --- badges ---
 assert.strictEqual(app.statutBadge('SAV / Réparation'), 'balert');
