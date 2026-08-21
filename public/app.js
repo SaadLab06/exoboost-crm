@@ -282,6 +282,8 @@ function renderClientDetail() {
         ${clientField(c, 'Email', 'email')}
         ${clientField(c, 'Société')}
       </div>
+      <div class="field" style="margin-top:10px"><label>Adresse</label>
+        <textarea data-cf="Adresse">${esc(c['Adresse'] || '')}</textarea></div>
       <div class="field" style="margin-top:10px"><label>Notes</label>
         <textarea data-cf="Notes">${esc(c['Notes'] || '')}</textarea></div>
       <div style="margin-top:10px"><button class="btn primary" id="save-client">Enregistrer la fiche</button></div>
@@ -301,7 +303,7 @@ function renderClientDetail() {
         <div class="comm-item">
           <div class="c-head"><span class="badge">${esc(m['Canal'] || '')}</span>
             <span>${m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : ''}</span>
-            <span>${esc(m['Statut'] || '')}</span></div>
+            <span class="badge ${m['Statut'] === 'À envoyer' ? 'bplan' : ''}">${esc(m['Statut'] || '')}</span></div>
           <div>${esc(m['Contenu'] || m['Titre'] || '')}</div>
         </div>`).join('') || '<div class="r-sub">Aucune communication enregistrée.</div>'}
     </div>`;
@@ -322,6 +324,21 @@ function badgeClass(step) {
 }
 
 /* ------------------ DRAWER LOCATION ------------------ */
+/* Une rallonge est une AUTRE location dont "Prolongation de" pointe sur celle-ci.
+   La vraie echeance est donc la fin de la derniere rallonge, pas la fin initiale. */
+function rallonges(loc) { return DB.LOCATIONS.filter(l => (l['Prolongation de'] || []).includes(loc.id)); }
+function finEffective(loc) {
+  const fins = [loc['Date fin prévue'], ...rallonges(loc).map(r => r['Date fin prévue'])].filter(Boolean).sort();
+  return fins.length ? fins[fins.length - 1] : null;
+}
+function joursRetard(loc) {
+  const fin = finEffective(loc), retour = loc['Date retour effective'];
+  if (!fin || !retour) return null;
+  const j = Math.round((new Date(retour + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000);
+  return j > 0 ? j : 0;
+}
+const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
 function fillTemplate(text, loc) {
   const client = locClient(loc);
   const machine = locMachine(loc);
@@ -350,6 +367,7 @@ function openDrawer(locId) {
   const drawer = $('#drawer');
   const comms = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id));
   const controles = DB.CONTROLES.filter(k => (k['Location'] || []).includes(loc.id));
+  const ext = rallonges(loc);
 
   drawer.innerHTML = `
     <div class="drawer-head">
@@ -394,16 +412,41 @@ function openDrawer(locId) {
       <div style="margin-top:10px"><button class="btn primary" id="save-loc">Enregistrer</button></div>
     </section>
     <section>
-      <h3>SMS à envoyer</h3>
-      <div class="field"><label>Modèle</label>
-        <select id="sms-template">
-          ${DB.MODELES.filter(t => t['Canal'] === 'SMS').map(t => `<option value="${t.id}">${esc(t['Nom'])}</option>`).join('')}
-        </select>
+      <h3>Loyer &amp; caution</h3>
+      <div class="field-grid">
+        <div class="field"><label>N° de série</label>
+          <input type="text" value="${esc(machine && machine['N° série'] ? machine['N° série'] : '—')}" readonly></div>
+        ${drawerField(loc, 'Prix location', 'number')}
+        <div class="field"><label>Option Sérénité</label>
+          <select data-lf-bool="Option Sérénité">
+            <option value="0"${loc['Option Sérénité'] ? '' : ' selected'}>Non</option>
+            <option value="1"${loc['Option Sérénité'] ? ' selected' : ''}>Oui</option>
+          </select></div>
+        ${drawerField(loc, 'Caution', 'number')}
+        <div class="field"><label>Échéance réelle</label>
+          <input type="text" value="${esc(fmtDate(finEffective(loc)) || '—')}" readonly></div>
+        <div class="field"><label>Jours de retard</label>
+          <input type="text" value="${joursRetard(loc) === null ? 'pas encore rendu' : joursRetard(loc)}" readonly></div>
       </div>
-      <div class="sms-preview" id="sms-preview"></div>
+      ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')}</div>` : ''}
+      ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
+    </section>
+    <section>
+      <h3>Message à envoyer</h3>
+      <div class="field-grid">
+        <div class="field"><label>Canal</label>
+          <select id="msg-canal"><option>SMS</option><option>Email</option></select></div>
+        <div class="field"><label>Modèle</label><select id="msg-template"></select></div>
+      </div>
+      <div class="field" style="margin-top:10px" id="msg-objet-wrap" hidden><label>Objet</label>
+        <input type="text" id="msg-objet"></div>
+      <div class="sms-preview" id="msg-preview"></div>
+      <div class="field" style="margin-top:10px"><label>Date d'envoi</label>
+        <input type="datetime-local" id="msg-date" value="${localNow()}"></div>
       <div class="sms-actions">
-        <button class="btn" id="sms-copy">Copier le texte</button>
-        <button class="btn primary" id="sms-sent">Marquer envoyé</button>
+        <button class="btn" id="msg-copy">Copier le texte</button>
+        <button class="btn" id="msg-plan">Programmer</button>
+        <button class="btn primary" id="msg-sent">Marquer envoyé</button>
       </div>
     </section>
     <section>
@@ -412,7 +455,7 @@ function openDrawer(locId) {
         <div class="comm-item">
           <div class="c-head"><span class="badge">${esc(m['Canal'] || '')}</span>
             <span>${m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : ''}</span>
-            <span>${esc(m['Statut'] || '')}</span></div>
+            <span class="badge ${m['Statut'] === 'À envoyer' ? 'bplan' : ''}">${esc(m['Statut'] || '')}</span></div>
           <div>${esc(m['Contenu'] || m['Titre'] || '')}</div>
         </div>`).join('') || '<div class="r-sub">Aucune pour l\'instant.</div>'}
     </section>
@@ -425,11 +468,22 @@ function openDrawer(locId) {
     </section>`;
 
   const updatePreview = () => {
-    const t = byId('MODELES', $('#sms-template').value);
-    $('#sms-preview').textContent = t ? fillTemplate(t['Texte'] || '', loc) : '';
+    const t = byId('MODELES', $('#msg-template').value);
+    $('#msg-preview').textContent = t ? fillTemplate(t['Texte'] || '', loc) : '';
+    if (t && $('#msg-canal').value === 'Email' && !$('#msg-objet').value) $('#msg-objet').value = t['Nom'] || '';
   };
-  $('#sms-template').addEventListener('change', updatePreview);
-  updatePreview();
+  const fillTemplates = () => {
+    const canal = $('#msg-canal').value;
+    const list = DB.MODELES.filter(t => t['Canal'] === canal);
+    $('#msg-template').replaceChildren(...(list.length
+      ? list.map(t => el('option', { value: t.id, text: t['Nom'] || '' }))
+      : [el('option', { value: '', text: `(aucun modèle ${canal} dans Airtable)` })]));
+    $('#msg-objet-wrap').hidden = canal !== 'Email';
+    updatePreview();
+  };
+  $('#msg-canal').addEventListener('change', fillTemplates);
+  $('#msg-template').addEventListener('change', updatePreview);
+  fillTemplates();
 
   const hintEl = $('#machine-hint');
   if (hintEl && !machine) {
@@ -442,34 +496,43 @@ function openDrawer(locId) {
     }
   }
 
-  $('#sms-copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('#sms-preview').textContent); toast('Texte copié.'); }
+  $('#msg-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#msg-preview').textContent); toast('Texte copié.'); }
     catch { toast('Copie impossible, sélectionne le texte à la main.'); }
   });
 
-  $('#sms-sent').addEventListener('click', async () => {
-    const t = byId('MODELES', $('#sms-template').value);
-    if (!t) return;
+  // "Programmer" enregistre le message avec sa date d'envoi prevue et le statut A envoyer :
+  // il apparait dans l'historique avant d'etre parti, ce que demandait le suivi des relances.
+  const saveComm = async (statut) => {
+    const t = byId('MODELES', $('#msg-template').value);
+    const texte = $('#msg-preview').textContent;
+    if (!t && !texte) { toast('Choisis un modèle.'); return; }
+    const canal = $('#msg-canal').value;
+    const quand = $('#msg-date').value;
+    const objet = canal === 'Email' ? $('#msg-objet').value.trim() : '';
     try {
       await createRecord('COMMUNICATIONS', {
-        'Titre': `${t['Nom']} - ${loc['Référence'] || ''}`,
-        'Canal': 'SMS',
-        'Statut': 'Envoyé',
-        'Date': new Date().toISOString(),
-        'Contenu': $('#sms-preview').textContent,
+        'Titre': objet || `${t ? t['Nom'] : canal} - ${loc['Référence'] || ''}`,
+        'Canal': canal,
+        'Statut': statut,
+        'Date': quand ? new Date(quand).toISOString() : new Date().toISOString(),
+        'Contenu': texte,
         'Location': [loc.id],
         'Client': client ? [client.id] : [],
       });
-      toast('SMS enregistré comme envoyé.');
+      toast(statut === 'Envoyé' ? 'Message enregistré comme envoyé.' : 'Message programmé.');
       openDrawer(loc.id);
     } catch (e) { toast(`Erreur : ${e.message}`); }
-  });
+  };
+  $('#msg-plan').addEventListener('click', () => saveComm('À envoyer'));
+  $('#msg-sent').addEventListener('click', () => saveComm('Envoyé'));
 
   $('#save-loc').addEventListener('click', async () => {
     const fields = {};
     $$('[data-lf]', drawer).forEach(el => {
       fields[el.dataset.lf] = el.value === '' ? null : el.value;
     });
+    $('[data-lf-bool]', drawer).forEach(x => { fields[x.dataset.lfBool] = x.value === '1'; });
     const mSel = $('[data-machine]', drawer);
     fields['Machine envoyée'] = mSel.value ? [mSel.value] : [];
     try {
@@ -734,5 +797,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge };
+  module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
+    rallonges, finEffective, joursRetard };
 }

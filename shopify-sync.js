@@ -178,7 +178,7 @@ function mapOrder(order) {
 
   return {
     num, cancelled: !!order.cancelledAt,
-    client: { Nom: nom, Email: email, 'Téléphone': phone, first, last },
+    client: { Nom: nom, Email: email, 'Téléphone': phone, Adresse: adresse || undefined, first, last },
     location: {
       'N° commande': num,
       'Référence': `${num} - ${last || first || nom} - ${mShort ? cap(mShort) : modele || 'Location'}${jours ? ` ${jours}j` : ''}`,

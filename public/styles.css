@@ -215,3 +215,4 @@ button, input, select, textarea { font-family: inherit; }
   background: #fdecec; border-radius: var(--radius-sm); padding: 9px 12px;
 }
 .logout-btn { font-size: 13px; padding: 6px 12px; }
+.badge.bplan { background: #fff4e0; color: #9a5b00; }
