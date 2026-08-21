@@ -486,12 +486,217 @@ function openDrawer(locId) {
 
 function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
 
+/* ------------------ PARC / ENTRETIEN ------------------ */
+/* Ces vues sont construites en DOM (textContent) et non par template HTML :
+   aucune donnée Airtable n'est interprétée comme du balisage. */
+
+// el('td', {class:'x', text:'y', onclick:fn}, enfant, [enfants]) -> HTMLElement
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'value') n.value = v;
+    else if (k === 'checked' || k === 'selected') n[k] = !!v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) n.append(c);
+  return n;
+}
+const field = (label, input) => el('div', { class: 'field' }, el('label', { text: label }), input);
+const sub = txt => el('span', { class: 'cell-sub', text: txt });
+
+// Types d'entretien hors incident : l'onglet Incidents lira les lignes Type = Incident.
+const ENT_TYPES = ['Nettoyage', 'Réparation', 'Contrôle départ', 'Contrôle retour'];
+const ENT_STATUTS = ['Validé', 'Validé avec réserves', 'Non conforme'];
+const FLOTTE_STATUTS = ['Disponible', 'Réservé', 'En location', 'Retour en cours', 'Contrôle / Nettoyage', 'SAV / Réparation', 'Vendu'];
+
+function machineLocs(m) { return DB.LOCATIONS.filter(l => (l['Machine envoyée'] || []).includes(m.id)); }
+function machineControles(m) { return DB.CONTROLES.filter(k => (k['Machine'] || []).includes(m.id)); }
+// Ligne la plus récente selon un champ date (format ISO : le tri texte suffit)
+function lastBy(rows, key) {
+  return rows.filter(r => r[key]).sort((a, b) => String(b[key]).localeCompare(String(a[key])))[0] || null;
+}
+function machineLastLoc(m) { return lastBy(machineLocs(m), 'Date début'); }
+function machineLastEntretien(m) { return lastBy(machineControles(m).filter(k => k['Type'] !== 'Incident'), 'Date'); }
+
+function statutBadge(s) {
+  if (s === 'SAV / Réparation') return 'balert';
+  if (s === 'Disponible') return 'b9';
+  if (s === 'En location' || s === 'Retour en cours') return 'b5';
+  return '';
+}
+
+function renderParc() {
+  const exoOnly = $('#parc-exo-only').checked;
+  const machines = DB.FLOTTE
+    .filter(m => !exoOnly || m['Type'] === 'Exosquelette')
+    .sort((a, b) => (a['Modèle'] || '').localeCompare(b['Modèle'] || '') || (a['Nom'] || '').localeCompare(b['Nom'] || ''));
+
+  const cols = ['Machine', 'N° série', 'Modèle', 'Statut', 'Loc.', 'Dernière location', 'Dernier entretien', 'Acquisition'];
+  const head = el('tr', {}, cols.map((c, i) => el('th', { text: c, class: i === 4 ? 'num' : null })));
+
+  const rows = machines.map(m => {
+    const last = machineLastLoc(m);
+    const ent = machineLastEntretien(m);
+    return el('tr', { class: 'clickable', onclick: () => openMachineDrawer(m.id) },
+      el('td', { class: 'strong', text: m['Nom'] || '' }),
+      el('td', { class: 'mono', text: m['N° série'] || '—' }),
+      el('td', { text: m['Modèle'] || '' }),
+      el('td', {}, el('span', { class: `badge ${statutBadge(m['Statut'])}`, text: m['Statut'] || '' })),
+      el('td', { class: 'num', text: String(machineLocs(m).length) }),
+      el('td', {}, last ? [last['Référence'] || '', sub(fmtDate(last['Date début']))] : sub('—')),
+      el('td', {}, ent ? [fmtDate(ent['Date']), sub(ent['Type'] || '')] : sub('jamais')),
+      el('td', { text: fmtDate(m['Date achat']) || '—' }));
+  });
+
+  const empty = el('tr', {}, el('td', { colspan: cols.length, class: 'center-msg', text: 'Aucune machine.' }));
+  $('#parc-table').replaceChildren(el('thead', {}, head), el('tbody', {}, rows.length ? rows : empty));
+}
+
+function openMachineDrawer(mid) {
+  const m = byId('FLOTTE', mid);
+  if (!m) return;
+  const drawer = $('#drawer');
+  const locs = machineLocs(m).sort((a, b) => String(b['Date début'] || '').localeCompare(String(a['Date début'] || '')));
+  const ents = machineControles(m).sort((a, b) => String(b['Date'] || '').localeCompare(String(a['Date'] || '')));
+
+  const input = (name, type) => el('input', { type, 'data-mf': name, value: m[name] || '' });
+  const statutSel = el('select', { 'data-mf': 'Statut' },
+    FLOTTE_STATUTS.map(s => el('option', { text: s, selected: s === m['Statut'] })));
+  const remarques = el('textarea', { 'data-mf': 'Remarques' });
+  remarques.value = m['Remarques'] || '';
+
+  const fiche = el('section', {},
+    el('h3', { text: 'Fiche machine' }),
+    el('div', { class: 'field-grid' },
+      field('N° série', input('N° série', 'text')),
+      field('Statut', statutSel),
+      field('Date acquisition', input('Date achat', 'date')),
+      field('Fournisseur', input('Fournisseur', 'text'))),
+    el('div', { class: 'field', style: 'margin-top:10px' }, el('label', { text: 'Remarques' }), remarques),
+    el('div', { style: 'margin-top:10px' },
+      el('button', {
+        class: 'btn primary',
+        text: 'Enregistrer',
+        onclick: async () => {
+          const fields = {};
+          $('[data-mf]', drawer).forEach(x => { fields[x.dataset.mf] = x.value === '' ? null : x.value; });
+          try {
+            await patchRecord('FLOTTE', m.id, fields);
+            toast('Machine enregistrée.');
+            renderAll();
+            openMachineDrawer(m.id);
+          } catch (e) { toast(`Erreur : ${e.message}`); }
+        },
+      })));
+
+  const locSection = el('section', {},
+    el('h3', { text: `Locations (${locs.length})` }),
+    locs.length ? locs.map(l => el('div', { class: 'row-line', onclick: () => openDrawer(l.id) },
+      el('span', { class: 'r-main', text: l['Référence'] || '' }),
+      el('span', { class: 'r-sub', text: `${fmtDate(l['Date début'])} → ${fmtDate(l['Date fin prévue'])}` }),
+      el('span', { class: `badge ${badgeClass(l['Étape'])}`, text: l['Étape'] || '' })))
+      : el('div', { class: 'r-sub', text: 'Jamais louée.' }));
+
+  const entSection = el('section', {},
+    el('h3', { text: `Entretiens et incidents (${ents.length})` }),
+    ents.length ? ents.map(k => el('div', { class: 'row-line' },
+      el('span', { class: 'r-main', text: k['Type'] || k['Titre'] || '' }),
+      el('span', { class: 'r-sub', text: fmtDate(k['Date']) + (k['Réalisé par'] ? ' · ' + k['Réalisé par'] : '') }),
+      el('span', { class: 'badge', text: k['Statut global'] || '' })))
+      : el('div', { class: 'r-sub', text: 'Aucun entretien enregistré.' }));
+
+  drawer.replaceChildren(
+    el('div', { class: 'drawer-head' },
+      el('div', {},
+        el('h2', { text: m['Nom'] || '' }),
+        el('div', { class: 'r-sub', text: (m['Modèle'] || m['Type'] || '') + (m['N° série'] ? ' · ' + m['N° série'] : '') })),
+      el('button', { class: 'btn ghost', text: 'Fermer', onclick: closeDrawer })),
+    fiche, locSection, entSection);
+
+  $('#drawer-backdrop').hidden = false;
+  drawer.hidden = false;
+}
+
+/* ------------------ ENTRETIEN ------------------ */
+function renderEntretien() {
+  // Les selects sont reconstruits à chaque rendu : on conserve la saisie en cours.
+  const keep = { m: $('#ent-machine').value, t: $('#ent-type').value, s: $('#ent-statut').value };
+  $('#ent-machine').replaceChildren(...DB.FLOTTE
+    .filter(m => m['Statut'] !== 'Vendu')
+    .sort((a, b) => (a['Nom'] || '').localeCompare(b['Nom'] || ''))
+    .map(m => el('option', { value: m.id, text: m['Nom'] || '', selected: m.id === keep.m })));
+  $('#ent-type').replaceChildren(...ENT_TYPES.map(t => el('option', { text: t, selected: t === (keep.t || 'Nettoyage') })));
+  $('#ent-statut').replaceChildren(...ENT_STATUTS.map(s => el('option', { text: s, selected: s === (keep.s || 'Validé') })));
+  if (!$('#ent-date').value) $('#ent-date').value = new Date().toISOString().slice(0, 10);
+
+  const cols = ['Date', 'Machine', 'Type', 'Statut', 'Réalisé par', 'Description'];
+  const head = el('tr', {}, cols.map(c => el('th', { text: c })));
+  const rows = DB.CONTROLES
+    .filter(k => k['Type'] !== 'Incident')
+    .sort((a, b) => String(b['Date'] || '').localeCompare(String(a['Date'] || '')))
+    .map(k => {
+      const m = byId('FLOTTE', (k['Machine'] || [])[0]);
+      return el('tr', {},
+        el('td', { class: 'mono', text: fmtDate(k['Date']) || '—' }),
+        el('td', { class: 'strong', text: m ? (m['Nom'] || '') : (k['Titre'] || '—') }),
+        el('td', { text: k['Type'] || '' }),
+        el('td', {}, el('span', { class: 'badge', text: k['Statut global'] || '' })),
+        el('td', { text: k['Réalisé par'] || '' }),
+        el('td', { class: 'wrap', text: k['Description'] || '' }));
+    });
+
+  const empty = el('tr', {}, el('td', { colspan: cols.length, class: 'center-msg', text: 'Aucun entretien enregistré.' }));
+  $('#ent-table').replaceChildren(el('thead', {}, head), el('tbody', {}, rows.length ? rows : empty));
+}
+
+// Questionnaire de controle : champ Airtable -> id du textarea dans le formulaire.
+const CHECKLIST = {
+  'Structure': 'ent-structure', 'Sangles & tissu': 'ent-sangles', 'Électronique': 'ent-electro',
+  'Batterie': 'ent-batterie', 'Connectivité': 'ent-connect', 'Emballage': 'ent-emballage',
+  'Usures existantes': 'ent-usures',
+};
+
+async function saveEntretien() {
+  const m = byId('FLOTTE', $('#ent-machine').value);
+  if (!m) { toast('Choisis une machine.'); return; }
+  const type = $('#ent-type').value;
+  const fields = {
+    'Titre': `${type} - ${m['Nom']}`,
+    'Type': type,
+    'Date': $('#ent-date').value || null,
+    'Statut global': $('#ent-statut').value,
+    'Réalisé par': $('#ent-par').value || null,
+    'Description': $('#ent-desc').value || null,
+    'Machine': [m.id],
+  };
+  for (const [name, id] of Object.entries(CHECKLIST)) {
+    const v = $('#' + id).value.trim();
+    if (v) fields[name] = v;
+  }
+  const cout = $('#ent-cout').value;
+  if (cout !== '') fields['Coût'] = Number(cout);
+
+  try {
+    await createRecord('CONTROLES', fields);
+    // on vide la saisie, on garde machine / type / date pour un enchainement rapide
+    [...Object.values(CHECKLIST), 'ent-desc', 'ent-cout'].forEach(id => { $('#' + id).value = ''; });
+    toast('Entretien enregistré.');
+    renderAll();
+  } catch (e) { toast(`Erreur : ${e.message}`); }
+}
+
 /* ------------------ NAV / INIT ------------------ */
 function renderAll() {
   renderPlanning();
   renderPipeline();
   renderClients();
   renderClientDetail();
+  renderParc();
+  renderEntretien();
 }
 
 function showView(name) {
@@ -505,6 +710,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#refresh').addEventListener('click', load);
   $('#hide-closed').addEventListener('change', renderPipeline);
   $('#client-search').addEventListener('input', renderClients);
+  $('#parc-exo-only').addEventListener('change', renderParc);
+  $('#ent-save').addEventListener('click', saveEntretien);
   $('#range-prev').addEventListener('click', () => { rangeStart = addDays(rangeStart, -7); renderPlanning(); });
   $('#range-next').addEventListener('click', () => { rangeStart = addDays(rangeStart, 7); renderPlanning(); });
   $('#range-today').addEventListener('click', () => { rangeStart = addDays(startOfDay(new Date()), -7); renderPlanning(); });
@@ -513,3 +720,8 @@ document.addEventListener('DOMContentLoaded', () => {
   showView('planning');
   load();
 });
+
+/* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge };
+}

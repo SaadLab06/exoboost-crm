@@ -171,3 +171,25 @@ button, input, select, textarea { font-family: inherit; }
 #machine-hint { margin-top: 6px; }
 #machine-hint .btn { font-size: 12px; padding: 4px 10px; }
 .hint-alert { color: var(--danger); font-size: 12px; font-weight: 600; }
+
+/* ---- tableaux (Parc, Entretien, Incidents) ---- */
+.tbl-wrap { background: var(--white); border: 1px solid var(--grey-200); border-radius: var(--radius); overflow-x: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th {
+  text-align: left; padding: 12px 14px; white-space: nowrap;
+  font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--grey-400); background: var(--grey-100); border-bottom: 1px solid var(--grey-200);
+}
+.tbl td { padding: 12px 14px; border-bottom: 1px solid var(--grey-200); vertical-align: top; }
+.tbl tbody tr:last-child td { border-bottom: 0; }
+.tbl tr.clickable { cursor: pointer; }
+.tbl tr.clickable:hover td { background: var(--blue-light); }
+.tbl .strong { font-weight: 600; color: var(--black); }
+.tbl .num { text-align: right; font-family: var(--mono); }
+.tbl .mono { font-family: var(--mono); font-size: 13px; }
+.tbl .wrap { white-space: pre-wrap; min-width: 220px; color: var(--grey-600); }
+.tbl .center-msg { padding: 40px 20px; }
+.cell-sub { display: block; font-size: 12px; color: var(--grey-400); margin-top: 2px; }
+.ent-details { margin-top: 12px; border-top: 1px solid var(--grey-200); padding-top: 10px; }
+.ent-details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--grey-600); margin-bottom: 10px; }
+.ent-details summary:hover { color: var(--blue-dark); }
