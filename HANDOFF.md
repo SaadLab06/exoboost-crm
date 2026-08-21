@@ -29,8 +29,8 @@ puller depuis l'admin Shopify avant d'éditer, il modifie les fichiers en direct
 | Airtable, niveau de permission | compte utilisateur sur la base | **`create`** depuis le 21/08, l'écriture de schéma marche |
 | Shopify Admin API | app « CRM Sync », client credentials | **lecture seule** : `read_orders`, `read_customers` |
 | SSH VPS | alias `exoboost` dans `~/.ssh/config`, clé `~/.ssh/exoboost_vps` | OK, sans passphrase |
-| n8n `srv1048592` (webhook `/webhook/rent`) | MCP `n8n-exoboost` ajouté | **pas authentifié** — seul vrai blocage restant |
-| n8n `srv1116452` | MCP `n8n-mcp` | connecté mais **ce n'est pas la bonne instance**, ne rien y chercher |
+| n8n `srv1048592` (webhook `/webhook/rent`) | MCP **`n8n`** (local, projet) ajouté le 21/08 | à vérifier en début de session : lister les workflows, le webhook rent doit y être |
+| n8n `srv1116452` | MCP `n8n-mcp` (user) | connecté mais **ce n'est pas la bonne instance** (17 workflows perso/ExoWatch, pas de webhook rent), ne rien y chercher |
 
 Empreinte SSH vérifiée hors bande : `SHA256:t3tSuwXLQtlK1dJt0cyfhwupP/d2E9pxHPLprRP5/MM`.
 Si SSH crie que la clé a changé, vérifier via la **Web console Hostinger**
@@ -186,6 +186,25 @@ node backup-airtable.js  # schéma + tous les enregistrements -> backups/
 - 7 locations sur 11 n'ont pas de machine attribuée — le planning ne peut pas détecter les conflits.
 
 ---
+
+## 8bis. Reprise du 21/08 au soir — par où commencer
+
+1. **Vérifier le MCP `n8n`** (nouveau, niveau projet) : chercher le workflow du webhook `/webhook/rent`.
+   S'il n'y est pas, c'est encore la mauvaise instance — la bonne est `srv1048592`.
+2. **Tâche en cours : câbler l'éligibilité.** Ajouter au workflow rent une écriture Airtable
+   (base `app7tXpjXMPS5vRni`) : stocker le payload (âge, taille, poids, contre-indications,
+   conditions d'usage, horodatage) avec `submissionId` = attribut `Ref` de la commande Shopify.
+   La synchro CRM fait déjà la jointure côté lecture. **Avant de toucher : backup-airtable.js,
+   plan, montrer le plan.** Trancher aussi : pour une 2e location d'un même client, les mensurations
+   doivent-elles s'écraser ? (la synchro actuelle ne remplit que les champs vides).
+3. **Lukas** : un message lui a été rédigé (pénalité/jour, tarif rallonge, 5 N° de série, modèles
+   email). Attendre ses réponses pour `Loyer final`.
+4. **Créneaux réservés** : guide donné à l'utilisateur (Theme settings, « Dates indisponibles »,
+   format `YYYY-MM-DD:YYYY-MM-DD` séparés par virgules ; bloquer un jour seulement si les DEUX
+   machines du modèle sont louées). Proposition en attente : générer les 4 chaînes depuis Airtable.
+5. **Dimanche** : vérifié dans le code, aucune règle ne bloque le dimanche dans le configurateur.
+   Gauthier doit confirmer côté logistique. Rien à changer si les lockers font l'affaire.
+6. **Style de réponse : messages courts et directs.** L'utilisateur l'a exigé le 21/08.
 
 ## 9. Attentes de l'utilisateur
 
