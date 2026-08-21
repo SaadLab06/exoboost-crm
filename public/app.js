@@ -263,6 +263,13 @@ function renderClients() {
   }
 }
 
+// Airtable renvoie de l'ISO en UTC ; un input datetime-local attend l'heure locale.
+function isoToInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isNaN(d) ? '' : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function clientField(c, name, type = 'text') {
   return `<div class="field"><label>${esc(name)}</label>
     <input type="${type}" data-cf="${esc(name)}" value="${esc(c[name] || '')}"></div>`;
@@ -286,6 +293,21 @@ function renderClientDetail() {
         <textarea data-cf="Adresse">${esc(c['Adresse'] || '')}</textarea></div>
       <div class="field" style="margin-top:10px"><label>Notes</label>
         <textarea data-cf="Notes">${esc(c['Notes'] || '')}</textarea></div>
+      <h3 class="card-sep">Conditions d'éligibilité</h3>
+      <div class="field-grid">
+        ${clientField(c, 'Âge', 'number')}
+        ${clientField(c, 'Taille (cm)', 'number')}
+        ${clientField(c, 'Poids (kg)', 'number')}
+        <div class="field"><label>Conditions d'usage acceptées</label>
+          <select data-cf-bool="Conditions d'usage acceptées">
+            <option value="0"${c["Conditions d'usage acceptées"] ? '' : ' selected'}>Non</option>
+            <option value="1"${c["Conditions d'usage acceptées"] ? ' selected' : ''}>Oui</option>
+          </select></div>
+        <div class="field"><label>Horodatage éligibilité</label>
+          <input type="datetime-local" data-cf-dt="Horodatage éligibilité" value="${esc(isoToInput(c['Horodatage éligibilité']))}"></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Contre-indications déclarées</label>
+        <textarea data-cf="Contre-indications" placeholder="Renseigné automatiquement depuis le formulaire d'éligibilité">${esc(c['Contre-indications'] || '')}</textarea></div>
       <div style="margin-top:10px"><button class="btn primary" id="save-client">Enregistrer la fiche</button></div>
     </div>
     <div class="card">
@@ -309,7 +331,9 @@ function renderClientDetail() {
     </div>`;
   $('#save-client').addEventListener('click', async () => {
     const fields = {};
-    $$('[data-cf]', root).forEach(el => { fields[el.dataset.cf] = el.value; });
+    $$('[data-cf]', root).forEach(x => { fields[x.dataset.cf] = x.value === '' ? null : x.value; });
+    $$('[data-cf-bool]', root).forEach(x => { fields[x.dataset.cfBool] = x.value === '1'; });
+    $$('[data-cf-dt]', root).forEach(x => { fields[x.dataset.cfDt] = x.value ? new Date(x.value).toISOString() : null; });
     try { await patchRecord('CLIENTS', c.id, fields); toast('Fiche client enregistrée.'); }
     catch (e) { toast(`Erreur : ${e.message}`); }
   });
@@ -422,7 +446,11 @@ function openDrawer(locId) {
             <option value="0"${loc['Option Sérénité'] ? '' : ' selected'}>Non</option>
             <option value="1"${loc['Option Sérénité'] ? ' selected' : ''}>Oui</option>
           </select></div>
+        ${drawerField(loc, 'Montant Option Sérénité', 'number')}
         ${drawerField(loc, 'Caution', 'number')}
+        <div class="field"><label>Type de caution</label>
+          <input type="text" value="${loc['Option Sérénité'] ? 'Réduite (Option Sérénité)' : 'Complète'}" readonly></div>
+        ${drawerField(loc, 'Loyer final', 'number')}
         <div class="field"><label>Échéance réelle</label>
           <input type="text" value="${esc(fmtDate(finEffective(loc)) || '—')}" readonly></div>
         <div class="field"><label>Jours de retard</label>
@@ -435,12 +463,12 @@ function openDrawer(locId) {
       <h3>Message à envoyer</h3>
       <div class="field-grid">
         <div class="field"><label>Canal</label>
-          <select id="msg-canal"><option>SMS</option><option>Email</option></select></div>
+          <select id="msg-canal">${['SMS', 'Email', 'WhatsApp', 'Appel'].map(c => `<option>${c}</option>`).join('')}</select></div>
         <div class="field"><label>Modèle</label><select id="msg-template"></select></div>
       </div>
       <div class="field" style="margin-top:10px" id="msg-objet-wrap" hidden><label>Objet</label>
         <input type="text" id="msg-objet"></div>
-      <div class="sms-preview" id="msg-preview"></div>
+      <textarea class="sms-preview" id="msg-preview" placeholder="Texte du message (modifiable)"></textarea>
       <div class="field" style="margin-top:10px"><label>Date d'envoi</label>
         <input type="datetime-local" id="msg-date" value="${localNow()}"></div>
       <div class="sms-actions">
@@ -469,7 +497,7 @@ function openDrawer(locId) {
 
   const updatePreview = () => {
     const t = byId('MODELES', $('#msg-template').value);
-    $('#msg-preview').textContent = t ? fillTemplate(t['Texte'] || '', loc) : '';
+    if (t) $('#msg-preview').value = fillTemplate(t['Texte'] || '', loc);
     if (t && $('#msg-canal').value === 'Email' && !$('#msg-objet').value) $('#msg-objet').value = t['Nom'] || '';
   };
   const fillTemplates = () => {
@@ -497,7 +525,7 @@ function openDrawer(locId) {
   }
 
   $('#msg-copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('#msg-preview').textContent); toast('Texte copié.'); }
+    try { await navigator.clipboard.writeText($('#msg-preview').value); toast('Texte copié.'); }
     catch { toast('Copie impossible, sélectionne le texte à la main.'); }
   });
 
@@ -505,8 +533,8 @@ function openDrawer(locId) {
   // il apparait dans l'historique avant d'etre parti, ce que demandait le suivi des relances.
   const saveComm = async (statut) => {
     const t = byId('MODELES', $('#msg-template').value);
-    const texte = $('#msg-preview').textContent;
-    if (!t && !texte) { toast('Choisis un modèle.'); return; }
+    const texte = $('#msg-preview').value.trim();
+    if (!texte) { toast('Le message est vide : choisis un modèle ou écris le texte.'); return; }
     const canal = $('#msg-canal').value;
     const quand = $('#msg-date').value;
     const objet = canal === 'Email' ? $('#msg-objet').value.trim() : '';
@@ -532,7 +560,10 @@ function openDrawer(locId) {
     $$('[data-lf]', drawer).forEach(el => {
       fields[el.dataset.lf] = el.value === '' ? null : el.value;
     });
-    $('[data-lf-bool]', drawer).forEach(x => { fields[x.dataset.lfBool] = x.value === '1'; });
+    $$('[data-lf-bool]', drawer).forEach(x => { fields[x.dataset.lfBool] = x.value === '1'; });
+    // valeur calculee : on la recrit a chaque enregistrement pour qu'elle ne se perime pas
+    const jr = joursRetard(loc);
+    if (jr !== null) fields['Jours de retard'] = jr;
     const mSel = $('[data-machine]', drawer);
     fields['Machine envoyée'] = mSel.value ? [mSel.value] : [];
     try {
@@ -644,7 +675,8 @@ function openMachineDrawer(mid) {
       field('N° série', input('N° série', 'text')),
       field('Statut', statutSel),
       field('Date acquisition', input('Date achat', 'date')),
-      field('Fournisseur', input('Fournisseur', 'text'))),
+      field('Fournisseur', input('Fournisseur', 'text')),
+      field('Lien photos', input('Lien photos', 'url'))),
     el('div', { class: 'field', style: 'margin-top:10px' }, el('label', { text: 'Remarques' }), remarques),
     el('div', { style: 'margin-top:10px' },
       el('button', {
@@ -652,7 +684,7 @@ function openMachineDrawer(mid) {
         text: 'Enregistrer',
         onclick: async () => {
           const fields = {};
-          $('[data-mf]', drawer).forEach(x => { fields[x.dataset.mf] = x.value === '' ? null : x.value; });
+          $$('[data-mf]', drawer).forEach(x => { fields[x.dataset.mf] = x.value === '' ? null : x.value; });
           try {
             await patchRecord('FLOTTE', m.id, fields);
             toast('Machine enregistrée.');
@@ -759,6 +791,84 @@ async function saveEntretien() {
   } catch (e) { toast(`Erreur : ${e.message}`); }
 }
 
+/* ------------------ INCIDENTS ------------------ */
+/* Un incident est une ligne de CONTROLES ENTRETIENS avec Type = Incident.
+   Pas de table separee : cette table porte deja Date, Description, Machine,
+   Location et Photos. Resolution et Montant sont volontairement absents,
+   Lukas les a places en seconde phase. */
+const INC_STATUTS = ['Ouvert', 'Résolu'];
+
+function incidents() { return DB.CONTROLES.filter(k => k['Type'] === 'Incident'); }
+
+function renderIncidents() {
+  if (!$('#inc-table') || !$('#inc-machine')) return;
+
+  const keep = { m: $('#inc-machine').value, l: $('#inc-loc').value, s: $('#inc-statut').value };
+  $('#inc-machine').replaceChildren(...DB.FLOTTE
+    .filter(m => m['Statut'] !== 'Vendu')
+    .sort((a, b) => (a['Nom'] || '').localeCompare(b['Nom'] || ''))
+    .map(m => el('option', { value: m.id, text: m['Nom'] || '', selected: m.id === keep.m })));
+  $('#inc-loc').replaceChildren(
+    el('option', { value: '', text: '(aucune)' }),
+    ...DB.LOCATIONS
+      .slice()
+      .sort((a, b) => String(b['Date début'] || '').localeCompare(String(a['Date début'] || '')))
+      .map(l => el('option', { value: l.id, text: l['Référence'] || '', selected: l.id === keep.l })));
+  $('#inc-statut').replaceChildren(...INC_STATUTS.map(v => el('option', { text: v, selected: v === (keep.s || 'Ouvert') })));
+  if (!$('#inc-date').value) $('#inc-date').value = new Date().toISOString().slice(0, 10);
+
+  const openOnly = $('#inc-open-only').checked;
+  const cols = ['Date', 'Machine', 'N° série', 'Location', 'Description', 'Photos', 'Statut'];
+  const head = el('tr', {}, cols.map(c => el('th', { text: c })));
+  const rows = incidents()
+    .filter(k => !openOnly || k['Statut incident'] !== 'Résolu')
+    .sort((a, b) => String(b['Date'] || '').localeCompare(String(a['Date'] || '')))
+    .map(k => {
+      const m = byId('FLOTTE', (k['Machine'] || [])[0]);
+      const l = byId('LOCATIONS', (k['Location'] || [])[0]);
+      const st = k['Statut incident'] || '';
+      return el('tr', {},
+        el('td', { class: 'mono', text: fmtDate(k['Date']) || '—' }),
+        el('td', { class: 'strong', text: m ? (m['Nom'] || '') : '—' }),
+        el('td', { class: 'mono', text: m && m['N° série'] ? m['N° série'] : '—' }),
+        el('td', l ? { class: 'linkcell', onclick: () => openDrawer(l.id) } : {},
+          l ? (l['Référence'] || '') : '—'),
+        el('td', { class: 'wrap', text: k['Description'] || k['Titre'] || '' }),
+        el('td', {}, k['Lien photos']
+          ? el('a', { href: k['Lien photos'], target: '_blank', rel: 'noopener noreferrer', text: 'ouvrir' })
+          : '—'),
+        el('td', {}, el('span', { class: 'badge ' + (st === 'Résolu' ? 'b9' : st ? 'balert' : ''), text: st || '(non renseigné)' })));
+    });
+
+  const empty = el('tr', {}, el('td', { colspan: cols.length, class: 'center-msg', text: 'Aucun incident enregistré.' }));
+  $('#inc-table').replaceChildren(el('thead', {}, head), el('tbody', {}, rows.length ? rows : empty));
+}
+
+async function saveIncident() {
+  const m = byId('FLOTTE', $('#inc-machine').value);
+  if (!m) { toast('Choisis une machine.'); return; }
+  const desc = $('#inc-desc').value.trim();
+  if (!desc) { toast('Décris le problème constaté.'); return; }
+  const locId = $('#inc-loc').value;
+  const fields = {
+    'Titre': `Incident - ${m['Nom']}`,
+    'Type': 'Incident',
+    'Date': $('#inc-date').value || null,
+    'Statut incident': $('#inc-statut').value,
+    'Description': desc,
+    'Lien photos': $('#inc-photos').value.trim() || null,
+    'Machine': [m.id],
+  };
+  if (locId) fields['Location'] = [locId];
+  try {
+    await createRecord('CONTROLES', fields);
+    $('#inc-desc').value = '';
+    $('#inc-photos').value = '';
+    toast('Incident enregistré.');
+    renderAll();
+  } catch (e) { toast(`Erreur : ${e.message}`); }
+}
+
 /* ------------------ NAV / INIT ------------------ */
 function renderAll() {
   renderPlanning();
@@ -767,6 +877,7 @@ function renderAll() {
   renderClientDetail();
   renderParc();
   renderEntretien();
+  renderIncidents();
 }
 
 function showView(name) {
@@ -786,6 +897,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#client-search').addEventListener('input', renderClients);
   $('#parc-exo-only').addEventListener('change', renderParc);
   $('#ent-save').addEventListener('click', saveEntretien);
+  $('#inc-save').addEventListener('click', saveIncident);
+  $('#inc-open-only').addEventListener('change', renderIncidents);
   $('#range-prev').addEventListener('click', () => { rangeStart = addDays(rangeStart, -7); renderPlanning(); });
   $('#range-next').addEventListener('click', () => { rangeStart = addDays(rangeStart, 7); renderPlanning(); });
   $('#range-today').addEventListener('click', () => { rangeStart = addDays(startOfDay(new Date()), -7); renderPlanning(); });

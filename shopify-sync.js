@@ -116,6 +116,9 @@ async function atWrite(table, method, records) {
 
 // ---------- Mapping ----------
 const MODEL_RE = /\b(go|pro|carbon|ultra)\b/i;
+// Tarif Option Sérénité au moment de la commande (configurateur location-configurator.liquid).
+// Stocké tel quel : si le tarif change, les anciennes commandes gardent le leur.
+const SERENITE = { go: 39, pro: 39, carbon: 49, ultra: 49 };
 const norm = s => String(s || '').trim().toLowerCase();
 const fold = s => norm(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
 const words = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -163,6 +166,14 @@ function mapOrder(order) {
   if (!jours && debut && fin) jours = Math.round((new Date(fin) - new Date(debut)) / 86400000);
   if (!jours) jours = Number((String(rental?.variantTitle || '').match(/(\d+)\s*j/i) || [])[1]) || 0;
 
+  /* Le variant porte ce qui a ETE FACTURE : "Ultra / 2 jours / Avec Option".
+     On s'appuie dessus et non sur l'attribut Modele, qui peut etre reecrit a la main
+     (ex. #1006 : "Hypershell X Carbon (surclassement ... modele X Pro)" alors que le
+     client a paye un Pro). Un surclassement ne doit pas changer le tarif facture. */
+  const billed = ((rental?.variantTitle || '').split('/')[0].match(MODEL_RE) || [])[1];
+  const serenite = /avec\s*option/i.test(rental?.variantTitle || '');
+  const montantSerenite = serenite && billed ? (SERENITE[billed.toLowerCase()] || 0) : 0;
+
   const num = String(order.name || '').replace(/\D/g, '');
   const prixLoc = rental ? Number(rental.originalUnitPriceSet.shopMoney.amount) * rental.quantity : 0;
   const caution = cautions.reduce((s, li) => s + Number(li.originalUnitPriceSet.shopMoney.amount) * li.quantity, 0);
@@ -187,6 +198,8 @@ function mapOrder(order) {
       'Date fin prévue': fin || undefined,
       'Durée (jours)': jours || undefined,
       'Prix location': prixLoc || undefined,
+      'Option Sérénité': serenite,
+      'Montant Option Sérénité': montantSerenite || undefined,
       'Caution': caution || undefined,
       'Prix total': total || undefined,
       'Notes': notes,

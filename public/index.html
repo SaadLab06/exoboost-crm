@@ -21,6 +21,7 @@
     <button class="tab" data-view="clients">Clients</button>
     <button class="tab" data-view="parc">Parc</button>
     <button class="tab" data-view="entretien">Entretien</button>
+    <button class="tab" data-view="incidents">Incidents</button>
   </nav>
   <div class="topbar-right">
     <span id="today-label" class="today-label"></span>
@@ -110,6 +111,29 @@
       <div style="margin-top:10px"><button class="btn primary" id="ent-save">Enregistrer l'entretien</button></div>
     </div>
     <div class="tbl-wrap"><table class="tbl" id="ent-table"></table></div>
+  </section>
+
+  <!-- INCIDENTS -->
+  <section id="view-incidents" class="view" hidden>
+    <div class="view-head">
+      <h1>Registre des incidents</h1>
+      <label class="check-label"><input type="checkbox" id="inc-open-only"> Ouverts uniquement</label>
+    </div>
+    <div class="card">
+      <h2>Nouvel incident</h2>
+      <div class="field-grid">
+        <div class="field"><label>Machine</label><select id="inc-machine"></select></div>
+        <div class="field"><label>Location concernée</label><select id="inc-loc"></select></div>
+        <div class="field"><label>Date de l'incident</label><input type="date" id="inc-date"></div>
+        <div class="field"><label>Statut</label><select id="inc-statut"></select></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Description du problème</label>
+        <textarea id="inc-desc" placeholder="Type d'anomalie, circonstances, état constaté…"></textarea></div>
+      <div class="field" style="margin-top:10px"><label>Lien photos (groupe Signal)</label>
+        <input type="url" id="inc-photos" placeholder="https://…"></div>
+      <div style="margin-top:10px"><button class="btn primary" id="inc-save">Enregistrer l'incident</button></div>
+    </div>
+    <div class="tbl-wrap"><table class="tbl" id="inc-table"></table></div>
   </section>
 </main>
 

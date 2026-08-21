@@ -25,15 +25,21 @@ const PLAN = {
     { name: 'Horodatage \u00E9ligibilit\u00E9',  type: 'dateTime',      options: STAMP, description: "Date et heure de validation du formulaire d'\u00E9ligibilit\u00E9" },
   ],
   LOCATIONS: [
-    { name: 'Montant Option S\u00E9r\u00E9nit\u00E9', type: 'currency', options: EUR, description: 'Go 39, Pro 39, Carbon 49, Ultra 49' },
-    { name: 'Type caution', type: 'singleSelect',
-      options: { choices: [{ name: 'Compl\u00E8te', color: 'redBright' }, { name: 'R\u00E9duite', color: 'greenBright' }] },
-      description: 'R\u00E9duite = Option S\u00E9r\u00E9nit\u00E9 souscrite (caution divis\u00E9e par 2)' },
-    { name: 'Jours de retard', type: 'number', options: INT, description: 'Jours entre la date de fin pr\u00E9vue et le retour effectif' },
-    { name: 'Loyer final',     type: 'currency', options: EUR, description: 'Montant final \u00E0 la cl\u00F4ture : loyer initial + rallonge + retard' },
+    // Un prix se conserve tel qu'il etait au moment de la commande : on le stocke,
+    // on ne le recalcule pas. Le type de caution (Complete/Reduite), lui, se deduit
+    // toujours d'Option Serenite : le CRM l'affiche, aucun champ a creer.
+    { name: 'Montant Option S\u00E9r\u00E9nit\u00E9', type: 'currency', options: EUR, description: 'Tarif applique a la commande. Go 39, Pro 39, Carbon 49, Ultra 49' },
+    { name: 'Jours de retard', type: 'number', options: INT, description: 'Ecrit par le CRM a chaque enregistrement : retour effectif moins echeance reelle (rallonges comprises)' },
+    { name: 'Loyer final',     type: 'currency', options: EUR, description: 'Montant final a la cloture : loyer initial + rallonge + retard' },
   ],
   FLOTTE: [
     { name: 'Lien photos', type: 'url', description: 'Lien vers le groupe / album photo Signal de la machine' },
+  ],
+  'CONTROLES ENTRETIENS': [
+    { name: 'Statut incident', type: 'singleSelect',
+      options: { choices: [{ name: 'Ouvert', color: 'redBright' }, { name: 'R\u00E9solu', color: 'greenBright' }] },
+      description: 'Registre des incidents : lignes de Type = Incident uniquement' },
+    { name: 'Lien photos', type: 'url', description: 'Lien vers le groupe / album photo Signal du controle ou de l incident' },
   ],
 };
 

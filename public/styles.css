@@ -216,3 +216,5 @@ button, input, select, textarea { font-family: inherit; }
 }
 .logout-btn { font-size: 13px; padding: 6px 12px; }
 .badge.bplan { background: #fff4e0; color: #9a5b00; }
+.card-sep { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--grey-400); margin: 22px 0 12px; padding-top: 16px; border-top: 1px solid var(--grey-200); }
+.tbl a { color: var(--blue-dark); }
