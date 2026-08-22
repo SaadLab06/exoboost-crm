@@ -52,6 +52,12 @@ function shiftYmd(iso, n) {
   const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
+// Aujourd'hui en YYYY-MM-DD local. Pas toISOString(), qui est en UTC et decale d'un jour
+// le soir a Paris : une location commencant demain paraitrait commencer aujourd'hui.
+function todayYmd() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
 // Fenêtre logistique d'une location : envoi J-3 -> retour attendu J+2
 function locWindow(l) {
   const s = l['Date début'], e = l['Date retour effective'] || l['Date fin prévue'];
@@ -780,6 +786,54 @@ function statutBadge(s) {
   return '';
 }
 
+/* Statut parc calcule. Decision de Lukas du 22/08 : "ce qui rend une location valide,
+ * c'est le paiement accepte sur Shopify", et le calcul doit aussi lire le registre des
+ * incidents, sinon un appareil casse ne peut jamais sortir du parc (il n'a pas de
+ * location active mais n'est pas Disponible pour autant).
+ *
+ * Deux points restent a confirmer par Lukas, isoles ici pour etre changes en une ligne :
+ *  - PAIEMENTS_VALIDES : #1009 est PARTIALLY_REFUNDED et sa location a bien eu lieu,
+ *    donc l'argent a ete accepte. Un remboursement total, lui, defait la location.
+ *  - HORS_SERVICE : la flotte n'a pas de valeur "Hors service", SAV / Reparation est
+ *    la plus proche.
+ * Rachat gagne sur tout : une machine vendue ne revient jamais dans le parc. C'est le
+ * lien avec la branche que Lukas a repoussee en V12 : le champ Issue doit rester. */
+const PAIEMENTS_VALIDES = new Set(['PAID', 'PARTIALLY_PAID', 'PARTIALLY_REFUNDED']);
+const HORS_SERVICE = 'SAV / Réparation';
+
+/* Ou se trouve physiquement l'appareil, deduit de l'etape et d'elle seule. Les dates ne
+ * repondent pas a cette question : #1013 a depasse sa date de fin sans etre revenue, la
+ * machine est toujours dehors ; #1014 est dans ses dates mais encore en preparation, la
+ * machine est toujours a l'atelier. L'etape, elle, ne se trompe sur aucun des deux. */
+const OCCUPATION = {
+  '1. Commande': 'Réservé', '2. Contrat': 'Réservé', '3. Préparation': 'Réservé',
+  '4. Expédié': 'En location', '5. En location': 'En location', '6. Rappel J-24h envoyé': 'En location',
+  'Anomalie réception (5.1)': 'En location',  // l'appareil est chez le client
+  'Retard retour (7.1)': 'En location',       // pas encore revenu
+  '7. Retour déposé': 'Retour en cours', '8. Retour reçu / contrôle': 'Retour en cours',
+  'Litige état (9.1)': 'Retour en cours',
+};
+const FORCE = ['En location', 'Retour en cours', 'Réservé']; // du plus occupant au moins
+
+function statutCalcule(m) {
+  const locs = machineLocs(m);
+
+  // Une machine vendue ne revient jamais dans le parc. Gagne sur tout le reste, y compris
+  // un incident ouvert : c'est le lien avec la branche repoussee en V12, Issue doit rester.
+  if (locs.some(l => l['Issue'] === 'Rachat par le client')) return 'Vendu';
+
+  // Sans ca un appareil casse ne peut jamais sortir du parc : il n'a pas de location
+  // active mais n'est pas Disponible pour autant. Demande explicite de Lukas.
+  if (machineControles(m).some(k => k['Type'] === 'Incident' && k['Statut incident'] === 'Ouvert')) return HORS_SERVICE;
+
+  const etats = locs
+    .filter(l => PAIEMENTS_VALIDES.has(l['Statut paiement']) && !CLOSED.includes(l['Étape']))
+    .map(l => OCCUPATION[l['Étape']])
+    .filter(Boolean);
+
+  return FORCE.find(s => etats.includes(s)) || 'Disponible';
+}
+
 function renderParc() {
   // HTML absent (vieux index.html en cache) : on saute cette vue au lieu de casser renderAll
   if (!$('#parc-table') || !$('#parc-exo-only')) return;
@@ -794,11 +848,16 @@ function renderParc() {
   const rows = machines.map(m => {
     const last = machineLastLoc(m);
     const ent = machineLastEntretien(m);
+    const calc = statutCalcule(m);
     return el('tr', { class: 'clickable', onclick: () => openMachineDrawer(m.id) },
       el('td', { class: 'strong', text: m['Nom'] || '' }),
       el('td', { class: 'mono', text: m['N° série'] || '—' }),
       el('td', { text: m['Modèle'] || '' }),
-      el('td', {}, el('span', { class: `badge ${statutBadge(m['Statut'])}`, text: m['Statut'] || '' })),
+      // Statut calcule, pas le champ stocke : decision de Lukas, plus de saisie manuelle.
+      // Tant qu'on n'ecrit pas le calcul dans Airtable, on signale l'ecart au lieu de le
+      // masquer, sinon la base et l'ecran racontent deux histoires differentes.
+      el('td', {}, el('span', { class: `badge ${statutBadge(calc)}`, text: calc }),
+        calc !== m['Statut'] ? sub(`Airtable : ${m['Statut'] || 'vide'}`) : null),
       el('td', { class: 'num', text: String(machineLocs(m).length) }),
       el('td', last ? { class: 'linkcell', onclick: e => { e.stopPropagation(); openDrawer(last.id); } } : {},
         last ? [last['Référence'] || '', sub(fmtDate(last['Date début']))] : sub('—')),
@@ -1065,5 +1124,5 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
-    rallonges, finEffective, joursRetard };
+    rallonges, finEffective, joursRetard, statutCalcule, todayYmd };
 }
