@@ -43,13 +43,21 @@ Si SSH crie que la clé a changé, vérifier via la **Web console Hostinger**
 **`/opt/exoboost-crm` sur le VPS n'est PAS un dépôt git.** Il a été déposé par SFTP. `git pull` n'y
 fonctionne pas. Le Dockerfile ne copie que `package*.json`, `server.js`, `shopify-sync.js` et `public/`.
 
+**Déployer = `./deploy.sh`, jamais un scp à la main.** Exigé par l'utilisateur le 22/08 après un
+déploiement raté. Le script refuse un arbre git sale, sauvegarde `public/` sur le VPS, envoie les
+fichiers, rebuild, puis pose un tag `deploy-AAAAMMJJ-HHMM`. Chaque état en production correspond
+donc à un commit taggé.
+
 ```bash
-# sauvegarder, envoyer, reconstruire
-ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-\$(date +%Y%m%d-%H%M)"
-mkdir -p /tmp/dep && scp server.js shopify-sync.js public/* exoboost:/tmp/dep/
-ssh exoboost "cd /opt/exoboost-crm && mv /tmp/dep/*.js . 2>/dev/null; mv /tmp/dep/* public/; \
-  docker compose -f docker-compose.vps.yml up -d --build"
+# retour arrière : restaurer la dernière sauvegarde puis rebuild
+ssh exoboost "cd /opt/exoboost-crm && ls -d public.bak-* | tail -1"
+ssh exoboost "cd /opt/exoboost-crm && cp public.bak-XXXX/app.js public.bak-XXXX/styles.css public/ \
+  && docker compose -f docker-compose.vps.yml up -d --build"
 ```
+
+**Un changement visuel ne se déploie qu'après validation de l'utilisateur sur son écran.**
+Les tests vérifient la logique et la géométrie, pas le rendu : le 22/08, des étiquettes de noms
+posées à côté des barres passaient tous les tests et rendaient le planning illisible.
 
 La machine fait tourner **11 conteneurs**, dont le n8n de production, Traefik et le CRM cbdoo.
 **Ne jamais toucher autre chose que `exoboost-crm`.**

@@ -217,21 +217,15 @@ function renderPlanning() {
           if (rawEnd >= 0 && rawStart <= RANGE_DAYS - 1) {
             const nom = (client && client['Nom']) || loc['Référence'] || '';
             const bulle = esc([nom, loc['Référence'], `${fmtDate(loc['Date début'])} au ${fmtDate(loc['Date fin prévue'])}`].filter(Boolean).join(' · '));
-            // Le nom est écrit deux fois : dans la barre et à côté. Après rendu on mesure
-            // et on supprime celui qui ne convient pas. La largeur d'une colonne dépend de
-            // la fenêtre, elle ne peut donc pas être devinée ici.
-            // Près du bord droit le nom sortirait de l'écran : on le pose à gauche de la
-            // barre. Sauf si la barre commence elle-même trop à gauche, le nom passerait
-            // alors sous la colonne des machines, qui est collante et par-dessus.
-            const versGauche = startIdx + span > RANGE_DAYS - 5 && startIdx > 6 ? ' vers-gauche' : '';
             // Une barre coupée par le bord de la fenêtre perd son arrondi de ce côté, sinon
             // elle se lit comme une location qui commence ou finit là, ce qui est faux.
             const coupe = (rawStart < 0 ? ' clip-l' : '') + (rawEnd > RANGE_DAYS - 1 ? ' clip-r' : '');
+            // Le nom reste DANS la barre : sur une barre étroite il finit en points de
+            // suspension et l'info-bulle donne tout. L'afficher à côté a été tenté le 22/08
+            // et retiré aussitôt : un nom posé sur des jours vides se lit comme une résa.
             inner += `<span class="g-bar${done}${coupe}" data-loc="${loc.id}" title="${bulle}" ` +
               `style="left:${posX(startIdx)}; width:${largeur(span)}; top:${top}px; background:${color}">` +
               `<span class="g-bar-txt">${esc(nom)}</span></span>`;
-            inner += `<span class="g-bar-out${versGauche}" data-for="${loc.id}" ` +
-              `style="left:${posX(versGauche ? startIdx : startIdx + span)}; top:${top}px">${esc(nom)}</span>`;
           }
         }
       }
@@ -240,19 +234,7 @@ function renderPlanning() {
   }
   html += `</div>`;
   gantt.innerHTML = html;
-  // Un nom qui ne tient pas dans sa barre s'affiche à côté plutôt que tronqué à la première
-  // lettre : une location de 2 jours fait ~60px de large, un nom complet en demande 150.
-  // La mesure se fait après rendu, la largeur d'une colonne dépendant de la fenêtre.
-  $$('.g-bar', gantt).forEach(b => {
-    const dedans = b.querySelector('.g-bar-txt');
-    const dehors = gantt.querySelector(`.g-bar-out[data-for="${b.dataset.loc}"]`);
-    if (!dedans || !dehors) return;
-    if (dedans.scrollWidth <= dedans.clientWidth + 1) dehors.remove(); else dedans.remove();
-  });
-  // Sur une barre étroite le nom affiché à côté est la vraie cible de clic : la barre
-  // elle-même ne fait qu'une trentaine de pixels.
   $$('.g-bar', gantt).forEach(b => b.addEventListener('click', () => openDrawer(b.dataset.loc)));
-  $$('.g-bar-out', gantt).forEach(l => l.addEventListener('click', () => openDrawer(l.dataset.for)));
 
   $('#gantt-legend').innerHTML = [
     ['var(--bar-live)', 'En cours'], ['var(--bar-future)', 'À venir / préparation'],
