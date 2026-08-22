@@ -160,7 +160,7 @@ for (const [m, t] of Object.entries(TARIFS)) {
  * Un "left: N * 100%" nu derive donc de N pixels vers la gauche. Ce test verrouille le
  * rattrapage "+ N px" ajoute dans renderPlanning. */
 console.log('\nPlanning : position des barres');
-const posX    = n => `calc(${n} * 100% + ${n}px)`;
+const posX    = n => `calc(${n} * 100% + ${n}px + 2px)`;
 const largeur = n => `calc(${n} * 100% + ${n}px - 4px)`;
 const ancienPosX = n => `calc(${n} * 100%)`;
 function evalCalc(expr, T) {
@@ -170,8 +170,8 @@ function evalCalc(expr, T) {
 }
 for (const T of [34, 50]) {
   for (const jour of [0, 1, 7, 22, 27]) {
-    check(`colonne ${T}px, jour ${jour} : bord gauche a ${jour * T}px`,
-      evalCalc(posX(jour), T), jour * T);
+    check(`colonne ${T}px, jour ${jour} : bord gauche a ${jour * T + 2}px`,
+      evalCalc(posX(jour), T), jour * T + 2);
   }
   for (const span of [1, 2, 3, 10]) {
     check(`colonne ${T}px, duree ${span} j : largeur ${span * T - 4}px`,
@@ -180,7 +180,7 @@ for (const T of [34, 50]) {
 }
 // La formule d avant derivait bien : sans ca le test ne prouverait rien.
 check('l ancienne formule etait fausse de 22px au jour 22', evalCalc(ancienPosX(22), 34), 22 * 34 - 22);
-check('la nouvelle est juste au meme endroit', evalCalc(posX(22), 34), 22 * 34);
+check('la nouvelle tombe sur le jour 22 a 2px pres', evalCalc(posX(22), 34), 22 * 34 + 2);
 
 console.log(ko ? `\n${ko} echec(s).\n` : '\nTout est vert.\n');
 process.exit(ko ? 1 : 0);

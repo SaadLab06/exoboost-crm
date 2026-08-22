@@ -205,7 +205,7 @@ function renderPlanning() {
           // de padding fait donc 1px de moins que la colonne de grille. Un "left: N * 100%"
           // nu décalait les barres d'un pixel par colonne, soit près d'une journée entière
           // en fin de planning. D'où le "+ N px" de rattrapage sur chaque position.
-          const posX = n => `calc(${n} * 100% + ${n}px)`;
+          const posX = n => `calc(${n} * 100% + ${n}px + 2px)`;
           const largeur = n => `calc(${n} * 100% + ${n}px - 4px)`;
           const ghost = (a, b, label) => `<span class="g-ghost" title="${label}" style="left:${posX(a)}; width:${largeur(b - a + 1)}; top:${top}px"></span>`;
           if (!CLOSED.includes(loc['Étape'] || '')) {
