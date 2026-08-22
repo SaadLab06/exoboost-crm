@@ -34,11 +34,11 @@ Complément : `HANDOFF.md` pour le contexte, les décisions verrouillées et les
 ## C. Construction, dans l'ordre
 
 ### Lot 1 — Fondations, aucune dépendance externe
-- [ ] Champ **statut de paiement** sur LOCATIONS. N'existe pas : la synchro lit `displayFinancialStatus`, s'en sert seulement pour écarter EXPIRED/VOIDED, puis l'enterre dans une note texte. Sans ce champ, la règle « calculé depuis les locations payées » de Lukas est inapplicable
-- [ ] **Axe signature** : statut, date d'envoi, date de signature, lien PDF. Sortir la signature du champ `Étape`
-- [ ] Étendre `Étape` : ajouter l'étape 0 et l'étape 10
-- [ ] Champs manquants : prénom, valeur de remplacement, montant proposé, montant validé, validé par, date de validation, résolution d'incident
-- [ ] **Statut parc calculé** depuis les locations payées + le registre des incidents. Doit aussi lire `Issue` : sans ça une machine rachetée repasse Disponible à la synchro suivante
+- [x] Champ **statut de paiement** sur LOCATIONS. N'existe pas : la synchro lit `displayFinancialStatus`, s'en sert seulement pour écarter EXPIRED/VOIDED, puis l'enterre dans une note texte. Sans ce champ, la règle « calculé depuis les locations payées » de Lukas est inapplicable
+- [x] **Axe signature** : statut, date d'envoi, date de signature, lien PDF. Sortir la signature du champ `Étape`
+- [~] ~~Étendre `Étape`~~ — abandonné volontairement. L'étape 0 concerne un appareil, pas une location ; l'étape 10 a déjà `Litige état (9.1)`. Modifier un select référencé par 11 enregistrements est l'opération de schéma la plus risquée, et rien dans le lot 1 n'en a besoin
+- [x] Champs manquants : prénom, valeur de remplacement, montant proposé, montant validé, validé par, date de validation, résolution d'incident
+- [x] **Statut parc calculé** depuis les locations payées + le registre des incidents. Doit aussi lire `Issue` : sans ça une machine rachetée repasse Disponible à la synchro suivante
 - [ ] **Badge signature + filtre « non signés »** dans le Planning (demande explicite de Lukas)
 - [ ] Questionnaire d'entrée d'appareil sur l'onglet Parc, en réutilisant les 7 catégories existantes
 - [ ] ~~Sélecteur de dommages~~ — bloqué sur A1
