@@ -31,6 +31,16 @@ const PLAN = {
     { name: 'Montant Option S\u00E9r\u00E9nit\u00E9', type: 'currency', options: EUR, description: 'Tarif applique a la commande. Go 39, Pro 39, Carbon 49, Ultra 49' },
     { name: 'Jours de retard', type: 'number', options: INT, description: 'Ecrit par le CRM a chaque enregistrement : retour effectif moins echeance reelle (rallonges comprises)' },
     { name: 'Loyer final',     type: 'currency', options: EUR, description: 'Montant final a la cloture : loyer initial + rallonge + retard' },
+    // Cas Collardey (21/08) : appareil rendu tres abime, le client propose de le racheter.
+    // La machine doit alors sortir du parc, sinon elle reste proposee aux locations suivantes.
+    { name: 'Issue', type: 'singleSelect',
+      options: { choices: [
+        { name: 'Retour normal', color: 'greenBright' },
+        { name: 'Rachat par le client', color: 'blueBright' },
+        { name: 'Perte / non-restitution', color: 'redBright' },
+      ] },
+      description: 'Comment la location se termine. Rachat : la machine passe en Vendu dans FLOTTE' },
+    { name: 'Montant rachat', type: 'currency', options: EUR, description: 'Prix paye par le client qui rachete l appareil loue' },
   ],
   FLOTTE: [
     { name: 'Lien photos', type: 'url', description: 'Lien vers le groupe / album photo Signal de la machine' },

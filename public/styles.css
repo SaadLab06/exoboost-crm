@@ -79,9 +79,24 @@ button, input, select, textarea { font-family: inherit; }
 .g-bar {
   position: absolute; top: 10px; height: 30px; border-radius: var(--radius-sm); z-index: 3;
   color: var(--white); font-size: 12px; font-weight: 700; display: flex; align-items: center;
-  padding: 0 10px; overflow: hidden; white-space: nowrap; cursor: pointer; text-overflow: ellipsis;
+  padding: 0 10px; overflow: hidden; white-space: nowrap; cursor: pointer;
   box-shadow: 0 1px 2px rgba(13,13,13,.08);
 }
+/* text-overflow ne s'applique pas au conteneur flex lui-meme : sans cette boite
+   interne, un nom trop long etait coupe net au lieu de finir par des points. */
+.g-bar-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Nom affiche a cote d'une barre trop etroite. Fond blanc translucide pour rester
+   lisible par-dessus les pointilles d'envoi et de retour. */
+.g-bar-out {
+  position: absolute; height: 30px; display: flex; align-items: center; z-index: 4;
+  font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap;
+  padding: 0 6px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .92);
+  cursor: pointer;
+}
+.g-bar-out.vers-gauche { transform: translateX(calc(-100% - 6px)); }
+/* Barre coupee par le bord de la fenetre : cote plat, la location continue au-dela. */
+.g-bar.clip-l { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.g-bar.clip-r { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .g-bar:hover { filter: brightness(.94); box-shadow: var(--shadow); }
 .g-bar[style*="bar-future"] { color: var(--blue-dark); }
 .g-bar.done { color: var(--grey-600); }

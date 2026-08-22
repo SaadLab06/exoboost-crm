@@ -9,6 +9,20 @@ const STEPS = [
 const CLOSED = ['9. Clôturée', 'Annulée'];
 const ALERT_STEPS = ['Anomalie réception (5.1)', 'Retard retour (7.1)', 'Litige état (9.1)'];
 
+/* Grille validée par Lukas et Gauthier le 22/08/2026 (doc Pricing_Scenarios_V1).
+   jour     : tarif d'une journée, base location 2 jours (160 / 2 = 80 pour le Go)
+   rallonge : report du retour à 10h le lendemain, un quart de journée
+   ext[n]   : extension planifiée de n jours
+   Un jour de retard vaut une journée pleine, donc `jour`. */
+const TARIFS = {
+  'Hypershell X Go':     { jour: 80,    rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
+  'Hypershell X Pro':    { jour: 100,   rallonge: 25, ext: { 1: 70,  2: 140, 3: 180, 7: 210 } },
+  'Hypershell X Carbon': { jour: 140,   rallonge: 35, ext: { 1: 95,  2: 190, 3: 220, 7: 280 } },
+  'Hypershell X Ultra':  { jour: 182.5, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
+};
+const EXT_JOURS = [1, 2, 3, 7];
+const eur = n => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
+
 const DB = { FLOTTE: [], CLIENTS: [], LOCATIONS: [], COMMUNICATIONS: [], CONTROLES: [], MODELES: [] };
 let rangeStart = addDays(startOfDay(new Date()), -7);
 const RANGE_DAYS = 28;
@@ -187,7 +201,13 @@ function renderPlanning() {
           const done = color === 'var(--bar-done)' ? ' done' : '';
           const client = locClient(loc);
           const top = PAD + (loc._lane || 0) * (BAR_H + BAR_GAP);
-          const ghost = (a, b, label) => `<span class="g-ghost" title="${label}" style="left:calc(${a} * 100%); width:calc(${b - a + 1} * 100% - 4px); top:${top}px"></span>`;
+          // Chaque cellule porte un border-right de 1px avec box-sizing:border-box : sa boite
+          // de padding fait donc 1px de moins que la colonne de grille. Un "left: N * 100%"
+          // nu décalait les barres d'un pixel par colonne, soit près d'une journée entière
+          // en fin de planning. D'où le "+ N px" de rattrapage sur chaque position.
+          const posX = n => `calc(${n} * 100% + ${n}px)`;
+          const largeur = n => `calc(${n} * 100% + ${n}px - 4px)`;
+          const ghost = (a, b, label) => `<span class="g-ghost" title="${label}" style="left:${posX(a)}; width:${largeur(b - a + 1)}; top:${top}px"></span>`;
           if (!CLOSED.includes(loc['Étape'] || '')) {
             const shipA = Math.max(0, rawStart - 3), shipB = Math.min(RANGE_DAYS - 1, rawStart - 1);
             if (shipB >= shipA && rawStart - 1 >= 0) inner += ghost(shipA, shipB, 'Envoi conseillé (J-3)');
@@ -195,9 +215,23 @@ function renderPlanning() {
             if (retB >= retA && rawEnd + 2 >= 0) inner += ghost(retA, retB, 'Retour attendu (J+2)');
           }
           if (rawEnd >= 0 && rawStart <= RANGE_DAYS - 1) {
-            inner += `<span class="g-bar${done}" data-loc="${loc.id}" title="${esc(loc['Référence'])}" ` +
-              `style="left:calc(${startIdx} * 100%); width:calc(${span} * 100% - 4px); top:${top}px; background:${color}">` +
-              `${esc((client && client['Nom']) || loc['Référence'] || '')}</span>`;
+            const nom = (client && client['Nom']) || loc['Référence'] || '';
+            const bulle = esc([nom, loc['Référence'], `${fmtDate(loc['Date début'])} au ${fmtDate(loc['Date fin prévue'])}`].filter(Boolean).join(' · '));
+            // Le nom est écrit deux fois : dans la barre et à côté. Après rendu on mesure
+            // et on supprime celui qui ne convient pas. La largeur d'une colonne dépend de
+            // la fenêtre, elle ne peut donc pas être devinée ici.
+            // Près du bord droit le nom sortirait de l'écran : on le pose à gauche de la
+            // barre. Sauf si la barre commence elle-même trop à gauche, le nom passerait
+            // alors sous la colonne des machines, qui est collante et par-dessus.
+            const versGauche = startIdx + span > RANGE_DAYS - 5 && startIdx > 6 ? ' vers-gauche' : '';
+            // Une barre coupée par le bord de la fenêtre perd son arrondi de ce côté, sinon
+            // elle se lit comme une location qui commence ou finit là, ce qui est faux.
+            const coupe = (rawStart < 0 ? ' clip-l' : '') + (rawEnd > RANGE_DAYS - 1 ? ' clip-r' : '');
+            inner += `<span class="g-bar${done}${coupe}" data-loc="${loc.id}" title="${bulle}" ` +
+              `style="left:${posX(startIdx)}; width:${largeur(span)}; top:${top}px; background:${color}">` +
+              `<span class="g-bar-txt">${esc(nom)}</span></span>`;
+            inner += `<span class="g-bar-out${versGauche}" data-for="${loc.id}" ` +
+              `style="left:${posX(versGauche ? startIdx : startIdx + span)}; top:${top}px">${esc(nom)}</span>`;
           }
         }
       }
@@ -206,7 +240,19 @@ function renderPlanning() {
   }
   html += `</div>`;
   gantt.innerHTML = html;
+  // Un nom qui ne tient pas dans sa barre s'affiche à côté plutôt que tronqué à la première
+  // lettre : une location de 2 jours fait ~60px de large, un nom complet en demande 150.
+  // La mesure se fait après rendu, la largeur d'une colonne dépendant de la fenêtre.
+  $$('.g-bar', gantt).forEach(b => {
+    const dedans = b.querySelector('.g-bar-txt');
+    const dehors = gantt.querySelector(`.g-bar-out[data-for="${b.dataset.loc}"]`);
+    if (!dedans || !dehors) return;
+    if (dedans.scrollWidth <= dedans.clientWidth + 1) dehors.remove(); else dedans.remove();
+  });
+  // Sur une barre étroite le nom affiché à côté est la vraie cible de clic : la barre
+  // elle-même ne fait qu'une trentaine de pixels.
   $$('.g-bar', gantt).forEach(b => b.addEventListener('click', () => openDrawer(b.dataset.loc)));
+  $$('.g-bar-out', gantt).forEach(l => l.addEventListener('click', () => openDrawer(l.dataset.for)));
 
   $('#gantt-legend').innerHTML = [
     ['var(--bar-live)', 'En cours'], ['var(--bar-future)', 'À venir / préparation'],
@@ -361,11 +407,74 @@ function joursRetard(loc) {
   const j = Math.round((new Date(retour + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000);
   return j > 0 ? j : 0;
 }
+
+/* Locations de la MEME machine qui ne sont pas celle-ci ni une de ses rallonges. */
+function concurrentes(loc) {
+  const mid = (loc['Machine envoyée'] || [])[0];
+  if (!mid) return [];
+  const siennes = new Set([loc.id, ...rallonges(loc).map(r => r.id)]);
+  return DB.LOCATIONS.filter(l => !siennes.has(l.id) && !CLOSED.includes(l['Étape'] || '')
+    && (l['Machine envoyée'] || [])[0] === mid);
+}
+/* Demande de Lukas : ne jamais proposer une extension sur des jours déjà réservés par le
+   client suivant. On teste chaque durée contre la fenêtre logistique (envoi J-3, retour J+2)
+   des autres locations de la même machine. null = machine non attribuée, on ne peut pas trancher. */
+function extensionsPossibles(loc) {
+  const fin = finEffective(loc);
+  if (!(loc['Machine envoyée'] || [])[0] || !fin) return null;
+  const autres = concurrentes(loc);
+  const debut = loc['Date début'] || fin;
+  return EXT_JOURS.filter(n => {
+    const w = [shiftYmd(debut, -3), shiftYmd(shiftYmd(fin, n), 2)];
+    return !autres.some(l => { const v = locWindow(l); return v && v[0] <= w[1] && w[0] <= v[1]; });
+  });
+}
+/* La prochaine location qui bloque, pour expliquer le refus à l'opérateur. */
+function prochaineLoc(loc) {
+  const fin = finEffective(loc);
+  if (!fin) return null;
+  return concurrentes(loc)
+    .filter(l => l['Date début'] && l['Date début'] > fin)
+    .sort((a, b) => a['Date début'].localeCompare(b['Date début']))[0] || null;
+}
+
+/* Loyer final = loyer initial + extensions + (jours de retard x prix du jour).
+   Les extensions sont d'autres LOCATIONS liées par "Prolongation de", on somme leur loyer. */
+function loyerFinal(loc) {
+  const t = TARIFS[loc['Modèle commandé']] || null;
+  const base = Number(loc['Prix location']) || 0;
+  const ext = rallonges(loc).reduce((s, r) => s + (Number(r['Prix location']) || 0), 0);
+  const jr = joursRetard(loc) || 0;
+  const retard = t ? jr * t.jour : 0;
+  return { base, ext, jr, retard, total: base + ext + retard, tarifConnu: !!t };
+}
+
+/* Bandeau au-dessus du bloc message : l'opérateur voit ce qu'il a le droit de vendre
+   avant de rédiger la relance J-24h, qui est le message qui porte l'offre d'extension. */
+function blocExtensions(loc) {
+  const t = TARIFS[loc['Modèle commandé']];
+  const dispo = extensionsPossibles(loc);
+  if (dispo === null) return `<div class="note-flag">Attribue une machine pour savoir quelles extensions sont proposables.</div>`;
+  const suiv = prochaineLoc(loc);
+  const apres = suiv ? ` ${esc(suiv['Référence'] || suiv['N° commande'] || 'La location suivante')} démarre le ${fmtDate(suiv['Date début'])}.` : '';
+  if (!dispo.length) {
+    return `<div class="note-flag"><span class="hint-alert">Ne pas proposer d'extension : la machine est déjà réservée ensuite.</span>${apres}</div>`;
+  }
+  const lignes = dispo.map(n => `+${n} j ${t ? eur(t.ext[n]) : ''}`).join(' · ');
+  const refus = dispo.length < EXT_JOURS.length ? ` Au-delà de +${dispo[dispo.length - 1]} j, ne pas proposer.${apres}` : '';
+  return `<div class="note-flag">Extensions proposables : ${lignes}${t ? ` · rallonge 10h ${eur(t.rallonge)}` : ''}.${refus}</div>`;
+}
+
+/* Comment la location se termine. "Rachat" couvre le cas Collardey : appareil rendu
+   très abîmé, le client propose de le racheter, la machine sort donc du parc. */
+const ISSUES = ['Retour normal', 'Rachat par le client', 'Perte / non-restitution'];
 const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 function fillTemplate(text, loc) {
   const client = locClient(loc);
   const machine = locMachine(loc);
+  const t = TARIFS[loc['Modèle commandé']];
+  const dispo = extensionsPossibles(loc);
   const vars = {
     prenom: firstName(client) || '(prénom)',
     modele: machine ? machine['Modèle'] : (loc['Modèle commandé'] || '(modèle)'),
@@ -373,6 +482,13 @@ function fillTemplate(text, loc) {
     date_fin: fmtDate(loc['Date fin prévue']) || '(date fin)',
     adresse_point_relais: loc['Point relais'] || '(point relais)',
     montant_caution: loc['Caution'] ?? '(caution)',
+    // Tarifs de la grille validée. extensions_dispo ne liste que ce qui est réellement
+    // vendable : si la machine est réservée ensuite, la variable le dit au lieu d'un prix.
+    prix_rallonge: t ? eur(t.rallonge) : '(rallonge)',
+    montant_jour: t ? eur(t.jour) : '(prix jour)',
+    extensions_dispo: !t || dispo === null ? '(extensions)'
+      : dispo.length ? dispo.map(n => `+${n} jour${n > 1 ? 's' : ''} ${eur(t.ext[n])}`).join(', ')
+      : 'aucune extension disponible',
   };
   return text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
 }
@@ -456,11 +572,26 @@ function openDrawer(locId) {
         <div class="field"><label>Jours de retard</label>
           <input type="text" value="${joursRetard(loc) === null ? 'pas encore rendu' : joursRetard(loc)}" readonly></div>
       </div>
+      <div class="r-sub" id="loyer-calc" style="margin-top:10px"></div>
+      <div style="margin-top:8px"><button class="btn" type="button" id="calc-loyer">Calculer le loyer final</button></div>
       ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')}</div>` : ''}
       ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
     </section>
     <section>
+      <h3>Issue de la location</h3>
+      <div class="field-grid">
+        <div class="field"><label>Issue</label>
+          <select data-lf="Issue">
+            <option value=""></option>
+            ${ISSUES.map(o => `<option ${o === loc['Issue'] ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+          </select></div>
+        ${drawerField(loc, 'Montant rachat', 'number')}
+      </div>
+      <div style="margin-top:10px" id="rachat-action"></div>
+    </section>
+    <section>
       <h3>Message à envoyer</h3>
+      ${blocExtensions(loc)}
       <div class="field-grid">
         <div class="field"><label>Canal</label>
           <select id="msg-canal">${['SMS', 'Email', 'WhatsApp', 'Appel'].map(c => `<option>${c}</option>`).join('')}</select></div>
@@ -523,6 +654,47 @@ function openDrawer(locId) {
       hintEl.innerHTML = `<span class="hint-alert">Alerte : aucune ${esc(loc['Modèle commandé'] || 'machine')} libre sur ces dates</span>`;
     }
   }
+
+  // Loyer final : on affiche le détail du calcul, l'opérateur reste libre de corriger le champ.
+  const lf = loyerFinal(loc);
+  const jourTarif = (TARIFS[loc['Modèle commandé']] || {}).jour;
+  $('#loyer-calc').textContent = lf.tarifConnu
+    ? `${eur(lf.base)} loyer initial + ${eur(lf.ext)} extensions + ${lf.jr} jour(s) de retard × ${eur(jourTarif)} = ${eur(lf.total)}`
+    : `Modèle « ${loc['Modèle commandé'] || 'non renseigné'} » hors grille : le retard ne peut pas être chiffré.`;
+  $('#calc-loyer').addEventListener('click', () => {
+    const champ = $$('[data-lf]', drawer).find(x => x.dataset.lf === 'Loyer final');
+    if (!champ) return;
+    champ.value = lf.total;
+    toast('Loyer final calculé. Pense à enregistrer.');
+  });
+
+  // Rachat : la machine quitte le parc, sinon elle resterait proposée aux locations suivantes.
+  const issueSel = $('[data-lf="Issue"]', drawer);
+  const rachatBox = $('#rachat-action');
+  const syncRachat = () => {
+    rachatBox.replaceChildren();
+    if (issueSel.value !== 'Rachat par le client') return;
+    if (!machine) {
+      rachatBox.append(el('span', { class: 'hint-alert', text: 'Aucune machine attribuée : impossible de la sortir du parc.' }));
+      return;
+    }
+    if (machine['Statut'] === 'Vendu') {
+      rachatBox.append(el('span', { class: 'r-sub', text: `${machine['Nom']} est déjà sortie du parc.` }));
+      return;
+    }
+    rachatBox.append(el('button', {
+      class: 'btn', type: 'button', text: `Sortir ${machine['Nom']} du parc (vendue)`,
+      onclick: async () => {
+        try {
+          await patchRecord('FLOTTE', machine.id, { 'Statut': 'Vendu' });
+          toast(`${machine['Nom']} marquée vendue.`);
+          renderAll(); openDrawer(loc.id);
+        } catch (e) { toast(`Erreur : ${e.message}`); }
+      },
+    }));
+  };
+  issueSel.addEventListener('change', syncRachat);
+  syncRachat();
 
   $('#msg-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#msg-preview').value); toast('Texte copié.'); }
