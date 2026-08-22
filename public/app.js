@@ -52,12 +52,6 @@ function shiftYmd(iso, n) {
   const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-// Aujourd'hui en YYYY-MM-DD local. Pas toISOString(), qui est en UTC et decale d'un jour
-// le soir a Paris : une location commencant demain paraitrait commencer aujourd'hui.
-function todayYmd() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
 // Fenêtre logistique d'une location : envoi J-3 -> retour attendu J+2
 function locWindow(l) {
   const s = l['Date début'], e = l['Date retour effective'] || l['Date fin prévue'];
@@ -826,8 +820,11 @@ function statutCalcule(m) {
   // active mais n'est pas Disponible pour autant. Demande explicite de Lukas.
   if (machineControles(m).some(k => k['Type'] === 'Incident' && k['Statut incident'] === 'Ouvert')) return HORS_SERVICE;
 
+  // OCCUPATION ne contient ni 9. Cloturee ni Annulee : une location fermee n'occupe
+  // rien, et c'est l'absence dans la table qui le dit. Pas de second garde-fou sur
+  // CLOSED ici, deux mecanismes pour une meme regle finissent par diverger.
   const etats = locs
-    .filter(l => PAIEMENTS_VALIDES.has(l['Statut paiement']) && !CLOSED.includes(l['Étape']))
+    .filter(l => PAIEMENTS_VALIDES.has(l['Statut paiement']))
     .map(l => OCCUPATION[l['Étape']])
     .filter(Boolean);
 
@@ -1124,5 +1121,5 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
-    rallonges, finEffective, joursRetard, statutCalcule, todayYmd };
+    rallonges, finEffective, joursRetard, statutCalcule };
 }
