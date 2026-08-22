@@ -1,84 +1,86 @@
-# CRM Exoboost — reste à faire
+# CRM Exoboost — what is left
 
-État vérifié en direct le 22 août 2026 contre Airtable, Shopify et le code en production (`ca49778`).
-Rien ici n'est déduit de la documentation : chaque ligne a été contrôlée dans les données.
+State verified live on 22 August 2026 against Airtable, Shopify and the code in
+production (`ca49778`). Nothing here is inferred from documentation: every line
+was checked in the data.
 
-Complément : `HANDOFF.md` pour le contexte, les décisions verrouillées et les pièges.
+See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps.
 
 ---
 
-## A. En attente de quelqu'un d'autre
+## A. Waiting on someone else
 
-| # | Quoi | Qui | Bloque |
+| # | What | Who | Blocks |
 |---|---|---|---|
-| A1 | **Barème de dommages** | Lukas (probablement Gauthier) | Étapes 8, 9 et 10 de bout en bout. Pièce portante de toute la retenue |
-| A2 | **Valeur de remplacement par appareil** | Lukas | Le mail de mise en demeure J+5 |
-| A3 | **Comptes utilisateurs** pour la validation de retenue | Lukas | Étape 10 entièrement. Un seul mot de passe partagé aujourd'hui |
-| A4 | **5 N° de série** : Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas | Traçabilité du parc. Vérifié : toujours vides |
-| A5 | **17 gabarits email** | Lukas | `MODELES MESSAGES` contient 11 SMS et 0 email. Le canal mail n'a rien à proposer |
-| A6 | **Lien avis** (une constante) | Lukas | Le mail de demande d'avis |
-| A7 | `SAV / Réparation` est-il le statut « hors service » ? Quels incidents le déclenchent ? | Lukas | Le calcul du statut parc, décision 2 |
-| A8 | `PARTIALLY_REFUNDED` compte-t-il comme payé ? | Lukas | Le calcul du statut parc. Cas réel : **#1009 est exactement dans cet état** |
-| A9 | **Chronopost** : quelles API exactement, suivi en push ou en poll, environnement de test | Karol | Les 5 déclencheurs Chronopost |
+| A1 | **Damage schedule** | Lukas (probably Gauthier) | Steps 8, 9 and 10 end to end. Load bearing for the whole retention flow |
+| A2 | **Replacement value per device** | Lukas | The D+5 formal notice mail |
+| A3 | **User accounts** for retention approval | Lukas | Step 10 entirely. One shared password today |
+| A4 | **5 serial numbers**: Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas | Fleet traceability. Verified: still empty |
+| A5 | **17 email templates** | Lukas | `MODELES MESSAGES` holds 11 SMS and 0 email. The mail channel has nothing to offer |
+| A6 | **Review link** (a constant) | Lukas | The review request mail |
+| A7 | Is `SAV / Réparation` the "out of service" status? Which incidents trigger it? | Lukas | The fleet status calculation, decision 2 |
+| A8 | Does `PARTIALLY_REFUNDED` count as paid? | Lukas | The fleet status calculation. Real case: **#1009 is exactly in that state** |
+| A9 | **Chronopost**: which APIs exactly, push or poll tracking, test environment | Karol | The 5 Chronopost triggers |
 
-## B. En attente de Saad
+## B. Waiting on Saad
 
-| # | Quoi | État vérifié |
+| # | What | Verified state |
 |---|---|---|
-| B1 | Supprimer le client Shopify en double `10251746836643` | **Toujours présent**, 0 commande. Le bon est `10236989669539`, 1 commande |
-| B2 | Créneaux réservés du thème (`blocked_go/pro/carbon/ultra`) | **Toujours vides.** Le site ignore le stock et accepterait une commande de trop. Décision : liste à la main, ou calculée depuis le CRM |
-| B3 | Autoriser le MCP n8n `srv1048592` | Impossible en session non interactive. Sans ça, l'éligibilité ne peut pas être câblée |
-| B4 | Attribuer une machine aux locations qui n'en ont pas | **7 locations sur 11.** Le planning ne peut pas détecter les conflits sans ça |
-| B5 | Faire valider le rendu visuel avant chaque déploiement | Règle permanente, pas une tâche ponctuelle |
+| B0 | **Option A or B on the fleet status** | Blocks deployment. See `CHECKPOINT.md` section 2 |
+| B1 | Delete the duplicate Shopify customer `10251746836643` | **Still present**, 0 orders. The real one is `10236989669539`, 1 order |
+| B2 | Theme blocked slots (`blocked_go/pro/carbon/ultra`) | **Still empty.** The site ignores stock and would accept one order too many. Decision: maintained by hand, or computed from the CRM |
+| B3 | Authorise the n8n MCP `srv1048592` | Impossible in a non interactive session. Without it, eligibility cannot be wired |
+| B4 | Assign a machine to the rentals that have none | **7 rentals out of 11.** The planning cannot detect conflicts without it |
+| B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
 
-## C. Construction, dans l'ordre
+## C. Build, in order
 
-### Lot 1 — Fondations, aucune dépendance externe
-- [x] Champ **statut de paiement** sur LOCATIONS. N'existe pas : la synchro lit `displayFinancialStatus`, s'en sert seulement pour écarter EXPIRED/VOIDED, puis l'enterre dans une note texte. Sans ce champ, la règle « calculé depuis les locations payées » de Lukas est inapplicable
-- [x] **Axe signature** : statut, date d'envoi, date de signature, lien PDF. Sortir la signature du champ `Étape`
-- [~] ~~Étendre `Étape`~~ — abandonné volontairement. L'étape 0 concerne un appareil, pas une location ; l'étape 10 a déjà `Litige état (9.1)`. Modifier un select référencé par 11 enregistrements est l'opération de schéma la plus risquée, et rien dans le lot 1 n'en a besoin
-- [x] Champs manquants : prénom, valeur de remplacement, montant proposé, montant validé, validé par, date de validation, résolution d'incident
-- [x] **Statut parc calculé** depuis les locations payées + le registre des incidents. Doit aussi lire `Issue` : sans ça une machine rachetée repasse Disponible à la synchro suivante
-- [ ] **Badge signature + filtre « non signés »** dans le Planning (demande explicite de Lukas)
-- [ ] Questionnaire d'entrée d'appareil sur l'onglet Parc, en réutilisant les 7 catégories existantes
-- [ ] ~~Sélecteur de dommages~~ — bloqué sur A1
+### Package 1 — Foundations, no external dependency
+- [x] **Payment status** field on LOCATIONS. Did not exist: the sync read `displayFinancialStatus`, used it only to discard EXPIRED/VOIDED, then buried it in a text note. Without this field, Lukas's "computed from paid rentals" rule is unimplementable
+- [x] **Signature axis**: status, sent date, signed date, PDF link. Signature leaves the `Étape` field
+- [~] ~~Extend `Étape`~~ — deliberately dropped. Step 0 concerns a device, not a rental; step 10 already has `Litige état (9.1)`. Modifying a select referenced by 11 records is the riskiest schema operation available, and nothing in package 1 needs it
+- [x] Missing fields: first name, replacement value, proposed amount, approved amount, approved by, approval date, incident resolution
+- [x] **Computed fleet status** from paid rentals + the incident register. Must also read `Issue`: without it a machine sold to a customer comes back as Available on the next sync
+- [ ] **Signature badge + "unsigned" filter** in Planning (explicit Lukas request)
+- [ ] Device intake questionnaire on the Parc tab, reusing the 7 existing categories
+- [ ] ~~Damage picker~~ — blocked on A1
 
-### Lot 2 — Pipeline, moitié jalons
-- [ ] Timeline dérivée des champs de dates existants, aucune table d'événements
-- [ ] Carte : dernière action + date, et ce qui est en attente en couleur d'alerte
-- [ ] Volet : timeline chronologique complète
-- Marche immédiatement sur les locations historiques, contrairement à une table d'événements
+### Package 2 — Pipeline, milestone half
+- [ ] Timeline derived from the date fields that already exist, no event table
+- [ ] Card: last action + date, and anything pending in the alert colour
+- [ ] Panel: full chronological timeline
+- Works immediately on historical rentals, unlike an event table
 
-### Lot 3 — Moteur d'envoi (clé de voûte, débloque 11 tâches sur 20)
-- [ ] Travailleur périodique sur `COMMUNICATIONS` : prend `À envoyer` dont la date est passée, envoie, bascule en `Envoyé`
-- [ ] Planificateurs : J+1 / J+3 signature, J-24h, 20h puis 10h quotidien pour le retard
-- [ ] Saisie des 17 gabarits email (dépend de A5)
-- [ ] **Validation GSM + un seul segment** dans l'éditeur de gabarit. Testé : faisable à 132-155 caractères. Attention, ce n'est pas « enlever tous les accents » : é è à ù ì ä ö ñ ü et É Ä Ö Ñ Ü Ç passent ; î ê ô û â, ç minuscule et À ne passent pas
-- [ ] Réconcilier les 11 SMS existants avec les 7 de la V11
+### Package 3 — Send engine (keystone, unblocks 11 of 20 tasks)
+- [ ] Periodic worker over `COMMUNICATIONS`: takes `À envoyer` rows whose date has passed, sends, flips to `Envoyé`
+- [ ] Schedulers: D+1 / D+3 signature, D-24h, 8pm then daily at 10am for late returns
+- [ ] Enter the 17 email templates (depends on A5)
+- [ ] **GSM + single segment validation** in the template editor. Tested: achievable at 132-155 characters. Note this is not "strip all accents": é è à ù ì ä ö ñ ü and É Ä Ö Ñ Ü Ç pass; î ê ô û â, lowercase ç and À do not
+- [ ] Reconcile the 11 existing SMS against the 7 in V11
 
-### Lot 4 — Pipeline, moitié messages
-- [ ] Afficher les lignes `COMMUNICATIONS` dans la timeline. Quasiment gratuit une fois le lot 3 en place
+### Package 4 — Pipeline, message half
+- [ ] Render `COMMUNICATIONS` rows in the timeline. Nearly free once package 3 exists
 
-### Lot 5 — Écritures Shopify
-- [ ] Remboursement de caution, total et partiel
-- [ ] **Calcul du solde** : jours de retard et rallonges non payées se déduisent de la caution. C'est le mécanisme de facturation retenu par Lukas, pas seulement une étape de clôture
-- [ ] La caution est déjà encaissée comme 2e ligne de commande, pas une empreinte bancaire. Donc « prendre sur la caution » est une soustraction au remboursement, pas un nouveau prélèvement
+### Package 5 — Shopify writes
+- [ ] Deposit refund, full and partial
+- [ ] **Balance calculation**: late days and unpaid extensions come off the deposit. That is the billing mechanism Lukas chose, not just a closing step
+- [ ] The deposit is already captured as a second order line, not a card hold. So "take it from the deposit" is a subtraction from the refund, not a new charge
 
-### Lot 6 — Chronopost (débloqué, dépend de A9)
-- [ ] Étiquette, recherche de point relais, 3 déclencheurs de suivi
+### Package 6 — Chronopost (unblocked, depends on A9)
+- [ ] Label, relay point search, 3 tracking triggers
 
-### Lot 7 — Le reste
-- [ ] Signature électronique (Lukas a confirmé que non signé n'est pas grave, donc priorité basse)
-- [ ] Factures, mail entrant
-- [ ] Lien de paiement rallonge en libre-service (Lukas : version légère d'abord, on prend sur la caution)
+### Package 7 — The rest
+- [ ] Electronic signature (Lukas confirmed unsigned does not matter, so low priority)
+- [ ] Invoices, inbound mail
+- [ ] Self-serve extension payment link (Lukas: light version first, take it from the deposit)
 
 ---
 
-## D. Réglé, sorti de la liste
+## D. Settled, off the list
 
-- **Grille tarifaire** — validée par Lukas et Gauthier le 22/08, `Loyer final` n'est plus bloqué
-- **Dimanche** — les lockers permettent le dépôt, rien à changer dans le configurateur
-- **Corrections 1 à 5** — Lukas a tranché le 22/08 : axe signature OK, statut calculé OK, rallonge libre-service option A mais version légère d'abord, branches annulation/fin repoussées en V12, SMS un seul segment
-- **Accès en écriture au schéma Airtable** — réglé le 21/08, c'était le niveau de permission du compte
-- **#1008 et #1010 absentes du CRM** — fausse alerte. Ce sont des **ventes**, pas des locations : pas d'attributs `Dates/Modele/Ref`, pas de ligne caution. La synchro les écarte correctement
-- **#1014 « Unfulfilled »** — fausse alerte. **Toutes** les commandes de la boutique sont Unfulfilled, y compris les locations clôturées. Le statut de préparation Shopify n'est simplement pas utilisé
+- **Pricing grid** — validated by Lukas and Gauthier on 22/08, `Loyer final` is no longer blocked
+- **Sunday** — lockers allow a drop-off, nothing to change in the configurator
+- **Corrections 1 to 5** — Lukas decided on 22/08: signature axis OK, computed status OK, self-serve extension option A but light version first, cancellation and end branches postponed to V12, SMS single segment
+- **Airtable schema write access** — fixed on 21/08, it was the account permission level
+- **#1008 and #1010 missing from the CRM** — false alarm. They are **sales**, not rentals: no `Dates/Modele/Ref` attributes, no deposit line. The sync correctly excludes them
+- **#1014 "Unfulfilled"** — false alarm. **Every** order in the store is Unfulfilled, including closed rentals. Shopify's fulfilment status is simply not used

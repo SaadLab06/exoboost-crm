@@ -1,144 +1,144 @@
-# Point d'étape — 22 août 2026
+# Checkpoint — 22 August 2026
 
-Où on en est, ce qui a été vérifié, et quoi faire ensuite dans l'ordre.
-Voir `TODO.md` pour la liste complète, `HANDOFF.md` pour le contexte.
+Where things stand, what was verified, and what to do next in order.
+See `TODO.md` for the full list, `HANDOFF.md` for context.
 
 ---
 
-## 1. État
+## 1. State
 
 | | |
 |---|---|
-| Production | `ca49778`, tag `deploy-20260822-1123`. **Inchangée** |
-| Local | 4 commits d'avance, arbre propre |
-| Airtable | 12 champs ajoutés, remplis et vérifiés contre Shopify |
-| Tests | **9 suites vertes**, dont `test-statut-parc.js` (21 vérifications) |
+| Production | `ca49778`, tag `deploy-20260822-1123`. **Unchanged** |
+| Local | 5 commits ahead, tree clean |
+| Airtable | 12 fields added, populated, verified against Shopify |
+| Tests | **9 suites green**, including `test-statut-parc.js` (21 checks) |
 
-Fait : les 12 champs, la synchro du statut de paiement et du prénom, le calcul
-du statut parc. Reste dans le lot 1 : le badge signature dans le Planning et le
-questionnaire d'entrée d'appareil.
+Done: the 12 fields, payment status and first name syncing, the computed fleet
+status. Still open in package 1: the signature badge in Planning and the device
+intake questionnaire.
 
 ---
 
-## 2. Le point qui bloque le déploiement
+## 2. The thing blocking deployment
 
-**Le statut du parc est affiché à deux endroits qui ne disent pas la même chose.**
+**Fleet status is now shown in two places that disagree.**
 
-J'ai branché le calcul sur le tableau de l'onglet Parc, mais pas ailleurs.
-Résultat aujourd'hui, en vrai :
+I wired the calculation into the Parc table and nowhere else. What that looks
+like right now, on real machines:
 
-| Machine | Onglet Parc | Planning et volet machine |
+| Machine | Parc tab | Planning and machine panel |
 |---|---|---|
 | Go 1 | Disponible | En location |
 | Go 2 | Disponible | En location |
 | Pro 2 | Disponible | En location |
 | Carbon 1 | Disponible | Retour en cours |
 
-Et le volet machine laisse toujours **modifier** le statut à la main, ce que la
-décision 2 de Lukas interdit.
+The machine panel also still lets you edit the status by hand, which is exactly
+what Lukas's decision 2 forbids.
 
-C'est moi qui ai créé cet état, en ne câblant qu'un écran. Un système à moitié
-migré est pire que les deux états stables. **Il faut trancher avant de déployer.**
+I created this state by wiring only one screen. A half migrated system is worse
+than either stable end state. **This has to be settled before anything ships.**
 
-### Option A — finir la migration (recommandé)
+### Option A — finish the migration (recommended)
 
-Router toutes les lectures par `statutCalcule()`, retirer le select modifiable
-du volet machine, et écrire le calcul dans Airtable à chaque synchro.
-C'est ce que Lukas a demandé. Touche le Planning, donc à valider à l'œil.
+Route every read through `statutCalcule()`, remove the editable dropdown from
+the machine panel, and write the computed value back to Airtable on each sync.
+This is what Lukas asked for. It touches the Planning tab, so it needs a look.
 
-### Option B — reculer
+### Option B — step back
 
-Remettre l'affichage du statut stocké dans l'onglet Parc. Le calcul et ses 21
-tests restent en place, prêts à être câblés d'un coup plus tard.
-Une ligne à changer, zéro risque, mais les 4 incohérences restent invisibles.
+Restore the stored value in the Parc tab. The calculation and its 21 tests stay
+in place, ready to be wired in one clean pass later.
+One line to change, zero risk, but the 4 discrepancies go back to being invisible.
 
-**Je recommande A**, parce que les 4 écarts ci-dessus sont de vraies erreurs de
-données que personne ne voit aujourd'hui, et que B les remasque.
+**I recommend A**, because those 4 gaps are genuine data errors nobody can see
+today, and B hides them again.
 
 ---
 
-## 3. À faire, dans l'ordre
+## 3. What to do, in order
 
-### Étape 1 — Regarder l'onglet Parc en local
+### Step 1 — Look at the Parc tab locally
 
 ```bash
 cd /e/Saad/shopify/crm-exoboost && node server.js
 ```
 
-Ouvrir `http://localhost:3010`, se connecter, aller sur **Parc**.
-Sous le statut des 4 machines ci-dessus doit apparaître une petite ligne grise
-`Airtable : En location`. C'est le signalement d'écart.
+Open `http://localhost:3010`, log in, go to **Parc**.
+Under the status of the 4 machines above there should be a small grey line
+reading `Airtable : En location`. That is the drift warning.
 
-À vérifier à l'œil : est-ce que cette ligne est lisible et pas trop bruyante ?
-Puis répondre : **option A ou option B**.
+Judge by eye: is that line readable, or is it too noisy?
+Then answer: **option A or option B**.
 
-### Étape 2 — Supprimer le client Shopify en double
+### Step 2 — Delete the duplicate Shopify customer
 
-Toujours présent, vérifié aujourd'hui.
+Still present, verified today.
 
-- Supprimer : `10251746836643` — Francois Collardey, **0 commande**
-- Garder : `10236989669539` — Francois Collardey, **1 commande**
+- Delete: `10251746836643` — Francois Collardey, **0 orders**
+- Keep: `10236989669539` — Francois Collardey, **1 order**
 
-Admin Shopify > Clients > rechercher « collardey ».
-À faire seulement une fois que François confirme voir sa commande.
+Shopify admin > Customers > search "collardey".
+Only once François confirms he can see his order.
 
-### Étape 3 — Attribuer les machines manquantes
+### Step 3 — Assign the missing machines
 
-**7 locations sur 11 n'ont aucune machine.** Sans ça le planning ne peut pas
-détecter les conflits, et le statut parc calculé restera faux sur ces machines.
-C'est le plus gros gain de qualité de données du moment.
+**7 rentals out of 11 have no machine.** Without this the planning cannot detect
+conflicts, and the computed fleet status stays wrong for those machines.
+This is the biggest data quality win available right now.
 
-Dans le CRM, onglet Planning ou Pipeline, ouvrir chaque location sans machine.
-Le CRM propose déjà une machine libre du bon modèle.
+In the CRM, Planning or Pipeline tab, open each rental with no machine.
+The CRM already suggests a free machine of the right model.
 
-### Étape 4 — Envoyer les questions à Lukas
+### Step 4 — Send Lukas the questions
 
-Quatre réponses débloquent la suite. Les deux premières sont dans le code,
-isolées pour être changées en une ligne.
+Four answers unblock the rest. The first two are isolated in the code so they
+can be changed in one line.
 
-1. `SAV / Réparation` est-il bien le statut « hors service » ? La flotte n'a pas
-   de valeur « Hors service ». Et quels incidents le déclenchent, tous les
-   ouverts ou seulement certains types ?
-2. Un remboursement partiel compte-t-il comme payé ? J'ai supposé que oui,
-   parce que **#1009 est dans cet état et sa location a bien eu lieu**.
-3. Le barème de dommages et la valeur de remplacement par modèle. Bloque les
-   étapes 8, 9 et 10 entièrement.
-4. Les comptes utilisateurs pour la validation de retenue. Aujourd'hui il n'y a
-   qu'un seul mot de passe partagé, donc rien ne peut être adressé à une personne.
+1. Is `SAV / Réparation` the "out of service" status? The fleet has no
+   "Hors service" value. And which incidents trigger it, any open one or only
+   certain types?
+2. Does a partial refund count as paid? I assumed yes, because **#1009 is in
+   that state and its rental genuinely happened**.
+3. The damage schedule and the replacement value per model. Blocks steps 8, 9
+   and 10 entirely.
+4. User accounts for retention approval. Today there is a single shared
+   password, so nothing can be addressed to a person.
 
-À lui rappeler aussi : repousser les branches en V12 ne veut pas dire supprimer
-le champ `Issue`. Le statut parc le lit, sinon une machine rachetée repasse
-Disponible à la synchro suivante.
+Also worth reminding him: postponing the branches to V12 does not mean deleting
+the `Issue` field. The fleet status reads it, otherwise a machine sold to a
+customer comes back as Available on the next sync.
 
-### Étape 5 — Demander à Karol les accès Chronopost
+### Step 5 — Ask Karol for the Chronopost access
 
-Quelles API exactement (étiquette, recherche de point relais, suivi), suivi en
-push ou en poll, et existe-t-il un environnement de test. L'étiquette et le
-suivi sont souvent deux contrats séparés.
+Which APIs exactly (label, relay point search, tracking), push or poll tracking,
+and whether there is a test environment. Label generation and tracking are often
+two separate contracts.
 
-### Étape 6 — Déployer, seulement après l'étape 1
+### Step 6 — Deploy, only after step 1
 
 ```bash
 cd /e/Saad/shopify/crm-exoboost && ./deploy.sh
 ```
 
-Le script refuse un arbre sale, sauvegarde `public/` sur le VPS, envoie,
-rebuild, et pose un tag. Retour arrière : restaurer le dernier `public.bak-*`.
+The script refuses a dirty tree, backs up `public/` on the VPS, uploads,
+rebuilds, and lays down a tag. Rollback: restore the latest `public.bak-*`.
 
-**Ne jamais déployer un changement visuel sans l'avoir regardé à l'étape 1.**
+**Never deploy a visual change without looking at it in step 1 first.**
 
 ---
 
-## 4. Commandes utiles
+## 4. Useful commands
 
 ```bash
-node backup-airtable.js            # avant toute modification de schéma, toujours
-node add-airtable-fields.js        # simulation, n'écrit rien
+node backup-airtable.js            # before any schema change, always
+node add-airtable-fields.js        # simulation, writes nothing
 node add-airtable-fields.js --apply
-node test-statut-parc.js           # le calcul du statut parc, 21 vérifications
+node test-statut-parc.js           # the fleet status calculation, 21 checks
 ```
 
-Lancer toutes les suites :
+Run every suite:
 
 ```bash
 cd /e/Saad/shopify/crm-exoboost && for t in test-*.js; do printf '%-24s ' "$t"; node "$t" >/dev/null 2>&1 && echo PASS || echo FAIL; done
@@ -146,18 +146,17 @@ cd /e/Saad/shopify/crm-exoboost && for t in test-*.js; do printf '%-24s ' "$t"; 
 
 ---
 
-## 5. Ce que la vérification a trouvé
+## 5. What the verification found
 
-Deux passes. La première a testé le calcul en le cassant volontairement de sept
-façons : six ont été rattrapées par les tests, la septième ne l'a pas été et a
-révélé du code mort (un garde-fou `CLOSED` redondant, plus une fonction
-`todayYmd` orpheline). Les deux ont été supprimés.
+Two passes. The first tested the calculation by deliberately breaking it seven
+ways: six were caught by the tests, the seventh was not, and that exposed dead
+code (a redundant `CLOSED` guard, plus an orphaned `todayYmd` function). Both
+were removed.
 
-La seconde a vérifié les données plutôt que le code : les 11 statuts de paiement
-correspondent exactement à Shopify, les 9 prénoms sont de vrais prénoms, et la
-règle de mise à jour a été prouvée de bout en bout sur la base réelle. J'ai
-corrompu le statut de paiement de #1011 et posé une étape manuelle : la synchro
-a corrigé le paiement et laissé l'étape intacte, aucun autre champ n'a bougé,
-puis tout a été remis en état.
+The second checked the data rather than the code: all 11 payment statuses match
+Shopify exactly, the 9 first names are real first names, and the update rule was
+proven end to end against the live base. I corrupted #1011's payment status and
+set a manual step: the sync corrected the payment and left the step untouched,
+no other field moved, then everything was restored.
 
-C'est cette seconde passe qui a trouvé l'incohérence du point 2.
+That second pass is what found the inconsistency in section 2.
