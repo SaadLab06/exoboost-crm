@@ -23,6 +23,9 @@ const PLAN = {
     { name: 'Contre-indications',                type: 'multilineText',                description: 'Contre-indications m\u00E9dicales d\u00E9clar\u00E9es' },
     { name: "Conditions d'usage accept\u00E9es", type: 'checkbox',      options: CHK,  description: "D\u00E9claration sur l'honneur valid\u00E9e" },
     { name: 'Horodatage \u00E9ligibilit\u00E9',  type: 'dateTime',      options: STAMP, description: "Date et heure de validation du formulaire d'\u00E9ligibilit\u00E9" },
+    // {{prenom}} est utilise par presque tous les messages. "Nom" porte le nom complet
+    // et sert de cle de rapprochement a la synchro : on ne le touche pas, on ajoute a cote.
+    { name: 'Pr\u00E9nom', type: 'singleLineText', description: 'Prenom seul, pour les gabarits de messages. Nom reste le nom complet' },
   ],
   LOCATIONS: [
     // Un prix se conserve tel qu'il etait au moment de la commande : on le stocke,
@@ -41,15 +44,60 @@ const PLAN = {
       ] },
       description: 'Comment la location se termine. Rachat : la machine passe en Vendu dans FLOTTE' },
     { name: 'Montant rachat', type: 'currency', options: EUR, description: 'Prix paye par le client qui rachete l appareil loue' },
+
+    // --- 22/08 : decisions de Lukas sur les corrections du pipeline V11 ---
+    // Decision 2 : "ce qui rend une location valide, c'est le paiement accepte sur Shopify".
+    // La synchro lit deja displayFinancialStatus mais ne s'en sert que pour ecarter EXPIRED/VOIDED,
+    // puis l'enterre dans une note texte. Sans ce champ la regle est inapplicable.
+    // Valeurs = celles de Shopify telles quelles, pour eviter une couche de traduction.
+    { name: 'Statut paiement', type: 'singleSelect',
+      options: { choices: [
+        { name: 'PAID', color: 'greenBright' },
+        { name: 'PARTIALLY_PAID', color: 'yellowBright' },
+        { name: 'PARTIALLY_REFUNDED', color: 'orangeBright' },
+        { name: 'REFUNDED', color: 'grayBright' },
+        { name: 'PENDING', color: 'yellowBright' },
+        { name: 'AUTHORIZED', color: 'blueBright' },
+        { name: 'VOIDED', color: 'redBright' },
+        { name: 'EXPIRED', color: 'redBright' },
+      ] },
+      description: 'displayFinancialStatus Shopify, recopie tel quel. Sert au calcul du statut parc' },
+
+    // Decision 1 : la signature sort du champ Etape et devient un axe independant.
+    // "Contrat signe" (case a cocher) existe deja et n'est pas supprime : il reste
+    // le temoin historique, ces champs le remplacent pour toute logique nouvelle.
+    { name: 'Signature statut', type: 'singleSelect',
+      options: { choices: [
+        { name: 'Non envoyé', color: 'grayBright' },
+        { name: 'Envoyé', color: 'yellowBright' },
+        { name: 'Signé', color: 'greenBright' },
+      ] },
+      description: 'Axe independant de l Etape : une location peut avancer sans signature' },
+    { name: 'Signature envoyée le', type: 'dateTime', options: STAMP, description: 'Envoi de la liasse contractuelle' },
+    { name: 'Signature signée le',  type: 'dateTime', options: STAMP, description: 'Clic Signer du client' },
+    { name: 'Contrat PDF', type: 'url', description: 'Lien vers le contrat signe archive' },
+
+    // Etape 10 : le montant propose par le bareme et le montant reellement valide
+    // sont deux choses differentes, Lukas peut ajuster a la main.
+    { name: 'Montant retenue proposé', type: 'currency', options: EUR, description: 'Calcule depuis le bareme et les dommages saisis. Jamais envoye au client tel quel' },
+    { name: 'Montant retenue validé', type: 'currency', options: EUR, description: 'Montant approuve. Peut differer du montant propose' },
+    { name: 'Retenue validée par', type: 'singleLineText', description: 'Qui a approuve la retenue' },
+    { name: 'Retenue validée le', type: 'dateTime', options: STAMP, description: 'Date d approbation, debloque l envoi de la facture' },
   ],
   FLOTTE: [
     { name: 'Lien photos', type: 'url', description: 'Lien vers le groupe / album photo Signal de la machine' },
+    // {{valeur_remplacement}} de la mise en demeure J+5. "Prix achat HT" existe
+    // mais ce n'est pas la meme valeur : on remplace au prix du jour, pas au prix paye.
+    { name: 'Valeur remplacement', type: 'currency', options: EUR, description: 'Valeur facturee au client en cas de non-restitution. Different du prix d achat' },
   ],
   'CONTROLES ENTRETIENS': [
     { name: 'Statut incident', type: 'singleSelect',
       options: { choices: [{ name: 'Ouvert', color: 'redBright' }, { name: 'R\u00E9solu', color: 'greenBright' }] },
       description: 'Registre des incidents : lignes de Type = Incident uniquement' },
     { name: 'Lien photos', type: 'url', description: 'Lien vers le groupe / album photo Signal du controle ou de l incident' },
+    // Demande par la V11 aux etapes 6 et 10. "Cout" existe deja et porte le montant,
+    // il ne manquait que le texte de resolution pour fermer un incident proprement.
+    { name: 'Résolution', type: 'multilineText', description: 'Comment l incident a ete resolu. Renseigne a la cloture' },
   ],
 };
 

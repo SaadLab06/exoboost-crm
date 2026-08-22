@@ -189,9 +189,12 @@ function mapOrder(order) {
 
   return {
     num, cancelled: !!order.cancelledAt,
-    client: { Nom: nom, Email: email, 'Téléphone': phone, Adresse: adresse || undefined, first, last },
+    client: { Nom: nom, 'Prénom': first || undefined, Email: email, 'Téléphone': phone, Adresse: adresse || undefined, first, last },
     location: {
       'N° commande': num,
+      // Miroir du statut Shopify. Sert au calcul du statut parc : ce qui rend une
+      // location valide, c'est le paiement accepte (decision de Lukas du 22/08).
+      'Statut paiement': order.displayFinancialStatus || undefined,
       'Référence': `${num} - ${last || first || nom} - ${mShort ? cap(mShort) : modele || 'Location'}${jours ? ` ${jours}j` : ''}`,
       'Modèle commandé': modele || undefined,
       'Date début': debut || undefined,
@@ -209,6 +212,14 @@ function mapOrder(order) {
 
 const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== null));
 const isEmpty = v => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+
+/* La regle generale est : en mise a jour, on ne remplit que les champs vides, pour ne
+ * jamais ecraser une saisie manuelle (Etape, Notes, Machine). Exception etroite pour les
+ * champs qui ne sont qu'un miroir de Shopify et que personne ne saisit a la main : les
+ * laisser se figer a leur premiere valeur serait un bug. #1009 est passee de PAID a
+ * PARTIALLY_REFUNDED, et le statut parc se calcule sur cette valeur.
+ * N'ajouter ici que des champs dont Shopify est la seule source de verite. */
+const ALWAYS_REFRESH = new Set(['Statut paiement']);
 
 // ---------- Sync ----------
 async function syncShopify({ log = console.log } = {}) {
@@ -269,7 +280,8 @@ async function syncShopify({ log = console.log } = {}) {
       fields['Étape'] = m.cancelled ? 'Annulée' : '1. Commande';
       locCreates.push({ fields });
     } else {
-      const patch = Object.fromEntries(Object.entries(fields).filter(([k, v]) => isEmpty(existing.fields[k])));
+      const patch = Object.fromEntries(Object.entries(fields).filter(
+        ([k, v]) => ALWAYS_REFRESH.has(k) ? existing.fields[k] !== v : isEmpty(existing.fields[k])));
       if (m.cancelled && existing.fields['Étape'] !== 'Annulée') patch['Étape'] = 'Annulée';
       if (Object.keys(patch).length) locPatches.push({ id: existing.id, fields: patch });
     }
