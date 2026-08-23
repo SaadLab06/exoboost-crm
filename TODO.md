@@ -1,8 +1,8 @@
 # CRM Exoboost — what is left
 
-State verified live on 22 August 2026 against Airtable, Shopify and the code in
+State verified live on **23 August 2026** against Airtable, Shopify and the code in
 production (`ca49778`). Nothing here is inferred from documentation: every line
-was checked in the data.
+was checked in the data. Revised the same day after Lukas's answers, see section D.
 
 See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 `docs/sources/` for Lukas's own process documents (message bodies, triggers, open legal points).
