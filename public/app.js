@@ -70,7 +70,10 @@ function machineBusy(mid, loc) {
 // Suggestion : machine du bon modèle, libre sur la fenêtre, la moins utilisée (répartition d'usage)
 function suggestMachine(loc) {
   const model = loc['Modèle commandé'];
-  const cands = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && statutCalcule(m) !== 'Vendu'
+  // Ni vendue ni immobilisee : machineBusy ne regarde que le calendrier, il ne sait rien
+  // d'un incident ouvert. Sans ce filtre on proposait une machine partie en reparation.
+  const INDISPONIBLES = ['Vendu', HORS_SERVICE];
+  const cands = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && !INDISPONIBLES.includes(statutCalcule(m))
     && (!model || m['Modèle'] === model) && !machineBusy(m.id, loc));
   if (!cands.length) return null;
   const usage = id => DB.LOCATIONS.filter(l => (l['Machine envoyée'] || [])[0] === id).length;
@@ -453,6 +456,43 @@ function blocExtensions(loc) {
 const ISSUES = ['Retour normal', 'Rachat par le client', 'Perte / non-restitution'];
 const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
+/* GSM 03.38. Un SMS hors de cet alphabet bascule en UCS-2 et tombe de 160 a 70
+ * caracteres par segment : un seul accent mal choisi peut doubler la facture.
+ *
+ * Ce n'est PAS "enlever tous les accents". Le jeu GSM contient e a u i avec accent
+ * grave et aigu, les trema, le n tilde, et le C cedille MAJUSCULE. Il ne contient ni
+ * les accents circonflexes, ni le c cedille minuscule, ni le A accent grave. */
+const GSM_BASE =
+  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?'
+  + '¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+// Ces caracteres passent, mais coutent 2 unites : ils sont precedes d'un echappement.
+const GSM_ETENDU = '^{}\\[~]|€';
+
+function gsmInfo(texte) {
+  const t = texte || '';
+  const hors = [];
+  let unites = 0;
+  for (const c of t) {
+    if (GSM_BASE.includes(c)) unites += 1;
+    else if (GSM_ETENDU.includes(c)) unites += 2;
+    else { hors.push(c); unites += 1; }
+  }
+  const gsm = hors.length === 0;
+  // Un seul segment : 160 en GSM, 70 en UCS-2. Au-dela, l'entete de concatenation
+  // mange de la place et chaque segment retombe a 153 / 67.
+  const max1 = gsm ? 160 : 70;
+  const maxN = gsm ? 153 : 67;
+  const longueur = gsm ? unites : [...t].length;
+  const segments = longueur === 0 ? 0 : longueur <= max1 ? 1 : Math.ceil(longueur / maxN);
+  return {
+    encodage: gsm ? 'GSM' : 'UCS-2',
+    longueur,
+    segments,
+    restant: (segments <= 1 ? max1 : segments * maxN) - longueur,
+    hors: [...new Set(hors)],
+  };
+}
+
 function fillTemplate(text, loc) {
   const client = locClient(loc);
   const machine = locMachine(loc);
@@ -583,6 +623,7 @@ function openDrawer(locId) {
       <div class="field" style="margin-top:10px" id="msg-objet-wrap" hidden><label>Objet</label>
         <input type="text" id="msg-objet"></div>
       <textarea class="sms-preview" id="msg-preview" placeholder="Texte du message (modifiable)"></textarea>
+      <div class="cell-sub" id="msg-compteur"></div>
       <div class="field" style="margin-top:10px"><label>Date d'envoi</label>
         <input type="datetime-local" id="msg-date" value="${localNow()}"></div>
       <div class="sms-actions">
@@ -609,10 +650,30 @@ function openDrawer(locId) {
           <span class="badge">${esc(k['Statut global'] || '')}</span></div>`).join('') || '<div class="r-sub">Aucun contrôle saisi.</div>'}
     </section>`;
 
+  // Compteur SMS : seul ce canal est segmente et facture au segment. Email et WhatsApp
+  // n'ont pas de limite comparable, afficher un compteur la-bas serait du bruit.
+  const majCompteur = () => {
+    const box = $('#msg-compteur');
+    if (!box) return;
+    if ($('#msg-canal').value !== 'SMS') { box.textContent = ''; return; }
+    const g = gsmInfo($('#msg-preview').value);
+    const base = `${g.longueur} caractères · ${g.encodage} · ${g.segments} segment${g.segments > 1 ? 's' : ''}`;
+    box.textContent = g.hors.length
+      ? `${base} — hors GSM : ${g.hors.join(' ')} (ces caractères font tomber le SMS à 70 par segment)`
+      : `${base}${g.segments > 1 ? ` — ${g.restant} caractères avant le segment suivant` : ''}`;
+    box.style.color = g.segments > 1 ? 'var(--alert, #a5382a)' : '';
+  };
+
   const updatePreview = () => {
     const t = byId('MODELES', $('#msg-template').value);
     if (t) $('#msg-preview').value = fillTemplate(t['Texte'] || '', loc);
-    if (t && $('#msg-canal').value === 'Email' && !$('#msg-objet').value) $('#msg-objet').value = t['Nom'] || '';
+    // L'objet vient du champ Objet, pas du nom du modele : le client recevrait sinon
+    // « Email 5 - Rappel fin de location » au lieu de « Votre location se termine demain ».
+    // Il passe par fillTemplate car les objets portent des variables ({{modele}}).
+    if (t && $('#msg-canal').value === 'Email' && !$('#msg-objet').value) {
+      $('#msg-objet').value = fillTemplate(t['Objet'] || t['Nom'] || '', loc);
+    }
+    majCompteur();
   };
   const fillTemplates = () => {
     const canal = $('#msg-canal').value;
@@ -625,6 +686,9 @@ function openDrawer(locId) {
   };
   $('#msg-canal').addEventListener('change', fillTemplates);
   $('#msg-template').addEventListener('change', updatePreview);
+  // Le texte est modifiable a la main : le compteur doit suivre la frappe, pas seulement
+  // le choix du modele, sinon il ment des la premiere correction.
+  $('#msg-preview').addEventListener('input', majCompteur);
   fillTemplates();
 
   const hintEl = $('#machine-hint');
@@ -1147,5 +1211,5 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
-    rallonges, finEffective, joursRetard, statutCalcule, statutRaison };
+    rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo };
 }
