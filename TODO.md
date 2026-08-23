@@ -21,7 +21,30 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 | A6 | **Review link** (a constant) | Lukas | The review request mail |
 | A7 | Is `SAV / Réparation` the "out of service" status? Which incidents trigger it? | Lukas | The fleet status calculation, decision 2 |
 | A8 | Does `PARTIALLY_REFUNDED` count as paid? | Lukas | The fleet status calculation. Real case: **#1009 is exactly in that state** |
-| A9 | **Chronopost**: which APIs exactly, push or poll tracking, test environment | Karol | The 5 Chronopost triggers |
+| A9 | **Chronopost account number**, and whether return labels are issued under it. How labels are produced today | Karol | Nothing critical. See below |
+
+### Chronopost, resolved 23/08
+
+Karol said "there is no Chronopost API". He means Chronotrace, the customer-service portal,
+which is not one. Two real routes exist:
+
+- **La Poste Suivi v2** (Okapi, `developer.laposte.fr/products/suivi/latest`). REST, JSON, API
+  key, free tier, sandbox. Explicitly harmonises Chronopost shipments. **Self-serve, take this.**
+- **Chronopost `TrackingServiceWS`** (SOAP, `ws.chronopost.fr/tracking-cxf/TrackingServiceWS`).
+  Richer events, but needs the contract number and a password Chronopost has to enable.
+
+Neither is push. Both poll, as the proposal assumed.
+
+**This is not a blocker and package 6 is off the critical path.** Tracking drives two cosmetic
+WhatsApp messages plus one thing that matters: silencing the late sequence so a formal notice
+never reaches someone who already returned the device. The queue-and-approve gate Lukas asked
+for already prevents that. Tracking only reduces how many false messages a human has to kill.
+
+Build package 3 first, wire La Poste Suivi v2 in afterwards.
+
+**Open question nobody has costed:** step 7 needs the *return* label's tracking number, not the
+outbound one. If labels are made by hand in the Chronopost portal, someone has to type that
+number into the CRM. No field and no workflow exists for it yet.
 
 ## B. Waiting on Saad
 
@@ -67,8 +90,10 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 - [ ] **Balance calculation**: late days and unpaid extensions come off the deposit. That is the billing mechanism Lukas chose, not just a closing step
 - [ ] The deposit is already captured as a second order line, not a card hold. So "take it from the deposit" is a subtraction from the refund, not a new charge
 
-### Package 6 — Chronopost (unblocked, depends on A9)
-- [ ] Label, relay point search, 3 tracking triggers
+### Package 6 — Chronopost (off the critical path, see the note in section A)
+- [ ] Poll La Poste Suivi v2 for shipped rentals, fire steps 5 and 7
+- [ ] A field for the **return** label tracking number, plus how it gets entered
+- [ ] Relay point search and label generation, only if labels stop being made by hand
 
 ### Package 7 — The rest
 - [ ] Electronic signature (Lukas confirmed unsigned does not matter, so low priority)
