@@ -137,4 +137,51 @@ reset();
 addLoc({ 'Statut paiement': 'PAID', 'Étape': 'Annulée' });
 check('location annulee -> Disponible', app.statutCalcule(fake) === 'Disponible');
 
+/* --- statutRaison : depuis que le statut n'est plus saisissable, l'operateur doit
+ * savoir POURQUOI. Si la raison ne suit pas le meme ordre de priorite que le calcul,
+ * l'ecran affiche un statut et une explication qui se contredisent. --- */
+console.log('');
+console.log('# statutRaison suit le meme ordre que statutCalcule');
+
+const addCtrl = f => {
+  const k = { id: 'recK' + DB.CONTROLES.length, 'Machine': ['recFAKE'], ...f };
+  DB.CONTROLES.push(k); return k;
+};
+
+reset();
+check('aucune location, aucun incident -> raison explicite',
+  app.statutRaison(fake) === 'Aucune location en cours, aucun incident ouvert');
+
+reset();
+addLoc({ 'Statut paiement': 'PAID', 'Étape': '5. En location', 'Référence': '#1099' });
+check('en location -> la raison cite la reference et l etape',
+  app.statutRaison(fake).includes('#1099'));
+
+reset();
+addCtrl({ 'Type': 'Incident', 'Statut incident': 'Ouvert', 'Date': '2026-08-19', 'Description': 'Batterie HS' });
+check('incident ouvert -> la raison cite l incident',
+  app.statutCalcule(fake) === 'SAV / Réparation' && app.statutRaison(fake).includes('Batterie HS'));
+
+reset();
+addCtrl({ 'Type': 'Incident', 'Statut incident': 'Résolu', 'Description': 'Reparee' });
+check('incident resolu -> ni SAV ni raison d incident',
+  app.statutCalcule(fake) === 'Disponible' && !app.statutRaison(fake).includes('Reparee'));
+
+reset();
+addLoc({ 'Statut paiement': 'PAID', 'Étape': '5. En location', 'Référence': '#1100' });
+addCtrl({ 'Type': 'Incident', 'Statut incident': 'Ouvert', 'Description': 'Casse en location' });
+check('incident + location -> le calcul dit SAV et la raison parle de l incident, pas de la location',
+  app.statutCalcule(fake) === 'SAV / Réparation'
+  && app.statutRaison(fake).includes('Casse en location')
+  && !app.statutRaison(fake).includes('#1100'));
+
+reset();
+addLoc({ 'Statut paiement': 'PAID', 'Étape': '5. En location', 'Référence': '#1101', 'Issue': 'Rachat par le client' });
+addCtrl({ 'Type': 'Incident', 'Statut incident': 'Ouvert', 'Description': 'Casse' });
+check('rachat + incident -> Vendu, et la raison cite le rachat',
+  app.statutCalcule(fake) === 'Vendu'
+  && app.statutRaison(fake).includes('Rachet') && app.statutRaison(fake).includes('#1101'));
+
+reset();
+
 console.log(`\nTOUT OK (${ok} verifications)`);

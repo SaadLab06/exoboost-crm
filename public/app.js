@@ -70,7 +70,7 @@ function machineBusy(mid, loc) {
 // Suggestion : machine du bon modèle, libre sur la fenêtre, la moins utilisée (répartition d'usage)
 function suggestMachine(loc) {
   const model = loc['Modèle commandé'];
-  const cands = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && m['Statut'] !== 'Vendu'
+  const cands = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && statutCalcule(m) !== 'Vendu'
     && (!model || m['Modèle'] === model) && !machineBusy(m.id, loc));
   if (!cands.length) return null;
   const usage = id => DB.LOCATIONS.filter(l => (l['Machine envoyée'] || [])[0] === id).length;
@@ -143,11 +143,12 @@ function renderPlanning() {
   const today = startOfDay(new Date());
   $('#range-label').textContent = `${fmtDay(days[0])} - ${fmtDay(days[days.length - 1])}`;
 
-  const machines = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && m['Statut'] !== 'Vendu');
+  const machines = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && statutCalcule(m) !== 'Vendu');
   const MODEL_RANK = { go: 0, pro: 1, carbon: 2, ultra: 3 };
   const rankOf = m => { const t = ((m['Modèle'] || '') + ' ' + (m['Nom'] || '')).toLowerCase(); for (const k in MODEL_RANK) if (t.includes(k)) return MODEL_RANK[k]; return 9; };
   machines.sort((a, b) => rankOf(a) - rankOf(b) || (a['Nom'] || '').localeCompare(b['Nom'] || '', 'fr', { numeric: true }));
-  const rows = machines.map(m => ({ key: m.id, label: m['Nom'], sub: m['Statut'] || '', locs: [] }));
+  // Statut calcule, comme partout ailleurs : le champ stocke n'est plus lu (voir statutCalcule).
+  const rows = machines.map(m => ({ key: m.id, label: m['Nom'], sub: statutCalcule(m), locs: [] }));
   const unassigned = { key: '_none', label: 'Non attribué', sub: 'machine à identifier', locs: [] };
 
   for (const loc of DB.LOCATIONS) {
@@ -509,7 +510,7 @@ function openDrawer(locId) {
         <div class="field"><label>Machine envoyée</label>
           <select data-machine>
             <option value="">(non attribuée)</option>
-            ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && (m['Statut'] !== 'Vendu' || (machine && machine.id === m.id))).map(m => {
+            ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && (statutCalcule(m) !== 'Vendu' || (machine && machine.id === m.id))).map(m => {
               const busy = machineBusy(m.id, loc) && !(machine && machine.id === m.id);
               return `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(m['Nom'])}${busy ? ' — occupée' : ''}</option>`;
             }).join('')}
@@ -651,6 +652,9 @@ function openDrawer(locId) {
   });
 
   // Rachat : la machine quitte le parc, sinon elle resterait proposée aux locations suivantes.
+  // Plus de bouton depuis le 23/08 : le statut parc est calcule, et statutCalcule() renvoie
+  // deja Vendu des que Issue vaut "Rachat par le client". Ecrire FLOTTE.Statut a la main
+  // n'aurait plus aucun effet a l'ecran, le bouton aurait menti. Il suffit d'enregistrer.
   const issueSel = $('[data-lf="Issue"]', drawer);
   const rachatBox = $('#rachat-action');
   const syncRachat = () => {
@@ -660,20 +664,11 @@ function openDrawer(locId) {
       rachatBox.append(el('span', { class: 'hint-alert', text: 'Aucune machine attribuée : impossible de la sortir du parc.' }));
       return;
     }
-    if (machine['Statut'] === 'Vendu') {
+    if (statutCalcule(machine) === 'Vendu') {
       rachatBox.append(el('span', { class: 'r-sub', text: `${machine['Nom']} est déjà sortie du parc.` }));
       return;
     }
-    rachatBox.append(el('button', {
-      class: 'btn', type: 'button', text: `Sortir ${machine['Nom']} du parc (vendue)`,
-      onclick: async () => {
-        try {
-          await patchRecord('FLOTTE', machine.id, { 'Statut': 'Vendu' });
-          toast(`${machine['Nom']} marquée vendue.`);
-          renderAll(); openDrawer(loc.id);
-        } catch (e) { toast(`Erreur : ${e.message}`); }
-      },
-    }));
+    rachatBox.append(el('span', { class: 'r-sub', text: `À l'enregistrement, ${machine['Nom']} sortira du parc et ne sera plus proposée.` }));
   };
   issueSel.addEventListener('change', syncRachat);
   syncRachat();
@@ -760,6 +755,9 @@ const sub = txt => el('span', { class: 'cell-sub', text: txt });
 // Types d'entretien hors incident : l'onglet Incidents lira les lignes Type = Incident.
 const ENT_TYPES = ['Nettoyage', 'Réparation', 'Contrôle départ', 'Contrôle retour'];
 const ENT_STATUTS = ['Validé', 'Validé avec réserves', 'Non conforme'];
+// Ne remplit plus aucun select depuis le 23/08 (statut calcule, saisie supprimee), mais
+// test-schema.js lit cette liste pour verifier les valeurs du select Airtable en ligne.
+// Ce n'est donc pas du code mort : la supprimer casse le test de schema.
 const FLOTTE_STATUTS = ['Disponible', 'Réservé', 'En location', 'Retour en cours', 'Contrôle / Nettoyage', 'SAV / Réparation', 'Vendu'];
 
 function machineLocs(m) { return DB.LOCATIONS.filter(l => (l['Machine envoyée'] || []).includes(m.id)); }
@@ -831,6 +829,26 @@ function statutCalcule(m) {
   return FORCE.find(s => etats.includes(s)) || 'Disponible';
 }
 
+/* Pourquoi la machine est dans cet etat. Necessaire depuis que le statut ne se saisit
+ * plus : sans ca l'operateur voit "SAV / Reparation" sans savoir quel incident le cause,
+ * et n'a plus aucun moyen d'agir dessus. Suit exactement l'ordre de statutCalcule(). */
+function statutRaison(m) {
+  const locs = machineLocs(m);
+
+  const rachat = locs.find(l => l['Issue'] === 'Rachat par le client');
+  if (rachat) return `Rachetée par le client (${rachat['Référence'] || 'location sans référence'})`;
+
+  const inc = machineControles(m).find(k => k['Type'] === 'Incident' && k['Statut incident'] === 'Ouvert');
+  if (inc) return `Incident ouvert du ${fmtDate(inc['Date']) || '?'} : ${inc['Description'] || 'sans description'}`;
+
+  const active = locs
+    .filter(l => PAIEMENTS_VALIDES.has(l['Statut paiement']))
+    .find(l => OCCUPATION[l['Étape']]);
+  if (active) return `${active['Référence'] || 'Location'} — étape « ${active['Étape']} »`;
+
+  return 'Aucune location en cours, aucun incident ouvert';
+}
+
 function renderParc() {
   // HTML absent (vieux index.html en cache) : on saute cette vue au lieu de casser renderAll
   if (!$('#parc-table') || !$('#parc-exo-only')) return;
@@ -874,8 +892,16 @@ function openMachineDrawer(mid) {
   const ents = machineControles(m).sort((a, b) => String(b['Date'] || '').localeCompare(String(a['Date'] || '')));
 
   const input = (name, type) => el('input', { type, 'data-mf': name, value: m[name] || '' });
-  const statutSel = el('select', { 'data-mf': 'Statut' },
-    FLOTTE_STATUTS.map(s => el('option', { text: s, selected: s === m['Statut'] })));
+
+  // Statut en lecture seule : decision 2 de Lukas, il se calcule et ne se saisit plus.
+  // Pas de data-mf, donc l'enregistrement ne l'envoie pas : le champ Airtable reste tel
+  // quel, simplement plus personne ne le lit. On ne le recopie pas non plus, ce serait
+  // une deuxieme source de verite (meme raison que Type caution).
+  const calc = statutCalcule(m);
+  const statutRO = el('div', {},
+    el('span', { class: `badge ${statutBadge(calc)}`, text: calc }),
+    calc !== m['Statut'] ? sub(`Airtable : ${m['Statut'] || 'vide'} — valeur historique, plus utilisée`) : null,
+    sub(statutRaison(m)));
   const remarques = el('textarea', { 'data-mf': 'Remarques' });
   remarques.value = m['Remarques'] || '';
 
@@ -883,7 +909,7 @@ function openMachineDrawer(mid) {
     el('h3', { text: 'Fiche machine' }),
     el('div', { class: 'field-grid' },
       field('N° série', input('N° série', 'text')),
-      field('Statut', statutSel),
+      field('Statut', statutRO),
       field('Date acquisition', input('Date achat', 'date')),
       field('Fournisseur', input('Fournisseur', 'text')),
       field('Lien photos', input('Lien photos', 'url'))),
@@ -938,7 +964,7 @@ function renderEntretien() {
   // Les selects sont reconstruits à chaque rendu : on conserve la saisie en cours.
   const keep = { m: $('#ent-machine').value, t: $('#ent-type').value, s: $('#ent-statut').value };
   $('#ent-machine').replaceChildren(...DB.FLOTTE
-    .filter(m => m['Statut'] !== 'Vendu')
+    .filter(m => statutCalcule(m) !== 'Vendu')
     .sort((a, b) => (a['Nom'] || '').localeCompare(b['Nom'] || ''))
     .map(m => el('option', { value: m.id, text: m['Nom'] || '', selected: m.id === keep.m })));
   $('#ent-type').replaceChildren(...ENT_TYPES.map(t => el('option', { text: t, selected: t === (keep.t || 'Nettoyage') })));
@@ -1015,7 +1041,7 @@ function renderIncidents() {
 
   const keep = { m: $('#inc-machine').value, l: $('#inc-loc').value, s: $('#inc-statut').value };
   $('#inc-machine').replaceChildren(...DB.FLOTTE
-    .filter(m => m['Statut'] !== 'Vendu')
+    .filter(m => statutCalcule(m) !== 'Vendu')
     .sort((a, b) => (a['Nom'] || '').localeCompare(b['Nom'] || ''))
     .map(m => el('option', { value: m.id, text: m['Nom'] || '', selected: m.id === keep.m })));
   $('#inc-loc').replaceChildren(
@@ -1121,5 +1147,5 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
-    rallonges, finEffective, joursRetard, statutCalcule };
+    rallonges, finEffective, joursRetard, statutCalcule, statutRaison };
 }
