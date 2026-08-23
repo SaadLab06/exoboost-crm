@@ -18,7 +18,19 @@ ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-$stamp"
 
 echo "2/4 envoi des fichiers"
 scp -q server.js shopify-sync.js exoboost:/opt/exoboost-crm/
-scp -q public/app.js public/index.html public/login.html public/styles.css public/logo.png exoboost:/opt/exoboost-crm/public/
+# La liste est explicite, donc un nouveau fichier ne part PAS tout seul. Le 23/08,
+# rental.js et scheduler.js ont failli manquer : server.js les require au demarrage,
+# le conteneur aurait boucle sur un crash. Ajouter ici tout nouveau fichier de public/.
+scp -q public/app.js public/rental.js public/scheduler.js public/index.html \
+       public/login.html public/styles.css public/logo.png exoboost:/opt/exoboost-crm/public/
+
+# Garde-fou : tout ce que server.js require localement doit exister sur le VPS.
+echo "2b/4 verification des dependances locales de server.js"
+for f in $(grep -oE "require\('\./[^']+'\)" server.js | sed -E "s/require\('\.\/([^']+)'\)/\1/"); do
+  case "$f" in *.js) p="$f";; *) p="$f.js";; esac
+  ssh exoboost "test -f /opt/exoboost-crm/$p" \
+    || { echo "MANQUE sur le VPS : $p — ajoute-le au scp ci-dessus." >&2; exit 1; }
+done
 
 echo "3/4 rebuild du conteneur"
 ssh exoboost "cd /opt/exoboost-crm && docker compose -f docker-compose.vps.yml up -d --build" | tail -2
