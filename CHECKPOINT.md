@@ -40,6 +40,23 @@ what Lukas's decision 2 forbids.
 I created this state by wiring only one screen. A half migrated system is worse
 than either stable end state. **This has to be settled before anything ships.**
 
+### Correction, 23 August
+
+I called these four "genuine data errors nobody can see today". Lukas's notebook
+photo says otherwise for at least two of them. On **19 August**, four days before
+the photo, Carbon 1 really was returning and Pro 2 really was out with Solal.
+The stored values were right on that date.
+
+So the calculation is not automatically the winner here. It may well be correct
+as of the 23rd, with the notebook simply being stale, but that has to be checked
+per device rather than assumed. Go 2 is the interesting one: the notebook records
+a battery fault, and no incident exists for it in `CONTROLES ENTRETIENS`. A device
+held back by hardware with nothing in the incident register is invisible to a
+calculation that reads only rentals and incidents.
+
+**Before finishing the migration, reconcile each of the four against the notebook
+and the real rental dates.** See `docs/sources/lukas-notebook-19aug.md`.
+
 ### Option A — finish the migration (recommended)
 
 Route every read through `statutCalcule()`, remove the editable dropdown from
@@ -52,8 +69,9 @@ Restore the stored value in the Parc tab. The calculation and its 21 tests stay
 in place, ready to be wired in one clean pass later.
 One line to change, zero risk, but the 4 discrepancies go back to being invisible.
 
-**I recommend A**, because those 4 gaps are genuine data errors nobody can see
-today, and B hides them again.
+**I still recommend A**, but for a narrower reason than before: the drift is worth
+surfacing whether it comes from bad data or from a gap in the calculation. B hides
+both. Do the per-device reconciliation first either way.
 
 ---
 
@@ -91,7 +109,15 @@ This is the biggest data quality win available right now.
 In the CRM, Planning or Pipeline tab, open each rental with no machine.
 The CRM already suggests a free machine of the right model.
 
-### Step 4 — Send Lukas the questions
+### Step 4 — ~~Send Lukas the questions~~ ANSWERED 23/08
+
+He deferred the damage schedule, replacement values, A7 and A8 as a block: build
+only what actually happens. He set the late-fee order as payment link first,
+deposit as fallback. He wants fake serial numbers for now, and Gauthier rewrites
+the contract once at the end. See `TODO.md` section D. The original text below is
+kept for the record.
+
+### Step 4 (original) — Send Lukas the questions
 
 Four answers unblock the rest. The first two are isolated in the code so they
 can be changed in one line.

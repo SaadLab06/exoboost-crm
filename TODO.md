@@ -13,14 +13,14 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 
 | # | What | Who | Blocks |
 |---|---|---|---|
-| A1 | **Damage schedule** | Lukas (probably Gauthier) | Steps 8, 9 and 10 end to end. Load bearing for the whole retention flow |
-| A2 | **Replacement value per device** | Lukas | The D+5 formal notice mail |
-| A3 | **User accounts** for retention approval | Lukas | Step 10 entirely. One shared password today |
-| A4 | **5 serial numbers**: Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas | Fleet traceability. Verified: still empty |
+| ~~A1~~ | ~~Damage schedule~~ | — | **Deferred by Lukas 23/08.** "Do not lose time on scenarios that do not happen yet or often." All rentals have gone fine, the one bad case was settled with the customer directly |
+| ~~A2~~ | ~~Replacement value per device~~ | — | **Deferred by Lukas 23/08**, same reason. The D+5 formal notice is not built |
+| ~~A3~~ | ~~User accounts for retention approval~~ | — | **Deferred**, follows A1. Nothing to approve while retention is not built. One shared password stays |
+| A4 | 5 serial numbers: Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas, later | **Unblocked 23/08.** Lukas: "put fake serial number and as soon as I have it I will give it to you." Use visibly fake placeholders, never plausible ones |
 | ~~A5~~ | ~~17 email templates~~ | — | **Wrong, withdrawn 23/08.** The templates exist: `docs/sources/email-templates-v3.md`, 10 emails and 13 WhatsApp messages, bodies verbatim from Lukas. Airtable is empty because nobody entered them. Moved to C3 as our own data entry |
 | A6 | **Review link** (a constant) | Lukas | The review request mail |
-| A7 | Is `SAV / Réparation` the "out of service" status? Which incidents trigger it? | Lukas | The fleet status calculation, decision 2 |
-| A8 | Does `PARTIALLY_REFUNDED` count as paid? | Lukas | The fleet status calculation. Real case: **#1009 is exactly in that state** |
+| ~~A7~~ | ~~Is `SAV / Réparation` the out-of-service status?~~ | — | **Deferred 23/08.** Keep the current assumption, it is isolated to one line |
+| ~~A8~~ | ~~Does `PARTIALLY_REFUNDED` count as paid?~~ | — | **Deferred 23/08.** Assumption stands: yes, it counts. #1009's rental genuinely happened |
 | A9 | **Chronopost account number**, and whether return labels are issued under it. How labels are produced today | Karol | Nothing critical. See below |
 
 ### Chronopost, resolved 23/08
@@ -54,8 +54,9 @@ number into the CRM. No field and no workflow exists for it yet.
 | B1 | Delete the duplicate Shopify customer `10251746836643` | **Still present**, 0 orders. The real one is `10236989669539`, 1 order |
 | B2 | Theme blocked slots (`blocked_go/pro/carbon/ultra`) | **Still empty.** The site ignores stock and would accept one order too many. Decision: maintained by hand, or computed from the CRM |
 | B3 | Authorise the n8n MCP `srv1048592` | Impossible in a non interactive session. Without it, eligibility cannot be wired |
-| B4 | Assign a machine to the rentals that have none | **7 rentals out of 11.** The planning cannot detect conflicts without it |
+| B4 | Assign a machine to the rentals that have none | **Data received 23/08**, Lukas's notebook photo, transcribed to `docs/sources/lukas-notebook-19aug.md`. 3 assignments legible, the rest need him to confirm. Snapshot is dated 19/08, so it is 4 days stale |
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
+| B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. **Package 5 cannot start without this.** Nobody had flagged it before 23/08 |
 
 ## C. Build, in order
 
@@ -67,7 +68,7 @@ number into the CRM. No field and no workflow exists for it yet.
 - [x] **Computed fleet status** from paid rentals + the incident register. Must also read `Issue`: without it a machine sold to a customer comes back as Available on the next sync
 - [ ] **Signature badge + "unsigned" filter** in Planning (explicit Lukas request)
 - [ ] Device intake questionnaire on the Parc tab, reusing the 7 existing categories
-- [ ] ~~Damage picker~~ — blocked on A1
+- [ ] ~~Damage picker~~ — **dropped for now**, Lukas deferred the whole damage branch 23/08
 
 ### Package 2 — Pipeline, milestone half
 - [ ] Timeline derived from the date fields that already exist, no event table
@@ -77,18 +78,22 @@ number into the CRM. No field and no workflow exists for it yet.
 
 ### Package 3 — Send engine (keystone, unblocks 11 of 20 tasks)
 - [ ] Periodic worker over `COMMUNICATIONS`: takes `À envoyer` rows whose date has passed, sends, flips to `Envoyé`
-- [ ] Schedulers: D+1 / D+3 signature, D-24h, 8pm then daily at 10am for late returns
-- [ ] Enter the templates into `MODELES MESSAGES`: 10 emails and 13 WhatsApp, from `docs/sources/`. Only two bodies are incomplete, 7TER needs A2 and 9BIS needs A1
+- [ ] Schedulers: D-24h and the 8pm soft nudge. **Late tiers J+1..J+4 yes, formal notice at J+5 no.** Signature reminders are low priority, Lukas does not care about unsigned contracts
+- [ ] Enter the templates into `MODELES MESSAGES`: **8 emails and 12 WhatsApp**, from `docs/sources/`. Skip 7TER (formal notice) and 9BIS (damage) entirely, Lukas deferred both branches 23/08
 - [ ] **GSM + single segment validation** in the template editor. Tested: achievable at 132-155 characters. Note this is not "strip all accents": é è à ù ì ä ö ñ ü and É Ä Ö Ñ Ü Ç pass; î ê ô û â, lowercase ç and À do not
 - [ ] Reconcile the 11 existing SMS against the 7 in V11
 
 ### Package 4 — Pipeline, message half
 - [ ] Render `COMMUNICATIONS` rows in the timeline. Nearly free once package 3 exists
 
-### Package 5 — Shopify writes
+### Package 5 — Shopify writes (blocked on write scopes, see B6)
 - [ ] Deposit refund, full and partial
-- [ ] **Balance calculation**: late days and unpaid extensions come off the deposit. That is the billing mechanism Lukas chose, not just a closing step
-- [ ] The deposit is already captured as a second order line, not a card hold. So "take it from the deposit" is a subtraction from the refund, not a new charge
+- [ ] **Payment link first, deposit second.** Lukas decided the order on 23/08: send a Shopify
+  draft-order invoice for what is owed, and only take it from the deposit if the customer does
+  not pay the link. Not the other way round
+- [ ] Cap check: the deposit bounds what can ever be recovered without the customer acting.
+  Anything above it has no fallback at all, the link is the only route
+- [ ] ~~Damage retention~~ — deferred with A1
 
 ### Package 6 — Chronopost (off the critical path, see the note in section A)
 - [ ] Poll La Poste Suivi v2 for shipped rentals, fire steps 5 and 7
@@ -103,6 +108,42 @@ number into the CRM. No field and no workflow exists for it yet.
 ---
 
 ## D. Settled, off the list
+
+### Lukas, 23 August — build the happy path only
+
+Verbatim: *"lets put it on second part, dont do it for now because all rentals went fine … only
+one was not good and we fixed it with customers … so do not lose time on scenario that do not
+work / that do not happen yet or often."*
+
+Deferred as a block: the damage schedule, replacement values, the retention flow, user accounts
+for approval, and the two code questions (A7, A8) whose only purpose was to refine the fleet
+status. Both keep their current assumption, and both are isolated to a single line so they can
+be changed in one edit when he does answer.
+
+**What this removes from the build:** the 9BIS damage email, the 7TER formal notice, the damage
+picker, retention approval, and the approval half of package 5. Roughly a third of the remaining
+task list.
+
+### Lukas, 23 August — the late-fee mechanism
+
+He accepted that the card cannot be charged, and chose the order of operations:
+
+1. **Send a payment link** for what is owed (Shopify draft-order invoice)
+2. **If the customer does not pay it, take it from the deposit**
+
+Deposit first was my suggestion. His is the reverse and it is the better one: it leaves the
+deposit whole for people who simply pay. Note the ceiling either way, the deposit is a fixed
+amount and anything above it depends entirely on the customer paying the link.
+
+**Contract rewording: Gauthier, once, at the very end.** Lukas explicitly does not want the
+contract edited now, to avoid rewriting it repeatedly. So the wording stays wrong on purpose
+until the build settles. Do not raise it again in the meantime.
+
+### Lukas, 23 August — serial numbers
+
+Placeholders are fine, he will supply the real ones later. Make them **obviously fake** so
+nobody mistakes one for a real serial: no plausible-looking strings.
+
 
 - **Pricing grid** — validated by Lukas and Gauthier on 22/08, `Loyer final` is no longer blocked
 - **Sunday** — lockers allow a drop-off, nothing to change in the configurator
