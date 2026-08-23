@@ -1,25 +1,12 @@
 /* CRM Locations Exoboost - front minimal */
 'use strict';
 
-const STEPS = [
-  '1. Commande', '2. Contrat', '3. Préparation', '4. Expédié', '5. En location',
-  '6. Rappel J-24h envoyé', '7. Retour déposé', '8. Retour reçu / contrôle', '9. Clôturée',
-  'Anomalie réception (5.1)', 'Retard retour (7.1)', 'Litige état (9.1)', 'Annulée',
-];
-const CLOSED = ['9. Clôturée', 'Annulée'];
-const ALERT_STEPS = ['Anomalie réception (5.1)', 'Retard retour (7.1)', 'Litige état (9.1)'];
+/* Les etapes, la grille tarifaire et les dates viennent de rental.js. Le navigateur le
+ * charge par <script> avant celui-ci et pose le global ; node passe par require(). Une
+ * seule definition pour les deux, c'est tout l'interet du fichier. */
+const Rental = typeof require === 'function' ? require('./rental.js') : self.Rental;
+const { STEPS, CLOSED, ALERT_STEPS, TARIFS, shiftYmd } = Rental;
 
-/* Grille validée par Lukas et Gauthier le 22/08/2026 (doc Pricing_Scenarios_V1).
-   jour     : tarif d'une journée, base location 2 jours (160 / 2 = 80 pour le Go)
-   rallonge : report du retour à 10h le lendemain, un quart de journée
-   ext[n]   : extension planifiée de n jours
-   Un jour de retard vaut une journée pleine, donc `jour`. */
-const TARIFS = {
-  'Hypershell X Go':     { jour: 80,    rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
-  'Hypershell X Pro':    { jour: 100,   rallonge: 25, ext: { 1: 70,  2: 140, 3: 180, 7: 210 } },
-  'Hypershell X Carbon': { jour: 140,   rallonge: 35, ext: { 1: 95,  2: 190, 3: 220, 7: 280 } },
-  'Hypershell X Ultra':  { jour: 182.5, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
-};
 const EXT_JOURS = [1, 2, 3, 7];
 const eur = n => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
 
@@ -47,11 +34,6 @@ function locClient(loc) { return byId('CLIENTS', (loc['Client'] || [])[0]); }
 function locMachine(loc) { return byId('FLOTTE', (loc['Machine envoyée'] || [])[0]); }
 function firstName(client) { return client ? (client['Nom'] || '').split(' ')[0] : ''; }
 
-// Décalage d'une date YYYY-MM-DD de n jours (midi local pour éviter les surprises de fuseau)
-function shiftYmd(iso, n) {
-  const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n);
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
 // Fenêtre logistique d'une location : envoi J-3 -> retour attendu J+2
 function locWindow(l) {
   const s = l['Date début'], e = l['Date retour effective'] || l['Date fin prévue'];
@@ -393,17 +375,12 @@ function badgeClass(step) {
 /* ------------------ DRAWER LOCATION ------------------ */
 /* Une rallonge est une AUTRE location dont "Prolongation de" pointe sur celle-ci.
    La vraie echeance est donc la fin de la derniere rallonge, pas la fin initiale. */
-function rallonges(loc) { return DB.LOCATIONS.filter(l => (l['Prolongation de'] || []).includes(loc.id)); }
-function finEffective(loc) {
-  const fins = [loc['Date fin prévue'], ...rallonges(loc).map(r => r['Date fin prévue'])].filter(Boolean).sort();
-  return fins.length ? fins[fins.length - 1] : null;
-}
-function joursRetard(loc) {
-  const fin = finEffective(loc), retour = loc['Date retour effective'];
-  if (!fin || !retour) return null;
-  const j = Math.round((new Date(retour + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000);
-  return j > 0 ? j : 0;
-}
+/* Ces trois-la vivent dans rental.js, partage avec le serveur : le moteur de relances a
+ * besoin de la meme notion d'echeance reelle, et deux implementations auraient fini par
+ * diverger. Ici on ne fait que leur passer DB.LOCATIONS. */
+function rallonges(loc) { return Rental.rallonges(loc, DB.LOCATIONS); }
+function finEffective(loc) { return Rental.finEffective(loc, DB.LOCATIONS); }
+function joursRetard(loc) { return Rental.joursRetard(loc, DB.LOCATIONS); }
 
 /* Locations de la MEME machine qui ne sont pas celle-ci ni une de ses rallonges. */
 function concurrentes(loc) {
@@ -437,14 +414,7 @@ function prochaineLoc(loc) {
 
 /* Loyer final = loyer initial + extensions + (jours de retard x prix du jour).
    Les extensions sont d'autres LOCATIONS liées par "Prolongation de", on somme leur loyer. */
-function loyerFinal(loc) {
-  const t = TARIFS[loc['Modèle commandé']] || null;
-  const base = Number(loc['Prix location']) || 0;
-  const ext = rallonges(loc).reduce((s, r) => s + (Number(r['Prix location']) || 0), 0);
-  const jr = joursRetard(loc) || 0;
-  const retard = t ? jr * t.jour : 0;
-  return { base, ext, jr, retard, total: base + ext + retard, tarifConnu: !!t };
-}
+function loyerFinal(loc) { return Rental.loyerFinal(loc, DB.LOCATIONS); }
 
 /* Bandeau au-dessus du bloc message : l'opérateur voit ce qu'il a le droit de vendre
    avant de rédiger la relance J-24h, qui est le message qui porte l'offre d'extension. */

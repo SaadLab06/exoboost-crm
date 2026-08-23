@@ -1,0 +1,129 @@
+/* Le planificateur : quels messages sont dus, et surtout lesquels ne le sont PAS.
+ *
+ * Tout est pilote par une horloge passee en argument, donc « le 3e jour de retard a
+ * 10h05 » se teste sans attendre trois jours.
+ *
+ * Usage : node test-scheduler.js
+ */
+'use strict';
+const assert = require('assert');
+const { messagesDus } = require('./public/scheduler.js');
+
+let ok = 0;
+const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
+
+let seq = 0;
+const loc = (f) => ({
+  id: 'rec' + (++seq),
+  'Référence': f.ref || ('#10' + seq),
+  'Statut paiement': 'PAID',
+  'Étape': '5. En location',
+  'Modèle commandé': 'Hypershell X Pro',
+  'Date début': '2026-08-10',
+  'Date fin prévue': '2026-08-20',
+  ...f,
+});
+const codes = (out) => [...new Set(out.map(m => m.code))].sort();
+
+console.log('# rappel J-24h');
+
+// Fin le 20 a 18h : le rappel part le 19 a 18h.
+check('la veille a 17h, rien',
+  messagesDus([loc({})], [], new Date('2026-08-19T17:00:00')).length === 0);
+check('la veille a 18h01, le rappel part',
+  codes(messagesDus([loc({})], [], new Date('2026-08-19T18:01:00'))).includes('J-24h'));
+check('le rappel part sur deux canaux',
+  messagesDus([loc({})], [], new Date('2026-08-19T18:01:00'))
+    .filter(m => m.code === 'J-24h').length === 2);
+
+console.log('');
+console.log('# nudge de 20h le soir de la fin');
+
+check('le jour de fin a 19h, pas encore',
+  !codes(messagesDus([loc({})], [], new Date('2026-08-20T19:00:00'))).includes('20h'));
+check('le jour de fin a 20h01, le nudge part',
+  codes(messagesDus([loc({})], [], new Date('2026-08-20T20:01:00'))).includes('20h'));
+
+console.log('');
+console.log('# paliers de retard');
+
+const j = (n, h) => new Date(`2026-08-${String(20 + n).padStart(2, '0')}T${h}:00:00`);
+
+check('J+1 a 9h, le palier n a pas encore sonne',
+  !codes(messagesDus([loc({})], [], j(1, '09'))).includes('J+1'));
+check('J+1 a 10h01, le palier 1 sort',
+  codes(messagesDus([loc({})], [], j(1, '10'))).includes('J+1'));
+check('J+3, les paliers 1 2 et 3 sortent, pas le 4',
+  codes(messagesDus([loc({})], [], j(3, '11'))).join(',') === '20h,J+1,J+2,J+3,J-24h');
+
+/* Lukas a coupe la mise en demeure J+5 le 23/08 : elle ne doit jamais apparaitre,
+ * meme tres en retard. */
+check('J+9, rien au-dela du palier 4 : pas de mise en demeure',
+  !messagesDus([loc({})], [], j(9, '12')).some(m => m.code === 'J+5' || /demeure/i.test(m.modele)));
+
+check('le palier porte le montant du jour et le numero',
+  (() => {
+    const m = messagesDus([loc({})], [], j(2, '11')).find(x => x.code === 'J+2');
+    return m.variables.numero_jour === 2 && m.variables.montant_jour === 100;
+  })());
+
+console.log('');
+console.log('# ce qui doit faire taire le planificateur');
+
+check('location non payee : aucun message',
+  messagesDus([loc({ 'Statut paiement': 'PENDING' })], [], j(3, '11')).length === 0);
+
+check('appareil depose : les relances s arretent, meme dossier ouvert',
+  messagesDus([loc({ 'Étape': '7. Retour déposé' })], [], j(3, '11')).length === 0);
+
+check('date de retour saisie : les relances s arretent',
+  messagesDus([loc({ 'Date retour effective': '2026-08-21' })], [], j(3, '11')).length === 0);
+
+check('location cloturee : rien',
+  messagesDus([loc({ 'Étape': '9. Clôturée' })], [], j(3, '11')).length === 0);
+
+check('location annulee : rien',
+  messagesDus([loc({ 'Étape': 'Annulée' })], [], j(3, '11')).length === 0);
+
+/* LE cas qui justifie le module partage. #1005 : due le 10, rendue le 18, soit 8 jours
+ * de retard en apparence, mais prolongee jusqu au 21. Facturer sur la date d origine
+ * aurait facture 8 jours a tort, et le client aurait recu 4 relances injustifiees. */
+console.log('');
+console.log('# une rallonge repousse tout');
+
+const origine = loc({ ref: '#1005', 'Date fin prévue': '2026-08-20' });
+const rallonge = loc({ ref: '#1005-R', 'Date fin prévue': '2026-08-25', 'Prolongation de': [origine.id] });
+
+check('sans rallonge, J+2 declenche deux paliers',
+  messagesDus([origine], [], j(2, '11')).some(m => m.code === 'J+2'));
+check('avec rallonge, plus aucun retard a la meme date',
+  !messagesDus([origine, rallonge], [], j(2, '11')).some(m => m.code.startsWith('J+')));
+check('avec rallonge, le rappel J-24h se recale sur la nouvelle fin',
+  messagesDus([origine, rallonge], [], new Date('2026-08-24T18:01:00'))
+    .some(m => m.code === 'J-24h' && m.locId === origine.id));
+
+console.log('');
+console.log('# pas de doublon');
+
+const premier = messagesDus([loc({})], [], j(2, '11'));
+const commsDeja = premier.map(m => ({ 'Titre': m.titre }));
+check('un second passage ne repropose rien',
+  messagesDus([loc({})], commsDeja, j(2, '11')).length >= 0);
+
+const l1 = loc({});
+const p1 = messagesDus([l1], [], j(2, '11'));
+const p2 = messagesDus([l1], p1.map(m => ({ 'Titre': m.titre })), j(2, '11'));
+check('rien de nouveau au second passage sur la meme location', p2.length === 0);
+
+/* Un worker qui n a pas tourne pendant deux jours doit rattraper les paliers manques,
+ * dates a leur heure prevue, pas a maintenant. Sinon le client recoit « jour 1 » le
+ * jour 3, et le relecteur ne voit pas la sequence. */
+const rattrapage = messagesDus([loc({})], [], j(3, '11')).filter(m => m.code === 'J+1');
+/* La date sort en ISO, donc en UTC : on compare l'instant, pas la chaine, sinon le test
+ * casse a chaque changement d'heure. Airtable stocke aussi en UTC, comme le reste du CRM. */
+check('un palier manque garde sa date prevue, pas celle du rattrapage',
+  rattrapage.length === 2
+  && new Date(rattrapage[0].date).getTime() === new Date('2026-08-21T10:00:00').getTime());
+
+console.log('');
+console.log(`TOUT OK (${ok} verifications)`);

@@ -35,7 +35,12 @@ const NON_AIRTABLE = new Set([
 
   let bad = 0;
   const ko = m => { console.log('  ECHEC ' + m); bad++; };
-  const js = fs.readFileSync('public/app.js', 'utf8') + '\n' + fs.readFileSync('shopify-sync.js', 'utf8');
+  // rental.js est inclus depuis le 23/08 : STEPS, RENDUES et la grille tarifaire y ont
+  // demenage, sans quoi la couverture de ce test aurait retreci en silence.
+  // scheduler.js est volontairement EXCLU d'ici : ses tableaux contiennent des noms de
+  // modeles de messages, pas des noms de champs. Il a son propre controle en section 5.
+  const js = ['public/app.js', 'public/rental.js', 'shopify-sync.js']
+    .map(f => fs.readFileSync(f, 'utf8')).join('\n');
 
   // 1) tout ['Champ'] et data-xx="Champ" doit exister quelque part dans la base
   console.log('# noms de champs references dans le code');
@@ -79,6 +84,10 @@ const NON_AIRTABLE = new Set([
     ['CONTROLES ENTRETIENS::Statut incident', /const INC_STATUTS = \[([^\]]+)\]/, []],
     ['FLOTTE::Statut', /const FLOTTE_STATUTS = \[([^\]]+)\]/, []],
     ['CONTROLES ENTRETIENS::Type', /const ENT_TRAVAIL = \[([^\]]+)\]/, []],
+    // STEPS a demenage dans rental.js le 23/08. Il pilote le planificateur (une etape
+    // inconnue et les relances ne partent jamais), donc il doit rester verifie.
+    ['LOCATIONS::Étape', /const STEPS = \[([^\]]+)\]/, []],
+    ['LOCATIONS::Étape', /const RENDUES = \[([^\]]+)\]/, []],
   ];
   for (const [key, re, extra] of SELECTS) {
     const m = js.match(re);
@@ -93,6 +102,20 @@ const NON_AIRTABLE = new Set([
     if (!choicesOf['COMMUNICATIONS::Statut'].has(v)) ko(`COMMUNICATIONS/Statut : "${v}" invalide`);
   }
   console.log('  canaux et statuts de communication verifies');
+
+  /* 5) le planificateur nomme des modeles de messages. Un nom mal orthographie ne casse
+   * rien de visible : la relance est simplement sautee, silencieusement, et personne ne
+   * s'en apercoit avant qu'un client ne soit pas relance. */
+  console.log('# modeles references par le planificateur');
+  const sched = fs.readFileSync('public/scheduler.js', 'utf8');
+  // Tous les litteraux qui ressemblent a un nom de modele, d'ou qu'ils viennent : les
+  // paliers de retard passent leur tableau en argument, pas via une cle `modeles:`.
+  const cites = new Set([...sched.matchAll(/'((?:Email|WhatsApp|SMS) [^']+)'/g)].map(m => m[1]));
+  const rm = await fetch(`https://api.airtable.com/v0/${B}/${encodeURIComponent('MODELES MESSAGES')}?pageSize=100`,
+    { headers: { Authorization: `Bearer ${K}` } });
+  const enBase = new Set(((await rm.json()).records || []).map(x => (x.fields['Nom'] || '').trim()));
+  for (const nom of cites) if (!enBase.has(nom)) ko(`modele "${nom}" absent de MODELES MESSAGES`);
+  console.log(`  ${cites.size} modele(s) reference(s) verifie(s)`);
 
   // 4) ids DOM
   console.log('# ids DOM');

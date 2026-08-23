@@ -1,0 +1,124 @@
+/* Quels messages sont dus, a un instant donne.
+ *
+ * Fonction PURE : on lui passe les locations, les communications deja enregistrees et
+ * l'heure courante, elle rend la liste des messages a mettre en file. Elle n'ecrit
+ * rien, ne lit aucune horloge et ne parle a aucune base. C'est ce qui permet de tester
+ * « le 3e jour de retard a 10h05 » sans attendre trois jours.
+ *
+ * Elle ne fait PAS partir les messages. Chaque message est depose en « À envoyer » et
+ * attend qu'un humain le libere : demande de Lukas, voir le bloc message du CRM. C'est
+ * aussi ce qui protege des faux positifs tant que le suivi transporteur n'existe pas.
+ *
+ * Branches volontairement absentes, Lukas les a repoussees le 23/08 :
+ *   - mise en demeure J+5
+ *   - cloture mauvais etat
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(
+    typeof require === 'function' ? require('./rental.js') : root.Rental);
+  else root.Scheduler = factory(root.Rental);
+}(typeof self !== 'undefined' ? self : this, function (Rental) {
+  'use strict';
+
+  const { finEffective, encoreDehors, TARIFS, shiftYmd } = Rental;
+
+  /* Une location n'est relancee que si elle a ete payee. Meme regle que le statut parc :
+   * ce qui rend une location valide, c'est le paiement accepte sur Shopify. */
+  const PAIEMENTS_VALIDES = ['PAID', 'PARTIALLY_PAID', 'PARTIALLY_REFUNDED'];
+
+  const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+    + '-' + String(d.getDate()).padStart(2, '0');
+
+  // Une date YYYY-MM-DD + une heure locale, en objet Date.
+  const at = (iso, h, m) => new Date(iso + 'T' + String(h).padStart(2, '0') + ':' + String(m || 0).padStart(2, '0') + ':00');
+
+  const joursEntre = (aIso, bIso) =>
+    Math.round((new Date(bIso + 'T12:00:00') - new Date(aIso + 'T12:00:00')) / 86400000);
+
+  /* Les regles. Chacune repond a trois questions : quand se declenche-t-elle, quels
+   * modeles envoie-t-elle, et quelle cle la rend unique pour ne pas doubler. */
+  const REGLES = [
+    {
+      code: 'J-24h',
+      modeles: ['Email 5 - Rappel fin de location', 'WhatsApp 5 - Rappel fin de location'],
+      // La location court de 18h a 18h. Le rappel part 24h avant la fin, donc a 18h la veille.
+      quand: (fin) => at(shiftYmd(fin, -1), 18),
+      libelle: 'Rappel 24h avant la fin',
+    },
+    {
+      code: '20h',
+      modeles: ['WhatsApp 6bis - Points relais fermés'],
+      // 20h le jour de fin : les points relais ont ferme, le client n'a plus pu deposer.
+      // Message doux, avant toute penalite, pour rattraper le client honnete.
+      quand: (fin) => at(fin, 20),
+      libelle: 'Points relais fermés le soir de la fin',
+    },
+  ];
+
+  /* Paliers de retard J+1 a J+4, tous les jours a 10h.
+   * Regle du contrat (art. 2) : le message part AVANT le debit qu'il annonce, jamais
+   * apres. Il annonce donc la journee en cours, pas celle d'hier. */
+  const PALIERS = [1, 2, 3, 4];
+
+  function messagesDus(locations, communications, maintenant) {
+    const now = maintenant instanceof Date ? maintenant : new Date(maintenant);
+    const locs = locations || [];
+    const comms = communications || [];
+
+    // Cle de deduplication : une regle donnee ne se declenche qu'une fois par location.
+    // Elle est stockee dans le Titre car COMMUNICATIONS n'a pas de champ dedie.
+    const deja = new Set(comms.map(c => c['Titre'] || ''));
+
+    const dus = [];
+    for (const loc of locs) {
+      if (!PAIEMENTS_VALIDES.includes(loc['Statut paiement'])) continue;
+      if (!encoreDehors(loc)) continue;
+
+      const fin = finEffective(loc, locs);
+      if (!fin) continue;
+
+      const tarif = TARIFS[loc['Modèle commandé']] || null;
+
+      for (const r of REGLES) {
+        const echeance = r.quand(fin);
+        if (echeance > now) continue;
+        pousser(dus, deja, loc, r.code, r.modeles, echeance, r.libelle, {});
+      }
+
+      // Paliers de retard. On ne remonte pas le temps : si le worker n'a pas tourne
+      // pendant deux jours, les paliers manques sortent quand meme, tous dates a leur
+      // heure prevue. Le relecteur humain voit alors la sequence complete.
+      const retard = joursEntre(fin, ymd(now));
+      for (const n of PALIERS) {
+        if (retard < n) continue;
+        const echeance = at(shiftYmd(fin, n), 10);
+        if (echeance > now) continue;
+        pousser(dus, deja, loc, 'J+' + n,
+          ['Email 6bis - Palier retard', 'WhatsApp 6ter - Palier retard'],
+          echeance, `Jour de retard n°${n}`,
+          { numero_jour: n, montant_jour: tarif ? tarif.jour : null, prix_rallonge: tarif ? tarif.rallonge : null });
+      }
+    }
+    return dus;
+  }
+
+  function pousser(dus, deja, loc, code, modeles, echeance, libelle, vars) {
+    for (const modele of modeles) {
+      const titre = `[auto ${code}] ${modele} - ${loc['Référence'] || loc.id}`;
+      if (deja.has(titre)) continue;
+      deja.add(titre);
+      dus.push({
+        locId: loc.id,
+        reference: loc['Référence'] || '',
+        code,
+        modele,
+        titre,
+        date: echeance.toISOString(),
+        libelle,
+        variables: vars,
+      });
+    }
+  }
+
+  return { messagesDus, REGLES, PALIERS, PAIEMENTS_VALIDES };
+}));

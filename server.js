@@ -3,6 +3,8 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
+const { messagesDus } = require('./public/scheduler');
+const { remplir, dateFr } = require('./public/rental');
 
 const app = express();
 app.set('trust proxy', true); // derriere Traefik : req.ip = vraie IP client
@@ -193,6 +195,80 @@ app.post('/api/sync-shopify', async (_req, res) => {
 });
 if (Number(process.env.SYNC_INTERVAL_MIN) > 0) {
   setInterval(() => runSync().catch(e => console.error('sync', e.message)), Number(process.env.SYNC_INTERVAL_MIN) * 60000);
+}
+
+/* ---- Moteur de relances ----
+ * Il MET EN FILE, il n'envoie rien. Chaque message atterrit en « À envoyer » et attend
+ * qu'un humain le libere depuis le CRM : demande de Lukas, et seul garde-fou tant que le
+ * suivi transporteur n'existe pas. Aucun fournisseur d'envoi n'est d'ailleurs configure.
+ *
+ * Coupe par defaut. RELANCES_INTERVAL_MIN=60 dans .env pour l'allumer, apres avoir
+ * regarde ce qu'un passage a blanc propose (POST /api/relances?dry=1).
+ *
+ * Toute la decision est dans public/scheduler.js, fonction pure et testee. Ici il ne
+ * reste que la lecture, l'ecriture, et rien d'autre.
+ */
+async function runRelances({ dry } = {}) {
+  const [locations, communications, modeles, clients, flotte] = await Promise.all(
+    ['LOCATIONS', 'COMMUNICATIONS', 'MODELES MESSAGES', 'CLIENTS', 'FLOTTE'].map(listAll));
+
+  const dus = messagesDus(locations, communications, new Date());
+  const parNom = new Map(modeles.map(m => [m['Nom'], m]));
+  const parId = new Map([...clients, ...flotte].map(r => [r.id, r]));
+
+  const lignes = [];
+  const inconnus = new Set();
+  for (const d of dus) {
+    const modele = parNom.get(d.modele);
+    // Un modele absent de la base n'est pas une erreur fatale : on le signale et on
+    // continue, sinon un seul nom mal orthographie bloquerait toutes les relances.
+    if (!modele) { inconnus.add(d.modele); continue; }
+
+    const loc = locations.find(l => l.id === d.locId);
+    const client = parId.get((loc['Client'] || [])[0]);
+    const machine = parId.get((loc['Machine envoyée'] || [])[0]);
+
+    const vars = {
+      prenom: client ? String(client['Prénom'] || client['Nom'] || '').split(' ')[0] : '',
+      modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
+      date_debut: dateFr(loc['Date début']),
+      date_fin: dateFr(loc['Date fin prévue']),
+      adresse_point_relais: loc['Point relais'],
+      ...d.variables,
+    };
+
+    lignes.push({
+      fields: {
+        'Titre': d.titre,
+        'Canal': modele['Canal'],
+        'Statut': 'À envoyer',
+        'Date': d.date,
+        'Contenu': remplir(modele['Texte'], vars),
+        'Location': [d.locId],
+        ...(client ? { 'Client': [client.id] } : {}),
+      },
+    });
+  }
+
+  if (inconnus.size) console.warn('relances : modeles introuvables ->', [...inconnus].join(', '));
+  if (dry || !lignes.length) return { dus: dus.length, prets: lignes.length, crees: 0, inconnus: [...inconnus], dry: !!dry };
+
+  const url = `${AT}/${BASE_ID}/${encodeURIComponent('COMMUNICATIONS')}`;
+  for (let i = 0; i < lignes.length; i += 10) {
+    await atFetch(url, { method: 'POST', body: JSON.stringify({ records: lignes.slice(i, i + 10) }) });
+  }
+  return { dus: dus.length, prets: lignes.length, crees: lignes.length, inconnus: [...inconnus], dry: false };
+}
+
+app.post('/api/relances', async (req, res) => {
+  try { res.json(await runRelances({ dry: req.query.dry === '1' })); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+if (Number(process.env.RELANCES_INTERVAL_MIN) > 0) {
+  setInterval(() => runRelances().catch(e => console.error('relances', e.message)),
+    Number(process.env.RELANCES_INTERVAL_MIN) * 60000);
+  console.log(`Relances : toutes les ${process.env.RELANCES_INTERVAL_MIN} min, mise en file uniquement.`);
 }
 
 app.listen(PORT, () => {
