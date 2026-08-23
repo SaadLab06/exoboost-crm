@@ -80,23 +80,10 @@ number into the CRM. No field and no workflow exists for it yet.
 - Works immediately on historical rentals, unlike an event table
 
 ### Package 3 — Send engine (keystone, unblocks 11 of 20 tasks)
-- [ ] Periodic worker over `COMMUNICATIONS`. **Blocked, two ways.** See below
-- [ ] Schedulers: D-24h and the 8pm soft nudge. Late tiers J+1..J+4 yes, formal notice at J+5 no
-
-**Blocker 1, nobody has chosen a sending provider.** `.env` holds Airtable and Shopify
-credentials and nothing else. No SMTP, no Brevo, no Twilio, no Meta. The engine can queue
-a message but has no way to actually send one. Which provider, on which account, is a
-decision plus a signup, not code.
-
-**Blocker 2, the date logic is client-side.** `finEffective`, `rallonges` and `joursRetard`
-live in `public/app.js` and the server cannot see them. A scheduler running server-side
-would need its own copy, which is the two-sources-of-truth trap this project keeps
-avoiding. The fix is to extract them into a module both load, a contained refactor but a
-real one, and it should be done deliberately rather than as a side effect of the worker.
-
-The **queue-and-review half already works** in the CRM: the Programmer button files a
-message as `À envoyer` with its date. What is missing is the thing that picks them up
-- [x] Templates entered 23/08 `1f9cc33`. Table went 11 -> 32: 11 SMS, 8 Email, 13 WhatsApp. Needed two schema gaps fixed first: `Canal` had no WhatsApp choice, and no `Objet` field existed so email subjects fell back to template names
+- [x] **Periodic worker** done 23/08 `ba03d88`. It QUEUES, it does not send. `RELANCES_INTERVAL_MIN` in `.env`, off by default. `POST /api/relances?dry=1` shows what a pass would propose without writing
+- [x] **Schedulers** done: J-24h at 18:00, the 20:00 nudge, tiers J+1 to J+4 at 10:00. No J+5, Lukas cut it. A missed tier keeps its due date, not the catch-up date
+- [x] **Shared rules module** `public/rental.js`. The real-deadline calculation lived only in `app.js`, invisible to the server. UMD, no build step. `app.js` now delegates
+- [ ] **Connect a sending provider.** The only thing left in this package. Nothing in `.env` can send an email, an SMS or a WhatsApp message. Decision + signup, then a send adapter behind the queue
 - [x] **GSM single-segment counter** done 23/08 `1f9cc33`, live under the SMS text, names the offending characters. `test-gsm.js`, 53 checks
 - [x] Measured 23/08. **10 of the 11 SMS exceed one segment**, against Lukas's own V11 rule. `SMS 2 - Invitation signature` is worse: an `ê` and a `ç` push it to UCS-2, so 133 characters cost 2 segments instead of 1. Rewriting is Lukas's call, the texts are his
 

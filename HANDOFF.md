@@ -245,6 +245,36 @@ Non encore dépouillés, dans `C:/Users/LENOVO/Downloads/shopify-docs/` : `Grill
 
 ---
 
+## 8quater. Architecture ajoutee le 23/08
+
+**`public/rental.js` est partage entre le navigateur et le serveur.** Enveloppe UMD, pas
+d'etape de build : `<script>` cote navigateur (charge AVANT app.js dans index.html),
+`require()` cote serveur. Il porte STEPS, CLOSED, RENDUES, TARIFS, et surtout le calcul
+de l'echeance reelle avec rallonges. `app.js` ne garde que des passe-plats qui lui
+fournissent `DB.LOCATIONS`. **Ne pas recopier une de ces fonctions ailleurs.**
+
+**`public/scheduler.js` est une fonction pure.** `messagesDus(locations, communications,
+maintenant)` ne lit ni horloge, ni base, ni DOM. C'est ce qui permet de tester un 3e jour
+de retard sans attendre trois jours. Toute nouvelle regle de relance va la, pas dans
+server.js, qui ne fait que lire et ecrire.
+
+**Le moteur met en file, il n'envoie pas.** `RELANCES_INTERVAL_MIN` dans `.env`, coupe par
+defaut. `POST /api/relances?dry=1` montre ce qu'un passage proposerait sans rien ecrire.
+Aucun fournisseur d'envoi n'est configure : `.env` ne contient qu'Airtable et Shopify.
+
+**`deploy.sh` envoie une liste EXPLICITE de fichiers.** Un nouveau fichier dans `public/`
+ne part pas tout seul. Le 23/08 rental.js et scheduler.js ont failli manquer alors que
+server.js les require : le conteneur aurait boucle sur un crash. Une etape 2b verifie
+desormais chaque `require('./...')` sur le VPS avant le rebuild, mais **il faut quand
+meme ajouter tout nouveau fichier a la ligne scp.**
+
+**Une option de single select ne s'ajoute pas par l'API de schema.** Le PATCH renvoie un
+422 qui parle a tort de changement de type, meme en renvoyant les choix existants avec
+leur id et leur couleur. La voie qui marche est `typecast: true` a l'ecriture d'un
+enregistrement : Airtable cree l'option manquante. Voir `seed-modeles.js`.
+
+---
+
 ## 9. Attentes de l'utilisateur
 
 - **Répondre en anglais**, toujours, même s'il écrit en français. Pas d'emoji. Pas de tirets dans la prose.
