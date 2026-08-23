@@ -177,6 +177,13 @@ button, input, select, textarea { font-family: inherit; }
 /* fenêtres logistiques (envoi J-3 / retour J+2) + suggestion machine */
 .g-ghost { position: absolute; height: 30px; border: 1.5px dashed var(--grey-400); border-radius: var(--radius-sm); z-index: 2; opacity: .75; pointer-events: none; }
 .legend .sw-ghost { background: transparent; border: 1.5px dashed var(--grey-400); }
+
+/* Contrat non signe : liseré sur le bord gauche de la barre. Demande de Lukas.
+   Un liseré et non une couleur de fond, parce que le fond porte deja l'etape :
+   deux informations differentes ne peuvent pas se partager le meme canal visuel.
+   inset plutot que border, sinon la barre s'elargit et se decale d'un pixel. */
+.g-bar.unsigned { box-shadow: inset 4px 0 0 var(--danger), 0 1px 2px rgba(13,13,13,.08); }
+.legend .sw-unsigned { background: transparent; border: 1px solid var(--grey-400); box-shadow: inset 4px 0 0 var(--danger); }
 #machine-hint { margin-top: 6px; }
 #machine-hint .btn { font-size: 12px; padding: 4px 10px; }
 .hint-alert { color: var(--danger); font-size: 12px; font-weight: 600; }

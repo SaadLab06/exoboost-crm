@@ -154,8 +154,14 @@ function renderPlanning() {
   const rows = machines.map(m => ({ key: m.id, label: m['Nom'], sub: statutCalcule(m), locs: [] }));
   const unassigned = { key: '_none', label: 'Non attribué', sub: 'machine à identifier', locs: [] };
 
+  // Filtre « contrats non signés » : demande de Lukas. Il masque les locations, pas les
+  // machines, pour que les lignes vides restent visibles et qu'on voie tout de suite si
+  // le parc entier est concerné.
+  const unsignedOnly = $('#plan-unsigned') && $('#plan-unsigned').checked;
+
   for (const loc of DB.LOCATIONS) {
     if (!loc['Date début'] || !loc['Date fin prévue']) continue;
+    if (unsignedOnly && !nonSigne(loc)) continue;
     const mid = (loc['Machine envoyée'] || [])[0];
     const row = rows.find(r => r.key === mid) || unassigned;
     row.locs.push(loc);
@@ -220,14 +226,18 @@ function renderPlanning() {
           }
           if (rawEnd >= 0 && rawStart <= RANGE_DAYS - 1) {
             const nom = (client && client['Nom']) || loc['Référence'] || '';
-            const bulle = esc([nom, loc['Référence'], `${fmtDate(loc['Date début'])} au ${fmtDate(loc['Date fin prévue'])}`].filter(Boolean).join(' · '));
+            // Pastille signature : demande explicite de Lukas. Elle ne remplace pas la
+            // couleur de la barre, qui dit l'etape, elle repond a une autre question.
+            const sig = nonSigne(loc);
+            const bulle = esc([nom, loc['Référence'], `${fmtDate(loc['Date début'])} au ${fmtDate(loc['Date fin prévue'])}`,
+              sig ? `contrat ${signatureEtat(loc).toLowerCase()}` : 'contrat signé'].filter(Boolean).join(' · '));
             // Une barre coupée par le bord de la fenêtre perd son arrondi de ce côté, sinon
             // elle se lit comme une location qui commence ou finit là, ce qui est faux.
             const coupe = (rawStart < 0 ? ' clip-l' : '') + (rawEnd > RANGE_DAYS - 1 ? ' clip-r' : '');
             // Le nom reste DANS la barre : sur une barre étroite il finit en points de
             // suspension et l'info-bulle donne tout. L'afficher à côté a été tenté le 22/08
             // et retiré aussitôt : un nom posé sur des jours vides se lit comme une résa.
-            inner += `<span class="g-bar${done}${coupe}" data-loc="${loc.id}" title="${bulle}" ` +
+            inner += `<span class="g-bar${done}${coupe}${sig ? ' unsigned' : ''}" data-loc="${loc.id}" title="${bulle}" ` +
               `style="left:${posX(startIdx)}; width:${largeur(span)}; top:${top}px; background:${color}">` +
               `<span class="g-bar-txt">${esc(nom)}</span></span>`;
           }
@@ -244,7 +254,8 @@ function renderPlanning() {
     ['var(--bar-live)', 'En cours'], ['var(--bar-future)', 'À venir / préparation'],
     ['var(--bar-done)', 'Retour reçu / clôturée'], ['var(--bar-late)', 'Retard / anomalie'],
   ].map(([c, l]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>`).join('') +
-    '<span><span class="sw sw-ghost"></span>Envoi conseillé (J-3) · retour attendu (J+2)</span>';
+    '<span><span class="sw sw-ghost"></span>Envoi conseillé (J-3) · retour attendu (J+2)</span>' +
+    '<span><span class="sw sw-unsigned"></span>Contrat non signé</span>';
 }
 
 /* ------------------ PIPELINE ------------------ */
@@ -455,6 +466,19 @@ function blocExtensions(loc) {
    très abîmé, le client propose de le racheter, la machine sort donc du parc. */
 const ISSUES = ['Retour normal', 'Rachat par le client', 'Perte / non-restitution'];
 const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+/* Etat de signature. Deux champs coexistent : « Signature statut » (le nouvel axe cree
+ * le 22/08) et « Contrat signé » (l'ancienne case a cocher). Le select fait autorite des
+ * qu'il est rempli, la case ne sert que de repli tant qu'il est vide, sinon une location
+ * signee a l'ancienne ressortirait comme non signee.
+ * Etat reel du 23/08 : les onze locations sont a Non envoyé, personne n'a jamais signe.
+ * Lukas a dit que ca ne le derange pas, l'objectif ici est seulement de le rendre visible. */
+function signatureEtat(loc) {
+  const statut = loc['Signature statut'];
+  if (statut) return statut;
+  return loc['Contrat signé'] ? 'Signé' : 'Non envoyé';
+}
+const nonSigne = loc => signatureEtat(loc) !== 'Signé' && !CLOSED.includes(loc['Étape'] || '');
 
 /* GSM 03.38. Un SMS hors de cet alphabet bascule en UCS-2 et tombe de 160 a 70
  * caracteres par segment : un seul accent mal choisi peut doubler la facture.
@@ -1196,6 +1220,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#hide-closed').addEventListener('change', renderPipeline);
   $('#client-search').addEventListener('input', renderClients);
   $('#parc-exo-only').addEventListener('change', renderParc);
+  $('#plan-unsigned').addEventListener('change', renderPlanning);
   $('#ent-save').addEventListener('click', saveEntretien);
   $('#inc-save').addEventListener('click', saveIncident);
   $('#inc-open-only').addEventListener('change', renderIncidents);
@@ -1211,5 +1236,5 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
-    rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo };
+    rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne };
 }

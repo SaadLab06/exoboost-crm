@@ -94,4 +94,29 @@ console.log(`\n  ${sms.length} modeles SMS · ${ucs2} en UCS-2 · ${multi} sur p
  * "1 segment" est validee, remplacer par un assert. */
 check('les modeles SMS ont ete mesures', sms.length > 0);
 
-console.log(`\nTOUT OK (${ok} verifications)`);
+/* ---- signature : deux champs coexistent, le select doit primer ---- */
+console.log('');
+console.log('# etat de signature');
+
+const { signatureEtat, nonSigne } = app;
+
+check('select vide + case non cochee -> Non envoyé',
+  signatureEtat({}) === 'Non envoyé');
+check('select vide + case cochee -> Signé (repli sur l ancien champ)',
+  signatureEtat({ 'Contrat signé': true }) === 'Signé');
+check('le select prime sur la case, meme quand ils se contredisent',
+  signatureEtat({ 'Signature statut': 'Envoyé', 'Contrat signé': true }) === 'Envoyé');
+check('Envoyé n est pas Signé : la pastille reste',
+  nonSigne({ 'Signature statut': 'Envoyé', 'Étape': '5. En location' }) === true);
+check('Signé enleve la pastille',
+  nonSigne({ 'Signature statut': 'Signé', 'Étape': '5. En location' }) === false);
+
+/* Une location cloturee non signee n est plus actionnable : la signaler serait du bruit
+ * permanent sur des affaires terminees. */
+check('location cloturee non signee -> pas de pastille',
+  nonSigne({ 'Signature statut': 'Non envoyé', 'Étape': '9. Clôturée' }) === false);
+check('location annulee non signee -> pas de pastille',
+  nonSigne({ 'Signature statut': 'Non envoyé', 'Étape': 'Annulée' }) === false);
+
+console.log('');
+console.log(`TOUT OK (${ok} verifications au total)`);
