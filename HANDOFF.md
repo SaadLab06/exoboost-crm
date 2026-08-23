@@ -106,6 +106,13 @@ Incidents sont donc construites en DOM (`el()` + `textContent`), ce qui est de t
 Les parties anciennes du fichier utilisent encore des templates avec `esc()` — ne pas mélanger les
 deux styles dans une même fonction.
 
+**Un heredoc bash mange un antislash, meme entre quotes.** `python - <<'PYEOF'` devrait etre
+litteral, il ne l'est pas ici : `\\n` arrive a Python comme `\n`, que Python transforme
+en vrai retour a la ligne. Le 23/08 cela a coupe un `console.log('...')` en deux lignes et casse
+le fichier de test. Meme famille que le piege `$$` plus haut. **Ne jamais faire passer un antislash
+par un heredoc** : utiliser l'outil Edit, ou un jeton de remplacement (`chr(92)`, un placeholder
+puis `.replace()`), ou reecrire le code sans antislash du tout (`console.log('')` sur sa propre ligne).
+
 **Ne jamais utiliser Playwright ni aucun rendu navigateur.** Règle explicite de l'utilisateur, les
 captures coûtent énormément de tokens. Vérifier en lisant le HTML/CSS produit, avec grep, ou avec les
 tests. Une seule capture, et seulement si elle est demandée dans le message même.

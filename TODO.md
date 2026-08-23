@@ -50,13 +50,15 @@ number into the CRM. No field and no workflow exists for it yet.
 
 | # | What | Verified state |
 |---|---|---|
-| B0 | **Option A or B on the fleet status** | Blocks deployment. See `CHECKPOINT.md` section 2 |
+| ~~B0~~ | ~~Option A or B on the fleet status~~ | **Done 23/08**, `de96de1`. Option A, minus the writeback, which turned out to be a bad idea: the server never touches FLOTTE, so it would have meant a second copy of the calculation. Still needs your eyeball before deploy (B5) |
 | B1 | Delete the duplicate Shopify customer `10251746836643` | **Still present**, 0 orders. The real one is `10236989669539`, 1 order |
 | B2 | Theme blocked slots (`blocked_go/pro/carbon/ultra`) | **Still empty.** The site ignores stock and would accept one order too many. Decision: maintained by hand, or computed from the CRM |
 | B3 | Authorise the n8n MCP `srv1048592` | Impossible in a non interactive session. Without it, eligibility cannot be wired |
 | B4 | Assign a machine to the rentals that have none | **Data received 23/08**, Lukas's notebook photo, transcribed to `docs/sources/lukas-notebook-19aug.md`. 3 assignments legible, the rest need him to confirm. Snapshot is dated 19/08, so it is 4 days stale |
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
 | B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. **Package 5 cannot start without this.** Nobody had flagged it before 23/08 |
+| B8 | **Go 1 is unexplained.** No rental, no incident, no notebook entry, yet stored as `En location`. The only one of the four drifting devices nothing accounts for | Needs you or Lukas to say what happened to it |
+| B9 | **The machine suggester can offer a broken device.** `suggestMachine` excludes sold machines and date conflicts, but not an open incident, so a device in `SAV / Réparation` is still proposed. Now trivially fixable since the status is computed. **Not fixed, it changes operational behaviour** | Say the word and it is one line |
 | B7 | **Log Go 2's battery fault as an incident** | The notebook records a battery problem. `CONTROLES ENTRETIENS` has 1 row total and none of it covers Go 2. A device held back by hardware is invisible to a status calculation that reads only rentals and incidents |
 
 ## C. Build, in order
