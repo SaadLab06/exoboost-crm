@@ -4,7 +4,8 @@ State verified live on 22 August 2026 against Airtable, Shopify and the code in
 production (`ca49778`). Nothing here is inferred from documentation: every line
 was checked in the data.
 
-See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps.
+See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
+`docs/sources/` for Lukas's own process documents (message bodies, triggers, open legal points).
 
 ---
 
@@ -16,7 +17,7 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps.
 | A2 | **Replacement value per device** | Lukas | The D+5 formal notice mail |
 | A3 | **User accounts** for retention approval | Lukas | Step 10 entirely. One shared password today |
 | A4 | **5 serial numbers**: Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas | Fleet traceability. Verified: still empty |
-| A5 | **17 email templates** | Lukas | `MODELES MESSAGES` holds 11 SMS and 0 email. The mail channel has nothing to offer |
+| ~~A5~~ | ~~17 email templates~~ | — | **Wrong, withdrawn 23/08.** The templates exist: `docs/sources/email-templates-v3.md`, 10 emails and 13 WhatsApp messages, bodies verbatim from Lukas. Airtable is empty because nobody entered them. Moved to C3 as our own data entry |
 | A6 | **Review link** (a constant) | Lukas | The review request mail |
 | A7 | Is `SAV / Réparation` the "out of service" status? Which incidents trigger it? | Lukas | The fleet status calculation, decision 2 |
 | A8 | Does `PARTIALLY_REFUNDED` count as paid? | Lukas | The fleet status calculation. Real case: **#1009 is exactly in that state** |
@@ -54,7 +55,7 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps.
 ### Package 3 — Send engine (keystone, unblocks 11 of 20 tasks)
 - [ ] Periodic worker over `COMMUNICATIONS`: takes `À envoyer` rows whose date has passed, sends, flips to `Envoyé`
 - [ ] Schedulers: D+1 / D+3 signature, D-24h, 8pm then daily at 10am for late returns
-- [ ] Enter the 17 email templates (depends on A5)
+- [ ] Enter the templates into `MODELES MESSAGES`: 10 emails and 13 WhatsApp, from `docs/sources/`. Only two bodies are incomplete, 7TER needs A2 and 9BIS needs A1
 - [ ] **GSM + single segment validation** in the template editor. Tested: achievable at 132-155 characters. Note this is not "strip all accents": é è à ù ì ä ö ñ ü and É Ä Ö Ñ Ü Ç pass; î ê ô û â, lowercase ç and À do not
 - [ ] Reconcile the 11 existing SMS against the 7 in V11
 

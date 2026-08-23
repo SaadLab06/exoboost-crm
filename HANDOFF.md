@@ -214,6 +214,30 @@ node backup-airtable.js  # schéma + tous les enregistrements -> backups/
    Gauthier doit confirmer côté logistique. Rien à changer si les lockers font l'affaire.
 6. **Style de réponse : messages courts et directs.** L'utilisateur l'a exigé le 21/08.
 
+## 8ter. Sources — les documents de Lukas
+
+Convertis en markdown dans `docs/sources/`, originaux `.docx` dans `docs/sources/original/`.
+Les lire avant de dire qu'une information manque : le 23/08, les modèles email ont été
+réclamés à Lukas alors qu'ils étaient déjà écrits dans ces documents.
+
+| Fichier | Ce qu'il contient |
+|---|---|
+| `email-templates-v3.md` | 10 modèles email, objet + corps verbatim + déclencheur + variables |
+| `whatsapp-templates-v2.md` | 13 messages WhatsApp, corps verbatim + déclencheur, plus les contraintes Meta |
+| `automation-proposal-v1.md` | Le mapping déclencheur par déclencheur, les 3 points à trancher, le travail côté Shopify |
+
+`automation-proposal-v1.md` est **partiellement périmé** : il propose Brevo + Supabase, or on a
+construit Airtable + Express. L'avertissement est en tête du fichier. Ce qui reste valable :
+le mapping des déclencheurs, le fait que Chronopost n'a pas de webhook push (il faut interroger),
+et surtout que **le débit d'un jour supplémentaire est impossible tel qu'écrit** dans le contrat
+et les emails de retard : Shopify ne conserve pas la carte. On retient sur la caution déjà payée
+et on envoie un lien de paiement pour le reste. Le contrat et les emails devront être reformulés.
+
+Non encore dépouillés, dans `C:/Users/LENOVO/Downloads/shopify-docs/` : `Grille_Tarifaire_Scenarios_V1`,
+`pipeline-v11-build-plan`, `pipeline`, `pricing-suggestion`.
+
+---
+
 ## 9. Attentes de l'utilisateur
 
 - **Répondre en anglais**, toujours, même s'il écrit en français. Pas d'emoji. Pas de tirets dans la prose.
