@@ -16,7 +16,7 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 | ~~A1~~ | ~~Damage schedule~~ | — | **Deferred by Lukas 23/08.** "Do not lose time on scenarios that do not happen yet or often." All rentals have gone fine, the one bad case was settled with the customer directly |
 | ~~A2~~ | ~~Replacement value per device~~ | — | **Deferred by Lukas 23/08**, same reason. The D+5 formal notice is not built |
 | ~~A3~~ | ~~User accounts for retention approval~~ | — | **Deferred**, follows A1. Nothing to approve while retention is not built. One shared password stays |
-| A4 | 5 serial numbers: Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas, later | **Unblocked 23/08.** Lukas: "put fake serial number and as soon as I have it I will give it to you." Use visibly fake placeholders, never plausible ones |
+| A4 | 5 serial numbers: Pro 1, Pro 2, Carbon 2, Ultra 1, Ultra 2 | Lukas, later | **Done 23/08.** Placeholders written (`FAKE-PRO-1` etc) via `fill-fake-serials.js`. Re-run it after Lukas supplies a real one, it only fills empties so it will never overwrite |
 | ~~A5~~ | ~~17 email templates~~ | — | **Wrong, withdrawn 23/08.** The templates exist: `docs/sources/email-templates-v3.md`, 10 emails and 13 WhatsApp messages, bodies verbatim from Lukas. Airtable is empty because nobody entered them. Moved to C3 as our own data entry |
 | A6 | **Review link** (a constant) | Lukas | The review request mail |
 | ~~A7~~ | ~~Is `SAV / Réparation` the out-of-service status?~~ | — | **Deferred 23/08.** Keep the current assumption, it is isolated to one line |
@@ -57,6 +57,7 @@ number into the CRM. No field and no workflow exists for it yet.
 | B4 | Assign a machine to the rentals that have none | **Data received 23/08**, Lukas's notebook photo, transcribed to `docs/sources/lukas-notebook-19aug.md`. 3 assignments legible, the rest need him to confirm. Snapshot is dated 19/08, so it is 4 days stale |
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
 | B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. **Package 5 cannot start without this.** Nobody had flagged it before 23/08 |
+| B7 | **Log Go 2's battery fault as an incident** | The notebook records a battery problem. `CONTROLES ENTRETIENS` has 1 row total and none of it covers Go 2. A device held back by hardware is invisible to a status calculation that reads only rentals and incidents |
 
 ## C. Build, in order
 
