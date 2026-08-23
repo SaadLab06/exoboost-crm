@@ -50,7 +50,7 @@ number into the CRM. No field and no workflow exists for it yet.
 
 | # | What | Verified state |
 |---|---|---|
-| ~~B0~~ | ~~Option A or B on the fleet status~~ | **Done 23/08**, `de96de1`. Option A, minus the writeback, which turned out to be a bad idea: the server never touches FLOTTE, so it would have meant a second copy of the calculation. Still needs your eyeball before deploy (B5) |
+| ~~B0~~ | ~~Fleet status~~ | **Done 23/08**, `de96de1`. Option A, minus the writeback, which turned out to be a bad idea: the server never touches FLOTTE, so it would have meant a second copy of the calculation. Still needs your eyeball before deploy (B5) |
 | B1 | Delete the duplicate Shopify customer `10251746836643` | **Still present**, 0 orders. The real one is `10236989669539`, 1 order |
 | B2 | Theme blocked slots (`blocked_go/pro/carbon/ultra`) | **Still empty.** The site ignores stock and would accept one order too many. Decision: maintained by hand, or computed from the CRM |
 | B3 | Authorise the n8n MCP `srv1048592` | Impossible in a non interactive session. Without it, eligibility cannot be wired |
@@ -58,7 +58,7 @@ number into the CRM. No field and no workflow exists for it yet.
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
 | B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. **Package 5 cannot start without this.** Nobody had flagged it before 23/08 |
 | B8 | **Go 1 is unexplained.** No rental, no incident, no notebook entry, yet stored as `En location`. The only one of the four drifting devices nothing accounts for | Needs you or Lukas to say what happened to it |
-| B9 | **The machine suggester can offer a broken device.** `suggestMachine` excludes sold machines and date conflicts, but not an open incident, so a device in `SAV / Réparation` is still proposed. Now trivially fixable since the status is computed. **Not fixed, it changes operational behaviour** | Say the word and it is one line |
+| ~~B9~~ | ~~The machine suggester can offer a broken device~~ | **Fixed 23/08** `1f9cc33`. `suggestMachine` now excludes both `Vendu` and `SAV / Réparation` |
 | B7 | **Log Go 2's battery fault as an incident** | The notebook records a battery problem. `CONTROLES ENTRETIENS` has 1 row total and none of it covers Go 2. A device held back by hardware is invisible to a status calculation that reads only rentals and incidents |
 
 ## C. Build, in order
@@ -69,7 +69,7 @@ number into the CRM. No field and no workflow exists for it yet.
 - [~] ~~Extend `Étape`~~ — deliberately dropped. Step 0 concerns a device, not a rental; step 10 already has `Litige état (9.1)`. Modifying a select referenced by 11 records is the riskiest schema operation available, and nothing in package 1 needs it
 - [x] Missing fields: first name, replacement value, proposed amount, approved amount, approved by, approval date, incident resolution
 - [x] **Computed fleet status** from paid rentals + the incident register. Must also read `Issue`: without it a machine sold to a customer comes back as Available on the next sync
-- [ ] **Signature badge + "unsigned" filter** in Planning (explicit Lukas request)
+- [x] **Signature badge + "unsigned" filter** in Planning. Done 23/08 `b946e94`. 8 of 11 rentals carry it, the 3 others are closed. None has ever been signed
 - [ ] Device intake questionnaire on the Parc tab, reusing the 7 existing categories
 - [ ] ~~Damage picker~~ — **dropped for now**, Lukas deferred the whole damage branch 23/08
 
@@ -80,11 +80,25 @@ number into the CRM. No field and no workflow exists for it yet.
 - Works immediately on historical rentals, unlike an event table
 
 ### Package 3 — Send engine (keystone, unblocks 11 of 20 tasks)
-- [ ] Periodic worker over `COMMUNICATIONS`: takes `À envoyer` rows whose date has passed, sends, flips to `Envoyé`
-- [ ] Schedulers: D-24h and the 8pm soft nudge. **Late tiers J+1..J+4 yes, formal notice at J+5 no.** Signature reminders are low priority, Lukas does not care about unsigned contracts
-- [ ] Enter the templates into `MODELES MESSAGES`: **8 emails and 12 WhatsApp**, from `docs/sources/`. Skip 7TER (formal notice) and 9BIS (damage) entirely, Lukas deferred both branches 23/08
-- [ ] **GSM + single segment validation** in the template editor. Tested: achievable at 132-155 characters. Note this is not "strip all accents": é è à ù ì ä ö ñ ü and É Ä Ö Ñ Ü Ç pass; î ê ô û â, lowercase ç and À do not
-- [ ] Reconcile the 11 existing SMS against the 7 in V11
+- [ ] Periodic worker over `COMMUNICATIONS`. **Blocked, two ways.** See below
+- [ ] Schedulers: D-24h and the 8pm soft nudge. Late tiers J+1..J+4 yes, formal notice at J+5 no
+
+**Blocker 1, nobody has chosen a sending provider.** `.env` holds Airtable and Shopify
+credentials and nothing else. No SMTP, no Brevo, no Twilio, no Meta. The engine can queue
+a message but has no way to actually send one. Which provider, on which account, is a
+decision plus a signup, not code.
+
+**Blocker 2, the date logic is client-side.** `finEffective`, `rallonges` and `joursRetard`
+live in `public/app.js` and the server cannot see them. A scheduler running server-side
+would need its own copy, which is the two-sources-of-truth trap this project keeps
+avoiding. The fix is to extract them into a module both load, a contained refactor but a
+real one, and it should be done deliberately rather than as a side effect of the worker.
+
+The **queue-and-review half already works** in the CRM: the Programmer button files a
+message as `À envoyer` with its date. What is missing is the thing that picks them up
+- [x] Templates entered 23/08 `1f9cc33`. Table went 11 -> 32: 11 SMS, 8 Email, 13 WhatsApp. Needed two schema gaps fixed first: `Canal` had no WhatsApp choice, and no `Objet` field existed so email subjects fell back to template names
+- [x] **GSM single-segment counter** done 23/08 `1f9cc33`, live under the SMS text, names the offending characters. `test-gsm.js`, 53 checks
+- [x] Measured 23/08. **10 of the 11 SMS exceed one segment**, against Lukas's own V11 rule. `SMS 2 - Invitation signature` is worse: an `ê` and a `ç` push it to UCS-2, so 133 characters cost 2 segments instead of 1. Rewriting is Lukas's call, the texts are his
 
 ### Package 4 — Pipeline, message half
 - [ ] Render `COMMUNICATIONS` rows in the timeline. Nearly free once package 3 exists
