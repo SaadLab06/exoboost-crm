@@ -279,9 +279,9 @@ device, no missing template. The problem is how they land.
 
 | Rental | Step | Messages |
 |---|---|---|
-| 1013 Guyader | *(Étape vide)* | **11** |
+| 1013 Guyader | 5. En location | **11** |
 | 1012 Solal | 5. En location | **9** |
-| 1014 Collardey | *(Étape vide)* | 5 |
+| 1014 Collardey | 3. Préparation | 5 |
 | 1011 Tazibt | 5. En location | 5 |
 | 1017 TORRENT | 1. Commande | 2 |
 
@@ -295,11 +295,16 @@ Three things fall out of this, none of them code:
 
 - **Decide what to do with the backlog.** Most likely: release only the most recent tier per
   rental and discard the rest. That is a call for Lukas, not a rule to change in the scheduler
-- **#1017 is at "1. Commande"** and would receive an end-of-rental reminder. Its dates say 22 to
-  24 August but it was never shipped. The message would be nonsense to the customer. Fix the data
-  or the step before enabling anything
-- **1013 and 1014 have an empty `Étape`.** They still generate messages, because the scheduler
-  reads dates and payment, not the step. Worth filling in
+- **#1017 (1. Commande) and #1014 (3. Préparation) would both receive end-of-rental reminders**
+  although neither was ever shipped. Their dates have passed, and the scheduler reads dates and
+  payment, not the step. The messages would be nonsense to those two customers. Fix the data, or
+  the step, before enabling anything
+
+**Correction, same day.** An earlier version of this section claimed 1013 and 1014 had an empty
+`Étape`. That was false: all eleven rentals have one. The `?` came from a throwaway inspection
+script that truncated the reference to 26 characters before matching, so the lookup failed on the
+two longest names. Nothing to fix there. The scheduler ignoring `Étape` is still the real point,
+and #1017 and #1014 are still the two rentals it bites.
 
 ### One operational warning before F2
 
