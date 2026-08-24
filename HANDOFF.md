@@ -316,6 +316,15 @@ L'etape 2b de `deploy.sh` ne l'aurait pas vu, elle verifie le disque du VPS et p
 Un garde-fou 0 compare desormais les `require` de `server.js` a la ligne `COPY` du Dockerfile,
 avant tout acces au VPS. Le Dockerfile part aussi au scp, sinon le rebuild utilise l'ancien.
 
+**Apres un envoi reussi, plus rien ne peut rattraper le message.** L'endpoint marque ensuite
+la ligne « Envoyé » dans Airtable, et cette ecriture peut echouer : Airtable limite a 5 requetes
+par seconde et l'endpoint en a deja fait trois. Un `catch` unique aurait rendu 500, le CRM aurait
+affiche « Non envoyé » et reactive le bouton, et le client aurait recu le message DEUX fois.
+D'ou un `catch` separe qui rend **207** avec `traceEcrite: false` : l'envoi a reussi, seule la
+trace manque. Cote CRM le bouton **reste desactive** dans ce cas. **Ne jamais fusionner ces deux
+catch.** L'ordre general a retenir : tout ce qui peut echouer doit echouer AVANT l'envoi, et ce
+qui vient apres ne doit jamais ressembler a un echec d'envoi.
+
 **`replaceChildren()` n'accepte QUE des noeuds.** Un tableau la fait lever, un `null` y devient
 le texte « null » affiche a l'ecran. `el()`, lui, aplatit et filtre. Les deux se ressemblent assez
 pour qu'on melange les deux regimes : `slot.replaceChildren(a, b ? c : null, liste.map(...))` a

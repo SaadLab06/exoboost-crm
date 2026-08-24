@@ -860,10 +860,15 @@ function remplirComms(slot, comms) {
         bouton.disabled = true;
         try {
           const r = await api(`/api/envoi/${m.id}`, { method: 'POST' });
+          // 207 : le message est parti mais Airtable n'a pas pu etre mis a jour. Le bouton
+          // RESTE desactive et le message reste affiche « À envoyer ». Reactiver ici ferait
+          // renvoyer le message a un client qui l'a deja recu.
+          if (r.traceEcrite === false) { toast(r.error); return; }
           toast(`Envoyé en ${r.canal} à ${r.destinataire}.`);
           await load();
           openDrawer((m['Location'] || [])[0]);
         } catch (e) {
+          // Ici l'envoi a echoue, rien n'est parti : on peut reessayer sans risque.
           bouton.disabled = false;
           toast(`Non envoyé : ${e.message}`);
         }

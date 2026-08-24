@@ -308,13 +308,34 @@ app.post('/api/envoi/:id', async (req, res) => {
     const r = await envoyer(msg, {});
     if (!r.envoye) return res.status(502).json({ error: r.raison, corps: r.corps, envoye: false });
 
-    await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('COMMUNICATIONS')}/${comm.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ fields: { 'Statut': 'Envoyé', 'Date': new Date().toISOString() }, typecast: true }),
-    });
-    res.json({ envoye: true, canal, destinataire: adresse });
+    /* A partir d'ici le message EST parti chez le client. Plus rien ne peut le rattraper.
+     *
+     * Si l'ecriture Airtable echoue maintenant, le message reste affiche « À envoyer » alors
+     * qu'il est deja parti, et quelqu'un le renverra. Le cas est plausible : Airtable limite
+     * a 5 requetes par seconde et cet endpoint en a deja fait trois.
+     *
+     * Ce catch existe donc uniquement pour que l'echec ne ressemble PAS a un echec d'envoi.
+     * Il rend 207, pas 500 : l'envoi a reussi, seule la trace manque. Le CRM laisse le bouton
+     * desactive dans ce cas, contrairement a une vraie erreur. */
+    try {
+      await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('COMMUNICATIONS')}/${comm.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ fields: { 'Statut': 'Envoyé', 'Date': new Date().toISOString() }, typecast: true }),
+      });
+    } catch (e) {
+      console.error('ENVOI OK MAIS TRACE PERDUE', comm.id, e.message);
+      return res.status(207).json({
+        envoye: true,
+        traceEcrite: false,
+        canal,
+        destinataire: adresse,
+        error: `Message bien envoyé, mais Airtable n'a pas pu être mis à jour (${e.message}). `
+          + 'NE PAS renvoyer : passer le statut à « Envoyé » à la main.',
+      });
+    }
+    res.json({ envoye: true, traceEcrite: true, canal, destinataire: adresse });
   } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
+    res.status(e.status || 500).json({ error: e.message, envoye: false });
   }
 });
 
