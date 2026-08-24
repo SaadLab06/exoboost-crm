@@ -283,6 +283,28 @@ enregistrement : Airtable cree l'option manquante. Voir `seed-modeles.js`.
 
 ## 9. Attentes de l'utilisateur
 
+### Règle absolue, posée le 24/08 : ne jamais atteindre un client
+
+**Aucun envoi à un client, aucune modification de ses données ou de sa commande, aucune prise de
+contact.** Le montage se construit, l'**activation finale attend l'accord explicite de Saad**.
+
+Ce que cela interdit concrètement :
+
+- appeler un point d'envoi, email, SMS ou WhatsApp, **même pour un test**. L'instance Evolution API
+  du VPS est hors limites en envoi
+- activer le moteur de relances. `RELANCES_INTERVAL_MIN` reste vide, on se sert de
+  `POST /api/relances?dry=1`. Le moteur met en file, il n'envoie pas, cela reste vrai
+- toute écriture Shopify : facture de draft order, remboursement de caution, édition d'une commande
+  ou d'un client, suppression du client en double. Ce sont des gestes que Saad fait lui-même dans l'admin
+- activer un nouveau branchement sur le workflow n8n `djRbLzaS8xdrVPY9`, qui prend de vraies
+  réservations. Le préparer, oui. L'allumer, seulement après accord
+- lancer `test-write.js` sans demander : il écrit dans la base Airtable qui porte les fiches clients
+
+Construire, planifier, migrer et faire tourner à blanc restent libres. La limite est le moment où
+quelque chose sort du système vers une personne.
+
+### Le reste
+
 - **Répondre en anglais**, toujours, même s'il écrit en français. Pas d'emoji. Pas de tirets dans la prose.
 - Ne proposer un changement que si on est certain qu'il fonctionne : vérifier la chaîne complète d'abord.
 - Ne rien ajouter qui n'a pas été demandé (pas de hover, d'animation ni de « polish » spontané).

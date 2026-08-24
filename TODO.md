@@ -83,6 +83,10 @@ number into the CRM. No field and no workflow exists for it yet.
 
 ## C. Build, in order
 
+> **Activation gate, 24/08.** Nothing in this section may reach a real customer without Saad's
+> explicit approval. Build it, wire it, dry run it, then stop. Concerns packages 3, 5 and 6, and
+> any change to the live n8n webhook. Full rule in `HANDOFF.md` section 9.
+
 ### Package 1 — Foundations, no external dependency
 - [x] **Payment status** field on LOCATIONS. Did not exist: the sync read `displayFinancialStatus`, used it only to discard EXPIRED/VOIDED, then buried it in a text note. Without this field, Lukas's "computed from paid rentals" rule is unimplementable
 - [x] **Signature axis**: status, sent date, signed date, PDF link. Signature leaves the `Étape` field
