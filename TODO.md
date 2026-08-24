@@ -43,7 +43,7 @@ fault of ours, and the server was up throughout. Full diagnosis in `CHECKPOINT.m
 | A6 | **Review link** (a constant) | Lukas | The review request mail |
 | ~~A7~~ | ~~Is `SAV / Réparation` the out-of-service status?~~ | — | **Deferred 23/08.** Keep the current assumption, it is isolated to one line |
 | ~~A8~~ | ~~Does `PARTIALLY_REFUNDED` count as paid?~~ | — | **Deferred 23/08.** Assumption stands: yes, it counts. #1009's rental genuinely happened |
-| A9 | **Chronopost account number**, and whether return labels are issued under it. How labels are produced today | Karol | Nothing critical. See below |
+| ~~A9~~ | ~~Chronopost account number, how labels are produced~~ | — | **Closed 24/08.** Answered by Karol on 23/08, and moot now that carrier tracking is dropped (F3). Nothing to ask him |
 
 ### Chronopost, resolved 23/08
 
@@ -78,7 +78,7 @@ number into the CRM. No field and no workflow exists for it yet.
 | ~~B3~~ | ~~Authorise the n8n MCP `srv1048592`~~ | **No longer a blocker, 24/08.** The MCP still cannot be authorised in a non interactive session, and the one that does answer (`n8n-mcp`) is still the wrong instance, 17 personal and ExoWatch workflows, no rent webhook. But the right instance is the container `root-n8n-1` on the VPS we already have root SSH on. `docker exec root-n8n-1 n8n list:workflow` and `export:workflow` both work. See section E |
 | B4 | Assign a machine to the rentals that have none | **Data received 23/08**, Lukas's notebook photo, transcribed to `docs/sources/lukas-notebook-19aug.md`. 3 assignments legible, the rest need him to confirm. Snapshot is dated 19/08, so it is 4 days stale |
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
-| B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. Package 5's code is **written and tested** as of 24/08 (`shopify-write.js`), but it has never run against Shopify and cannot until this scope exists. It is deliberately wired to nothing |
+| ~~B6~~ | ~~Add write scopes to the Shopify app~~ | **Done 24/08.** App CRM Sync released with `read_customers, read_orders, write_orders`, verified against `access_scopes.json`. The static `SHOPIFY_ACCESS_TOKEN` was commented out of the VPS `.env` so the client-credentials grant mints a token carrying the new scope. Package 5 is now runnable, and still switched off behind `SHOPIFY_ECRITURE` |
 | B8 | **Go 1 is unexplained.** No rental, no incident, no notebook entry, yet stored as `En location`. The only one of the four drifting devices nothing accounts for | Needs you or Lukas to say what happened to it |
 | ~~B9~~ | ~~The machine suggester can offer a broken device~~ | **Fixed 23/08** `1f9cc33`. `suggestMachine` now excludes both `Vendu` and `SAV / Réparation` |
 | B7 | **Log Go 2's battery fault as an incident** | The notebook records a battery problem. `CONTROLES ENTRETIENS` has 1 row total and none of it covers Go 2. A device held back by hardware is invisible to a status calculation that reads only rentals and incidents |
@@ -271,15 +271,47 @@ workflow. Also parked.
 
 **Do not switch anything on without re-reading F7 first**, the backlog is the trap, not the plumbing.
 
-### F3 — Get a La Poste API key
+### F3 — ~~Get a La Poste API key~~ **DROPPED 24 August**
 
-Free tier, self-serve, `developer.laposte.fr`. One value into `LAPOSTE_KEY`. Not urgent, package 6
-is off the critical path.
+**Decision: no carrier tracking for now.** Not deferred, dropped, with a named condition to
+revisit.
 
-### F4 — Add `write_orders` to the Shopify app (B6)
+Karol, 23 August, verbatim: *« there is no Chronopost api »*, *« there is like direct call you
+can make thanks to the tracking number »*. He is right, and La Poste Suivi v2 does not contradict
+him: it is not a Chronopost API either, it is a neutral lookup that also resolves Chronopost
+parcels. Same manual check he does today, callable by code.
 
-Until then package 5 is code nobody has ever run. Also worth doing once the scope exists: a single
-real payment link on a test order, to confirm the request shape observation-free tests could not.
+**Why it is not worth it yet.** The API converts a tracking number into a status, and
+**we hold no tracking numbers**. No Airtable field carries one, no workflow captures one, and
+the number needed is the **return** label's, not the outbound one (see A9). So the real cost is
+not the free signup, it is a new field plus a daily data-entry habit nobody has today.
+
+What it would have bought is small: silencing a late reminder for someone whose device is already
+travelling back. **The human gate in front of the queue already prevents that accident.** Tracking
+only reduces how many false messages a human kills by hand, and with 11 rentals that is not a
+problem yet.
+
+**Revisit when** return volume makes killing false reminders by hand tedious. The better route
+then is Karol's other remark, *« options also directly to link Chronopost and shopify »*: a
+Shopify-side integration would populate tracking numbers by itself, which removes the data-entry
+objection instead of working around it. `suivi.js` and its tests stay in the repo, switched off
+behind the absent `LAPOSTE_KEY`, ready if that day comes.
+
+### F4 — ~~Add `write_orders`~~ **DONE 24 August**, one real test still owed
+
+Scope released and verified: `read_customers, read_orders, write_orders`, read back from
+`/admin/oauth/access_scopes.json`, not assumed.
+
+**The trap, for the next time a scope changes.** A token carries the scopes it held **at
+issuance**, so the static `SHOPIFY_ACCESS_TOKEN` in `.env` would have kept being refused after
+the scope was added, looking exactly like a failed scope change. It is now commented out, and
+`shopifyToken()` falls through to the client-credentials grant, which mints a fresh 24 h token
+reflecting whatever the app currently holds. Backup of the previous file: `.env.bak-20260824-scope`.
+
+**Still owed: one real payment link against Shopify.** Package 5 has never executed once. The
+tests assert the request that is sent, never Shopify's answer, so the GraphQL shapes are verified
+by introspection and nothing else. Do it on a test order, with Saad's explicit go, and only then
+consider package 5 proven. `SHOPIFY_ECRITURE` stays absent until that moment.
 
 ### F5 — Two eligibility decisions, then the n8n wiring (section E)
 
