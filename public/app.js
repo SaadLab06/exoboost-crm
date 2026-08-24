@@ -878,12 +878,16 @@ function remplirComms(slot, comms) {
       el('div', { text: m['Contenu'] || m['Titre'] || '' }));
   };
 
-  const rendu = () => slot.replaceChildren(
+  // replaceChildren() n'accepte que des noeuds : un tableau le fait lever, et un null y
+  // devient le texte « null ». el() aplatit et filtre, replaceChildren non. D'ou le
+  // filtrage explicite ici, et partout ailleurs dans ce fichier.
+  const rendu = () => slot.replaceChildren(...[
     el('h3', { text: `Communications (${tries.length})` }),
     etatEnvoi && !etatEnvoi.actif && tries.some(m => m['Statut'] === 'À envoyer')
       ? el('div', { class: 'r-sub', text: "Envoi coupé : les messages restent en file jusqu'à activation." })
       : null,
-    tries.length ? tries.map(ligne) : el('div', { class: 'r-sub', text: "Aucune pour l'instant." }));
+    ...(tries.length ? tries.map(ligne) : [el('div', { class: 'r-sub', text: "Aucune pour l'instant." })]),
+  ].filter(Boolean));
 
   rendu();
   // L'etat arrive apres coup : on redessine plutot que de bloquer l'ouverture du panneau.
@@ -920,14 +924,15 @@ function remplirChrono(slot, loc) {
       CHRONO_PUCE[e.type] ? el('span', { class: 'badge', text: CHRONO_PUCE[e.type] }) : null));
   }
 
-  slot.replaceChildren(
+  slot.replaceChildren(...[
     el('h3', { text: 'Chronologie' }),
     attente.length
       ? el('div', { class: 'chrono-attente' },
           el('strong', { text: 'En attente' }),
           attente.map(s => el('div', { text: s })))
       : null,
-    ev.length ? liste : el('div', { class: 'r-sub', text: 'Aucune date renseignée sur cette location.' }));
+    ev.length ? liste : el('div', { class: 'r-sub', text: 'Aucune date renseignée sur cette location.' }),
+  ].filter(Boolean));
 }
 
 /* ------------------ PARC / ENTRETIEN ------------------ */
@@ -1426,5 +1431,6 @@ document.addEventListener('DOMContentLoaded', () => {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
-    chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST };
+    chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
+    remplirChrono, remplirComms, remplirRegul, controleSection };
 }

@@ -316,6 +316,21 @@ L'etape 2b de `deploy.sh` ne l'aurait pas vu, elle verifie le disque du VPS et p
 Un garde-fou 0 compare desormais les `require` de `server.js` a la ligne `COPY` du Dockerfile,
 avant tout acces au VPS. Le Dockerfile part aussi au scp, sinon le rebuild utilise l'ancien.
 
+**`replaceChildren()` n'accepte QUE des noeuds.** Un tableau la fait lever, un `null` y devient
+le texte « null » affiche a l'ecran. `el()`, lui, aplatit et filtre. Les deux se ressemblent assez
+pour qu'on melange les deux regimes : `slot.replaceChildren(a, b ? c : null, liste.map(...))` a
+l'air correct et casse. Etaler et filtrer : `replaceChildren(...[a, b, ...liste].filter(Boolean))`.
+Trouve le 24/08 par `test-rendu.js` sur les deux seules fonctions ecrites ce jour-la ; tous les
+appels anterieurs du fichier etaient corrects.
+
+**`test-rendu.js` execute le vrai code de rendu avec un faux `document` d'une quarantaine de
+lignes.** C'est la seule verification possible du DOM sans navigateur, qui reste interdit. Son
+`replaceChildren` est volontairement STRICT et leve exactement la ou le vrai DOM leverait :
+c'est ce qui a attrape le bug ci-dessus. **Ne pas assouplir ce controle.** Il ne juge pas
+l'apparence, seulement que le code tourne et que le texte attendu sort ; le rendu reste a
+regarder a l'oeil. `node --check` ne remplace pas ce test : il verifie la syntaxe, pas qu'une
+fonction appelee existe.
+
 **`rental.js` a grossi et c'est voulu.** Il porte maintenant la signature, la chronologie, ce
 qui attend quelqu'un, et la regularisation. Chaque montee a la meme raison : la regle etait
 coincee dans `app.js` alors que le serveur en avait besoin. `PAIEMENTS_VALIDES` y est monte
