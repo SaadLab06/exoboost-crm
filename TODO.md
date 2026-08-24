@@ -271,6 +271,36 @@ Not code, and it is what makes the CRM tell the truth:
 - Theme blocked slots are still empty, so the site would accept one booking too many (B2)
 - The review link, and whether the 10 oversized SMS get rewritten, are Lukas's calls (A6)
 
+### F7 — Read the queue before switching sending on
+
+Not a task for today, but it must not be discovered on the day. `POST /api/relances?dry=1`
+returns **32 messages across 5 rentals**, and they are correct: no closed rental, no returned
+device, no missing template. The problem is how they land.
+
+| Rental | Step | Messages |
+|---|---|---|
+| 1013 Guyader | *(Étape vide)* | **11** |
+| 1012 Solal | 5. En location | **9** |
+| 1014 Collardey | *(Étape vide)* | 5 |
+| 1011 Tazibt | 5. En location | 5 |
+| 1017 TORRENT | 1. Commande | 2 |
+
+**Guyader would get eleven messages, including four escalating late tiers, in one go.** The
+engine dates each tier from when it was actually due, which is the deliberate design, and since
+it has never run they all come due at once. A customer receiving four escalating late notices in
+the same minute is worse than sending nothing. The human gate saves it, every message must be
+released one by one, but nobody should meet that queue unprepared.
+
+Three things fall out of this, none of them code:
+
+- **Decide what to do with the backlog.** Most likely: release only the most recent tier per
+  rental and discard the rest. That is a call for Lukas, not a rule to change in the scheduler
+- **#1017 is at "1. Commande"** and would receive an end-of-rental reminder. Its dates say 22 to
+  24 August but it was never shipped. The message would be nonsense to the customer. Fix the data
+  or the step before enabling anything
+- **1013 and 1014 have an empty `Étape`.** They still generate messages, because the scheduler
+  reads dates and payment, not the step. Worth filling in
+
 ### One operational warning before F2
 
 `POST /api/relances?dry=1` on the real base today returns **32 messages due**. That is the backlog
