@@ -6,7 +6,7 @@ documentation: every line was checked in the data. Section D holds Lukas's answe
 of 23 August, section E the n8n findings of 24 August.
 
 **Build day of 24 August: packages 1, 2, 3, 4, 5 and 6 are closed on the code side.**
-15 test suites green. What remains is listed in section F: five decisions, none of
+16 test suites green. What remains is listed in section F: five decisions, none of
 them code, plus the deploy.
 
 See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
@@ -211,7 +211,7 @@ nobody mistakes one for a real serial: no plausible-looking strings.
 
 ## F. All that is left, and none of it is code
 
-Packages 1 to 6 are closed on the code side. 15 test suites green. Everything below is a
+Packages 1 to 6 are closed on the code side. 16 test suites green. Everything below is a
 decision, a signup, or a click. They are independent: none blocks another.
 
 ### F1 — Look at the screen, then deploy (B5)

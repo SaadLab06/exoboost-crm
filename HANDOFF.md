@@ -287,7 +287,7 @@ enregistrement : Airtable cree l'option manquante. Voir `seed-modeles.js`.
 ## 8quinquies. Ce qui a ete construit le 24/08
 
 Six commits. Les paquets 1 a 6 sont clos cote code, le 7 volontairement pas commence.
-15 suites de tests. Detail dans `TODO.md`, ce qui reste est en section F.
+16 suites de tests. Detail dans `TODO.md`, ce qui reste est en section F.
 
 **Trois modules coupes par defaut, tous sur le meme modele : deux verrous, transport
 injectable, et des tests qui ne laissent sortir aucun octet.**

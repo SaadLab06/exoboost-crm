@@ -11,7 +11,7 @@ See `TODO.md` section F for the complete remaining list, `HANDOFF.md` for contex
 |---|---|
 | Production | `ca49778`, tag `deploy-20260822-1123`. **Unchanged since 22 August** |
 | GitHub | up to date, 25 commits ahead of production |
-| Tests | **15 suites green**. `test-write.js` excluded, it writes to the live base |
+| Tests | **16 suites green**. `test-write.js` excluded, it writes to the live base |
 | Packages | 1, 2, 3, 4, 5 and 6 closed on the code side. 7 deliberately not built |
 | Sending | built, **off**. Two locks, `ENVOI_ACTIF` absent and no provider configured |
 | Shopify writes | built, **never executed**. Needs `write_orders` |
