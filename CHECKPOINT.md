@@ -9,34 +9,69 @@ See `TODO.md` section F for the complete remaining list, `HANDOFF.md` for contex
 
 | | |
 |---|---|
-| Production | `ca49778`, tag `deploy-20260822-1123`. **Unchanged since 22 August** |
-| GitHub | up to date, 25 commits ahead of production |
+| Production | `406e0a1`, tag `deploy-20260824-1459`. **Deployed 24 August**, 34 commits in one batch |
+| GitHub | up to date, level with production |
 | Tests | **16 suites green**. `test-write.js` excluded, it writes to the live base |
 | Packages | 1, 2, 3, 4, 5 and 6 closed on the code side. 7 deliberately not built |
 | Sending | built, **off**. Two locks, `ENVOI_ACTIF` absent and no provider configured |
 | Shopify writes | built, **never executed**. Needs `write_orders` |
 
-## 2. What now blocks deployment
+## 2. Deployment, done 24 August
 
-Nothing technical. **Only B5, your look at the screen.** See `TODO.md` F1 for exactly what
-to look at.
+Packages 1 to 6 are live. Pre-flight checked before shipping: 16 suites green, no new npm
+dependency, every `require` of `server.js` covered by both the Dockerfile and the scp list,
+every environment variable satisfied, and the two that must stay absent confirmed absent.
+After shipping: `restarts=0`, all 11 containers up, and the 8 runtime files byte-identical
+between git and the running container.
 
-## 2ter. The VPS outage of 24 August
+**Sending and the scheduler are still off**, by Lukas's decision, not by accident.
+
+Rollback, fastest first: `bak-<stamp>/` on the VPS (full snapshot, added 24 August),
+`public.bak-<stamp>/` (front only), or `git checkout deploy-20260822-1123 && ./deploy.sh`.
+
+## 2ter. The VPS outage of 24 August — cause established
 
 Unreachable for several hours on ports 22, 80, 443 and ICMP, from this machine and from a
-coworker's, then back. **Cause never established.** Nothing was changed on the VPS all day.
+coworker's. Nothing was changed on the VPS. **The server was up the whole time.**
 
-If it happens again, the fast diagnosis:
+**Cause: a routing gap, not a fault of ours.** `72.60.0.0/15` was transferred from ARIN to
+RIPE on 2025-06-03. Both our hosts sit in it, `72.60.213.19` (srv1048592) and `72.61.105.26`
+(srv1116452). Networks that have not refreshed their IRR route filters since the transfer
+discard traffic toward the whole range.
 
-- `ssh -T git@github.com` answering anything, including `Permission denied`, proves your own
-  outbound port 22 works and the problem is the server
-- `Connection timed out` is silence, meaning powered off, suspended, or firewalled.
-  `Connection refused` would be different, it means alive with nothing listening
-- Check the state word in hPanel: Running, Stopped, Suspended. A restart only helps for the
-  first two
-- The Browser terminal in hPanel does not use port 22 and works when SSH is dead
-- Before rebooting, `dmesg -T | grep -i oom` and `iptables -L INPUT -n`, because a reboot
-  wipes the evidence and a firewall rule saved to disk survives it
+What proved it, in the order that matters:
+
+- 15+ probes from 10 countries got TCP 22/443 open and **HTTP 200**, continuously, while we
+  saw 100% loss. The box was never down
+- The same failure from a US VPN on a completely different continent, which **rules out an IP
+  ban**: changing source address changed nothing
+- Neighbour IPs we do not own, `72.60.213.1/.10/.20/.50`, were equally dark from here and
+  answered fine externally. **No firewall of ours can explain that**, so it is not fail2ban,
+  not hPanel, not the VPS
+- Traceroute died at the handoff into Hostinger's network on both paths, via Telia
+  (`62.115.136.79`) and via Hurricane Electric (`184.104.197.10`)
+
+**Fix that worked: Cloudflare WARP, mode `Traffic and DNS`.** It moves egress onto Cloudflare's
+backbone, which has current routes. **`DNS only` mode does nothing here** — DNS resolved
+correctly from the very first test, the failure was entirely in routing. Any fix aimed at
+resolvers, hosts files or cache flushing is guaranteed to be useless.
+
+Escalate to the ISP, not only Hostinger: there is nothing to change on the VPS.
+
+**Correction to the earlier note:** it claimed the hPanel Browser terminal "does not use port 22
+and works when SSH is dead". It did **not** work during this outage, for the same reason. Do not
+count on it as the fallback.
+
+Diagnosis order if it recurs, cheapest first:
+
+- Probe the host from outside (check-host.net). **HTTP 200 from elsewhere means stop debugging
+  the server.** Everything below is only for when that comes back clean
+- Test a neighbour IP in the same range. If addresses you do not own fail identically, the cause
+  is upstream of every machine involved
+- `Connection timed out` is a silent drop. `Connection refused` is different, it means alive with
+  nothing listening
+- Only then: hPanel state word, `dmesg -T | grep -i oom`, `iptables -L INPUT -n` before rebooting,
+  since a reboot wipes the evidence
 
 ---
 

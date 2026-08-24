@@ -16,16 +16,18 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 
 ## 0. The gap between built and working
 
-**Everything built is on GitHub. Nothing is in front of Lukas.** Production still runs
-`ca497787`, tag `deploy-20260822-1123`, frozen since 22 August. The 24 August build day
-added six more commits on top of the nineteen that were already waiting.
+**Closed 24 August. Packages 1 to 6 are in front of Lukas.** Production is `406e0a1`,
+tag `deploy-20260824-1459`, 34 commits shipped in one batch after a full pre-flight.
+B5 was satisfied before shipping.
 
-Blocked only by **B5**, your eyeball on the screen. Nothing technical stands in the way.
-**This is the single highest value action on the list**, and it has been true all day.
+What is built but still not usable is now the honest list, and none of it is code:
+sending is off by Lukas's decision (F2), Shopify writes need `write_orders` (F4),
+carrier tracking needs a La Poste key (F3), and the data in section F6 is what stops
+the CRM telling the truth.
 
 The VPS was unreachable for several hours on 24 August, from this machine and from a
-coworker's, then came back. Cause never established. If it recurs, the diagnosis is in
-`CHECKPOINT.md`.
+coworker's. **Cause established**: a routing gap on the `72.60.0.0/15` prefix, not a
+fault of ours, and the server was up throughout. Full diagnosis in `CHECKPOINT.md` 2ter.
 
 ---
 
@@ -229,24 +231,30 @@ decision, a signup, or a click. They are independent: none blocks another.
 
 **Only F1 is live.** F2 is parked by Lukas's decision of 24/08, F3 to F7 sit behind it.
 
-### F1 — Deploy
+### F1 — ~~Deploy~~ **DONE 24 August**
 
-**The visual check is DONE.** Saad went through Parc, Planning, a Pipeline card and rental #1009
-on 24 August and raised nothing. B5 is satisfied for this batch.
+Shipped `406e0a1`, tag `deploy-20260824-1459`, 34 commits in one batch. Packages 1 to 6 are
+in front of Lukas. B5 was satisfied first: Parc, Planning, a Pipeline card and rental #1009,
+nothing raised.
 
-**What is left is the deploy itself**, and it still needs Saad's explicit word, because touching
-the VPS is a separate approval from approving the visuals (rule of 24/08).
+Pre-flight, all green before anything was touched: 16 suites, no new npm dependency, every
+`require` of `server.js` covered by the Dockerfile and the scp list, every environment
+variable satisfied, `ENVOI_ACTIF` and `RELANCES_INTERVAL_MIN` confirmed absent, no
+`--remove-orphans` so the other 10 containers were never at risk. After: `restarts=0`,
+11 containers up, 8 runtime files byte-identical between git and the container.
+
+**`deploy.sh` now takes a full snapshot**, not just `public/`. A broken `server.js` used to be
+recoverable only through git and a redeploy, too slow with production down. `.env` is
+deliberately excluded: the deploy never overwrites it, so copying it would only scatter
+credentials across the disk.
+
+Rollback, fastest first:
 
 ```bash
-cd /e/Saad/shopify/crm-exoboost && ./deploy.sh
+ssh exoboost "cd /opt/exoboost-crm && ls -d bak-* | tail -1"          # full snapshot
+ssh exoboost "cd /opt/exoboost-crm && cp -r bak-XXXX/* . && docker compose -f docker-compose.vps.yml up -d --build"
+# or, versioned:  git checkout deploy-20260822-1123 && ./deploy.sh && git checkout master
 ```
-
-The script refuses a dirty tree, backs up `public/` on the VPS, checks that every `require` of
-`server.js` is both in the image and on the VPS, rebuilds and lays a tag. Rollback: restore the
-latest `public.bak-*`.
-
-**33 commits are waiting.** Production is `ca49778`, 22 August. Nothing built since is visible
-to Lukas.
 
 ### F2 — Providers: prepare only, decide later
 

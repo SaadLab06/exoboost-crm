@@ -26,8 +26,11 @@ for f in $(grep -oE "require\('\./[^']+'\)" server.js | sed -E "s/require\('\.\/
 done
 
 stamp=$(date +%Y%m%d-%H%M)
-echo "1/4 sauvegarde de public/ sur le VPS (public.bak-$stamp)"
-ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-$stamp"
+# Snapshot COMPLET avant de rien ecraser : public/ ne suffit pas, un server.js casse
+# ne se restaure sinon que par git + redeploiement, trop lent quand la prod est a terre.
+# public.bak-$stamp reste cree a part, les docs y font reference.
+echo "1/4 sauvegarde sur le VPS (bak-$stamp, snapshot complet)"
+ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-$stamp && mkdir -p bak-$stamp   && cp -r public bak-$stamp/   && for f in server.js shopify-sync.js sender.js Dockerfile package.json package-lock.json; do        [ -f \$f ] && cp \$f bak-$stamp/ || true; done; true"
 
 echo "2/4 envoi des fichiers"
 scp -q server.js shopify-sync.js sender.js Dockerfile exoboost:/opt/exoboost-crm/
@@ -51,4 +54,4 @@ ssh exoboost "cd /opt/exoboost-crm && docker compose -f docker-compose.vps.yml u
 echo "4/4 tag git deploy-$stamp"
 git tag "deploy-$stamp"
 
-echo "OK. Deploye $(git rev-parse --short HEAD), tag deploy-$stamp, retour arriere = public.bak-$stamp"
+echo "OK. Deploye $(git rev-parse --short HEAD), tag deploy-$stamp, retour arriere = bak-$stamp (snapshot complet) ou public.bak-$stamp (front seul)"
