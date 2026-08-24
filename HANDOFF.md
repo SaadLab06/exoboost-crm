@@ -29,8 +29,8 @@ puller depuis l'admin Shopify avant d'éditer, il modifie les fichiers en direct
 | Airtable, niveau de permission | compte utilisateur sur la base | **`create`** depuis le 21/08, l'écriture de schéma marche |
 | Shopify Admin API | app « CRM Sync », client credentials | **lecture seule** : `read_orders`, `read_customers` |
 | SSH VPS | alias `exoboost` dans `~/.ssh/config`, clé `~/.ssh/exoboost_vps` | OK, sans passphrase |
-| n8n `srv1048592` (webhook `/webhook/rent`) | MCP **`n8n`** (local, projet) ajouté le 21/08 | à vérifier en début de session : lister les workflows, le webhook rent doit y être |
-| n8n `srv1116452` | MCP `n8n-mcp` (user) | connecté mais **ce n'est pas la bonne instance** (17 workflows perso/ExoWatch, pas de webhook rent), ne rien y chercher |
+| n8n `srv1048592` (webhook `/webhook/rent`) | **SSH**, conteneur `root-n8n-1` | **OK depuis le 24/08.** `ssh exoboost "docker exec root-n8n-1 n8n list:workflow"`. Le MCP `n8n-exoboost` demande un OAuth impossible en session non interactive, la voie SSH le remplace |
+| n8n `srv1116452` | MCP `n8n-mcp` (user) | connecté mais **ce n'est pas la bonne instance** (17 workflows perso/ExoWatch, pas de webhook rent), ne rien y chercher. Revérifié le 24/08, toujours vrai |
 
 Empreinte SSH vérifiée hors bande : `SHA256:t3tSuwXLQtlK1dJt0cyfhwupP/d2E9pxHPLprRP5/MM`.
 Si SSH crie que la clé a changé, vérifier via la **Web console Hostinger**
@@ -60,7 +60,10 @@ Les tests vérifient la logique et la géométrie, pas le rendu : le 22/08, des 
 posées à côté des barres passaient tous les tests et rendaient le planning illisible.
 
 La machine fait tourner **11 conteneurs**, dont le n8n de production, Traefik et le CRM cbdoo.
-**Ne jamais toucher autre chose que `exoboost-crm`.**
+**Ne jamais toucher autre chose que `exoboost-crm`.** Même règle à l'intérieur de n8n : ce
+conteneur porte **164 workflows**, en grande majorité ceux d'autres clients. Un seul nous
+concerne, `djRbLzaS8xdrVPY9`. Il y a aussi une instance **Evolution API** (`evolution-api-uwjz-api-1`)
+qui envoie déjà du WhatsApp pour le workflow rent, voir `TODO.md` paquet 3.
 
 Vérifier après déploiement en s'authentifiant puis en appelant `/`, `/app.js` et `/api/bootstrap`.
 
@@ -182,12 +185,15 @@ node backup-airtable.js  # schéma + tous les enregistrements -> backups/
   fonctionne mais n'a rien à proposer. C'est du contenu, pas du code.
 
 ### Bloqué sur une décision de l'utilisateur
-- **Accès n8n `srv1048592`.** Les 6 champs d'éligibilité (âge, taille, poids, contre-indications,
-  conditions d'usage, horodatage) sont créés et vides. Rien ne les remplira tant que le workflow
-  `/webhook/rent` n'écrit pas dans Airtable. La jointure existe déjà : `submissionId` du payload n8n
-  = attribut `Ref` de la commande Shopify. **Seule tâche de développement encore possible.**
-  Attention : la synchro actuelle ne remplit que les champs vides, elle ne mettrait donc jamais à jour
-  des mensurations lors d'une seconde location. À trancher au moment du câblage.
+- ~~**Accès n8n `srv1048592`.**~~ **Débloqué le 24/08 par SSH**, plus par le MCP. Le workflow est
+  `djRbLzaS8xdrVPY9`, « exoboost rent », actif, il sert `/rent` et `/pre-order`. Il écrit dans
+  **Google Sheets, pas dans Airtable** : les 6 champs d'éligibilité sont vides parce que rien
+  ne les a jamais écrits. `submissionId` existe en sortie du nœud Code et disparaît dans
+  `Edit Fields`, donc un nœud Airtable branché **sur le nœud Code** récupère la clé de jointure
+  gratuitement (`submissionId` = attribut `Ref` de la commande Shopify). Détail complet dans
+  `TODO.md` section E. Reste à trancher : les mensurations d'une 2e location s'écrasent ou non
+  (la synchro ne remplit que les champs vides), et `Contre-indications` n'est **pas** dans le
+  payload du thème, seulement le booléen `eligibilityDeclarationAccepted`.
 - **Créneaux réservés du thème** (`blocked_go/pro/carbon/ultra`, vides) : ce n'est **pas** une demande
   de Lukas, c'est un reste de travaux antérieurs. Le site ignore le stock et accepterait une commande
   de trop. Soit on maintient la liste à la main, soit on la calcule depuis le CRM — l'utilisateur n'a

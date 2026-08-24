@@ -1,4 +1,4 @@
-# Checkpoint — 22 August 2026
+# Checkpoint — 24 August 2026
 
 Where things stand, what was verified, and what to do next in order.
 See `TODO.md` for the full list, `HANDOFF.md` for context.
@@ -9,18 +9,35 @@ See `TODO.md` for the full list, `HANDOFF.md` for context.
 
 | | |
 |---|---|
-| Production | `ca49778`, tag `deploy-20260822-1123`. **Unchanged** |
-| Local | 5 commits ahead, tree clean |
-| Airtable | 12 fields added, populated, verified against Shopify |
-| Tests | **9 suites green**, including `test-statut-parc.js` (21 checks) |
+| Production | `ca49778`, tag `deploy-20260822-1123`. **Unchanged since 22 August** |
+| GitHub | up to date as of 24 August, 19 commits pushed |
+| Local | **19 commits ahead of production**, tree clean |
+| Airtable | 12 fields added, populated, verified against Shopify. 21 message templates seeded |
+| Tests | **10 suites green** on 24 August. `test-write.js` skipped, it writes to the live base |
+| n8n | production instance opened over SSH on 24 August, see `TODO.md` section E |
 
-Done: the 12 fields, payment status and first name syncing, the computed fleet
-status. Still open in package 1: the signature badge in Planning and the device
-intake questionnaire.
+Package 1 is done except the device intake questionnaire. Package 3 is done except
+the sending provider. Everything since 22 August exists only on this machine and on
+GitHub, not in front of Lukas.
 
 ---
 
-## 2. The thing blocking deployment
+## 2. What now blocks deployment
+
+Nothing technical. **Only B5, your look at the screen.** The fleet status
+inconsistency described below was settled on 23 August by `de96de1`, option A: every
+read goes through `statutCalcule()` and the manual dropdown is gone. The writeback
+was dropped on purpose, the server never touches FLOTTE so it would have meant a
+second copy of the calculation.
+
+The per-device reconciliation against Lukas's notebook is still worth doing, and
+B7 and B8 in `TODO.md` carry what is left of it.
+
+The original analysis is kept below for the record.
+
+---
+
+## 2bis. The thing that blocked deployment, resolved 23 August
 
 **Fleet status is now shown in two places that disagree.**
 
@@ -77,18 +94,21 @@ both. Do the per-device reconciliation first either way.
 
 ## 3. What to do, in order
 
-### Step 1 — Look at the Parc tab locally
+### Step 1 — Look at 19 commits' worth of changes locally, then deploy
 
 ```bash
 cd /e/Saad/shopify/crm-exoboost && node server.js
 ```
 
-Open `http://localhost:3010`, log in, go to **Parc**.
-Under the status of the 4 machines above there should be a small grey line
-reading `Airtable : En location`. That is the drift warning.
+Open `http://localhost:3010`, log in, and check the four things that changed
+since the last deploy:
 
-Judge by eye: is that line readable, or is it too noisy?
-Then answer: **option A or option B**.
+- **Parc**: statuses are now computed. The manual dropdown in the machine panel is gone
+- **Planning**: an unsigned contract badge, plus a filter for it. 8 of 11 rentals carry it
+- **Message block**: 21 templates instead of 11, and a GSM segment counter under the SMS text
+- Nothing else should look different
+
+This is the whole of B5. Once you approve, step 6 ships it.
 
 ### Step 2 — Delete the duplicate Shopify customer
 

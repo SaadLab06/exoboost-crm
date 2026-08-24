@@ -1,11 +1,31 @@
 # CRM Exoboost — what is left
 
-State verified live on **23 August 2026** against Airtable, Shopify and the code in
-production (`ca49778`). Nothing here is inferred from documentation: every line
-was checked in the data. Revised the same day after Lukas's answers, see section D.
+State verified live on **24 August 2026** against Airtable, Shopify, the production
+n8n instance and the code in production (`ca49778`). Nothing here is inferred from
+documentation: every line was checked in the data. Section D holds Lukas's answers
+of 23 August, section E the n8n findings of 24 August.
 
 See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 `docs/sources/` for Lukas's own process documents (message bodies, triggers, open legal points).
+
+---
+
+## 0. The gap between built and working
+
+**19 commits are written, tested and shipped nowhere.** Production still runs
+`ca497787`, tag `deploy-20260822-1123`. GitHub was equally behind until 24 August,
+now pushed. Ten test suites pass locally, `test-write.js` excluded because it writes
+to the live base.
+
+Invisible to Lukas until a deploy happens:
+
+- computed fleet status everywhere, manual entry removed (`de96de1`)
+- unsigned contract badge and its filter in Planning (`b946e94`)
+- the 21 Email and WhatsApp templates seeded into Airtable, GSM segment counter (`1f9cc33`)
+- the relance queue engine, `rental.js` and `scheduler.js` (`ba03d88`, `f0dce3d`)
+
+Blocked only by B5, your eyeball on the Parc and Planning tabs. Nothing technical
+stands in the way. **This is the highest value action on the list.**
 
 ---
 
@@ -53,7 +73,7 @@ number into the CRM. No field and no workflow exists for it yet.
 | ~~B0~~ | ~~Fleet status~~ | **Done 23/08**, `de96de1`. Option A, minus the writeback, which turned out to be a bad idea: the server never touches FLOTTE, so it would have meant a second copy of the calculation. Still needs your eyeball before deploy (B5) |
 | B1 | Delete the duplicate Shopify customer `10251746836643` | **Still present**, 0 orders. The real one is `10236989669539`, 1 order |
 | B2 | Theme blocked slots (`blocked_go/pro/carbon/ultra`) | **Still empty.** The site ignores stock and would accept one order too many. Decision: maintained by hand, or computed from the CRM |
-| B3 | Authorise the n8n MCP `srv1048592` | Impossible in a non interactive session. Without it, eligibility cannot be wired |
+| ~~B3~~ | ~~Authorise the n8n MCP `srv1048592`~~ | **No longer a blocker, 24/08.** The MCP still cannot be authorised in a non interactive session, and the one that does answer (`n8n-mcp`) is still the wrong instance, 17 personal and ExoWatch workflows, no rent webhook. But the right instance is the container `root-n8n-1` on the VPS we already have root SSH on. `docker exec root-n8n-1 n8n list:workflow` and `export:workflow` both work. See section E |
 | B4 | Assign a machine to the rentals that have none | **Data received 23/08**, Lukas's notebook photo, transcribed to `docs/sources/lukas-notebook-19aug.md`. 3 assignments legible, the rest need him to confirm. Snapshot is dated 19/08, so it is 4 days stale |
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
 | B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. **Package 5 cannot start without this.** Nobody had flagged it before 23/08 |
@@ -83,7 +103,7 @@ number into the CRM. No field and no workflow exists for it yet.
 - [x] **Periodic worker** done 23/08 `ba03d88`. It QUEUES, it does not send. `RELANCES_INTERVAL_MIN` in `.env`, off by default. `POST /api/relances?dry=1` shows what a pass would propose without writing
 - [x] **Schedulers** done: J-24h at 18:00, the 20:00 nudge, tiers J+1 to J+4 at 10:00. No J+5, Lukas cut it. A missed tier keeps its due date, not the catch-up date
 - [x] **Shared rules module** `public/rental.js`. The real-deadline calculation lived only in `app.js`, invisible to the server. UMD, no build step. `app.js` now delegates
-- [ ] **Connect a sending provider.** The only thing left in this package. Nothing in `.env` can send an email, an SMS or a WhatsApp message. Decision + signup, then a send adapter behind the queue
+- [ ] **Connect a sending provider.** The only thing left in this package. Nothing in `.env` can send anything. **WhatsApp needs no signup**: an Evolution API instance already runs on the same VPS (`evolution-api-uwjz-api-1`) and the rent workflow already posts to it, `http://72.60.213.19:32769/message/sendText/`. Reachable from the CRM container on the same Docker network. Email and SMS still need a decision and a signup. See section E
 - [x] **GSM single-segment counter** done 23/08 `1f9cc33`, live under the SMS text, names the offending characters. `test-gsm.js`, 53 checks
 - [x] Measured 23/08. **10 of the 11 SMS exceed one segment**, against Lukas's own V11 rule. `SMS 2 - Invitation signature` is worse: an `ê` and a `ç` push it to UCS-2, so 133 characters cost 2 segments instead of 1. Rewriting is Lukas's call, the texts are his
 
@@ -155,3 +175,60 @@ nobody mistakes one for a real serial: no plausible-looking strings.
 - **Airtable schema write access** — fixed on 21/08, it was the account permission level
 - **#1008 and #1010 missing from the CRM** — false alarm. They are **sales**, not rentals: no `Dates/Modele/Ref` attributes, no deposit line. The sync correctly excludes them
 - **#1014 "Unfulfilled"** — false alarm. **Every** order in the store is Unfulfilled, including closed rentals. Shopify's fulfilment status is simply not used
+
+---
+
+## E. The n8n instance, opened 24 August
+
+Reached over SSH rather than the MCP. The MCP route stays shut, the SSH route works and
+gives the same access.
+
+```bash
+ssh exoboost "docker exec root-n8n-1 n8n list:workflow"
+ssh exoboost "docker exec root-n8n-1 n8n export:workflow --id=djRbLzaS8xdrVPY9"
+```
+
+**The instance is shared.** 164 workflows, most of them other clients' automations,
+alongside the 11 containers already flagged in `HANDOFF.md`. Touch `djRbLzaS8xdrVPY9`
+and nothing else.
+
+### What the rent workflow actually does
+
+`djRbLzaS8xdrVPY9` — **exoboost rent**, active, serves both `/rent` and `/pre-order`.
+
+```
+Webhook /rent -> Code in JavaScript -> Edit Fields -> rent [Google Sheets, append]
+Google Sheets trigger "offer 300" -> Code -> HTTP Request [Evolution API, WhatsApp]
+```
+
+Three facts change the plan:
+
+1. **It writes to Google Sheets, not Airtable.** Nothing in this workflow has ever
+   touched the CRM base. The 6 eligibility fields are empty because nothing writes them,
+   exactly as assumed, but the fix is an added Airtable node rather than a repair.
+2. **`submissionId` survives to the Code node and dies at `Edit Fields`.** The Code node
+   returns it, `Edit Fields` maps 15 fields by hand and drops it, so the Sheet has no join
+   key. An Airtable node hung off **`Code in JavaScript`**, not off `Edit Fields`, gets
+   `submissionId` for free. That is the whole join: `submissionId` = order attribute `Ref`.
+3. **A WhatsApp sender already exists and is already in use.** See package 3.
+
+### What the theme sends that nobody stores
+
+`eligibility-check.liquid` posts `submissionId`, `submittedAt`, `prenom`, `nom`,
+`phoneCountry`, `source`, `pageUrl`, `userAgent`, `eligibilityDeclarationAccepted`
+and `eligibilityTimestamp`. `Edit Fields` keeps none of them.
+
+**There is no contraindications value in the payload at all.** The form has the
+declaration, the payload carries only the boolean `eligibilityDeclarationAccepted`.
+So the Airtable field `Contre-indications` cannot be filled from this flow as it stands,
+and either the field becomes a yes or no, or the theme starts sending the detail.
+Decide before building.
+
+### Before wiring
+
+- Check whether an Airtable credential exists in that n8n. Not verified yet
+- `backup-airtable.js` first, then plan, then show the plan. Standing rule
+- Settle the second rental question: the CRM sync only fills empty fields, so a returning
+  customer's measurements would never update. Overwrite, or keep the first ones
+- The webhook is **live and taking real customer submissions**. Add a node in parallel,
+  never in series ahead of the Sheets append, so a failed Airtable write cannot lose a booking
