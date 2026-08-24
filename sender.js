@@ -125,6 +125,30 @@ async function envoyer(msg, deps) {
   }
 }
 
+/* A qui ce message doit-il partir.
+ *
+ * Le canal decide du champ : Email prend l'email, SMS et WhatsApp prennent le telephone.
+ * Envoyer un SMS a une adresse email n'echoue pas toujours proprement chez un fournisseur,
+ * parfois il facture et jette, donc le choix se fait ici et pas au moment de l'appel.
+ *
+ * Un message mis en file par le moteur porte toujours sa location. Le lien client, lui,
+ * peut manquer si quelqu'un a saisi la ligne a la main dans Airtable : on retombe alors
+ * sur le client de la location plutot que de refuser l'envoi.
+ */
+function destinataire(comm, clients, locations) {
+  const parId = (arr, id) => (arr || []).find(x => x.id === id) || null;
+  let client = parId(clients, ((comm && comm['Client']) || [])[0]);
+  if (!client) {
+    const loc = parId(locations, ((comm && comm['Location']) || [])[0]);
+    if (loc) client = parId(clients, (loc['Client'] || [])[0]);
+  }
+  if (!client) return { client: null, adresse: null };
+  const adresse = comm['Canal'] === 'Email'
+    ? (client['Email'] || null)
+    : (client['Téléphone'] || null);
+  return { client, adresse };
+}
+
 /* Etat de l'adaptateur, pour l'afficher dans le CRM sans rien tenter. */
 function etat(env) {
   const e = env || process.env;
@@ -136,4 +160,4 @@ function etat(env) {
   return { actif, canaux };
 }
 
-module.exports = { envoyer, blocage, etat, CANAUX };
+module.exports = { envoyer, blocage, etat, destinataire, CANAUX };

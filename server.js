@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
 const { remplir, dateFr } = require('./public/rental');
+const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 
 const app = express();
 app.set('trust proxy', true); // derriere Traefik : req.ip = vraie IP client
@@ -270,6 +271,52 @@ if (Number(process.env.RELANCES_INTERVAL_MIN) > 0) {
     Number(process.env.RELANCES_INTERVAL_MIN) * 60000);
   console.log(`Relances : toutes les ${process.env.RELANCES_INTERVAL_MIN} min, mise en file uniquement.`);
 }
+
+/* ---- Envoi reel d'un message de la file ----
+ * Le moteur ci-dessus met en file. CET endpoint est le seul chemin par lequel un message
+ * peut REELLEMENT partir vers un client, et il ne se declenche qu'a la main, depuis le CRM.
+ * Rien ne l'appelle automatiquement, volontairement.
+ *
+ * Deux verrous vivent dans sender.js : ENVOI_ACTIF=1 dans .env, et le fournisseur du canal
+ * configure. Sans les deux, il repond 409 avec une raison lisible et ne touche a aucun
+ * reseau. C'est le mode normal aujourd'hui : regle de Saad du 24/08, le montage se construit,
+ * l'activation se demande.
+ */
+app.get('/api/envoi/etat', (_req, res) => res.json(etatEnvoi()));
+
+app.post('/api/envoi/:id', async (req, res) => {
+  try {
+    const [comms, clients, locations] = await Promise.all(
+      ['COMMUNICATIONS', 'CLIENTS', 'LOCATIONS'].map(listAll));
+
+    const comm = comms.find(c => c.id === req.params.id);
+    if (!comm) return res.status(404).json({ error: 'Message introuvable' });
+    // Un double clic ne doit pas envoyer deux fois le meme message a un client.
+    if (comm['Statut'] === 'Envoyé') return res.status(409).json({ error: 'Ce message est déjà marqué envoyé.' });
+
+    const canal = comm['Canal'];
+    const { client, adresse } = destinataire(comm, clients, locations);
+    if (!client) return res.status(409).json({ error: 'Aucun client rattaché à ce message.' });
+    if (!adresse) {
+      return res.status(409).json({ error: `Le client n'a pas ${canal === 'Email' ? "d'email" : 'de téléphone'} renseigné.` });
+    }
+
+    const msg = { canal, destinataire: adresse, texte: comm['Contenu'] || '', titre: comm['Titre'] || '' };
+    const raison = blocage(msg, process.env);
+    if (raison) return res.status(409).json({ error: raison, envoye: false });
+
+    const r = await envoyer(msg, {});
+    if (!r.envoye) return res.status(502).json({ error: r.raison, corps: r.corps, envoye: false });
+
+    await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('COMMUNICATIONS')}/${comm.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ fields: { 'Statut': 'Envoyé', 'Date': new Date().toISOString() }, typecast: true }),
+    });
+    res.json({ envoye: true, canal, destinataire: adresse });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
 
 app.listen(PORT, () => {
   console.log(`CRM Exoboost sur http://localhost:${PORT}`);

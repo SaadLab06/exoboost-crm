@@ -12,12 +12,25 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 
+# Garde-fou 0, avant de toucher au VPS : tout ce que server.js require doit entrer dans
+# l'IMAGE. L'etape 2b plus bas verifie le disque du VPS, ce qui ne suffit pas : un fichier
+# depose a cote mais absent du Dockerfile n'est pas dans le conteneur, et celui-ci boucle
+# sur un crash au demarrage. Cas reel du 24/08 avec sender.js.
+for f in $(grep -oE "require\('\./[^']+'\)" server.js | sed -E "s/require\('\.\/([^']+)'\)/\1/"); do
+  case "$f" in *.js) p="$f";; *) p="$f.js";; esac
+  case "$p" in
+    public/*) grep -qE '^COPY public' Dockerfile || { echo "MANQUE dans le Dockerfile : COPY public" >&2; exit 1; } ;;
+    *) grep -q "COPY .*$(basename "$p")" Dockerfile \
+         || { echo "MANQUE dans le Dockerfile : $p — ajoute-le a la ligne COPY." >&2; exit 1; } ;;
+  esac
+done
+
 stamp=$(date +%Y%m%d-%H%M)
 echo "1/4 sauvegarde de public/ sur le VPS (public.bak-$stamp)"
 ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-$stamp"
 
 echo "2/4 envoi des fichiers"
-scp -q server.js shopify-sync.js exoboost:/opt/exoboost-crm/
+scp -q server.js shopify-sync.js sender.js Dockerfile exoboost:/opt/exoboost-crm/
 # La liste est explicite, donc un nouveau fichier ne part PAS tout seul. Le 23/08,
 # rental.js et scheduler.js ont failli manquer : server.js les require au demarrage,
 # le conteneur aurait boucle sur un crash. Ajouter ici tout nouveau fichier de public/.

@@ -643,16 +643,7 @@ function openDrawer(locId) {
         <button class="btn primary" id="msg-sent">Marquer envoyé</button>
       </div>
     </section>
-    <section>
-      <h3>Communications (${comms.length})</h3>
-      ${comms.sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || '')).map(m => `
-        <div class="comm-item">
-          <div class="c-head"><span class="badge">${esc(m['Canal'] || '')}</span>
-            <span>${m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : ''}</span>
-            <span class="badge ${m['Statut'] === 'À envoyer' ? 'bplan' : ''}">${esc(m['Statut'] || '')}</span></div>
-          <div>${esc(m['Contenu'] || m['Titre'] || '')}</div>
-        </div>`).join('') || '<div class="r-sub">Aucune pour l\'instant.</div>'}
-    </section>
+    <section id="comms-slot"></section>
     <section>
       <h3>Contrôles liés (${controles.length})</h3>
       ${controles.map(k => `
@@ -664,6 +655,7 @@ function openDrawer(locId) {
   // La chronologie est construite en DOM, pas par template : elle affiche des titres de
   // messages et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
   remplirChrono($('#chrono-slot'), loc);
+  remplirComms($('#comms-slot'), comms);
 
   // Compteur SMS : seul ce canal est segmente et facture au segment. Email et WhatsApp
   // n'ont pas de limite comparable, afficher un compteur la-bas serait du bruit.
@@ -808,6 +800,72 @@ function openDrawer(locId) {
 }
 
 function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
+
+/* Etat de l'adaptateur d'envoi, demande une seule fois et garde. Il ne change pas en
+ * cours de session : il depend de .env, qui demande un redemarrage du serveur. */
+let etatEnvoi = null;
+async function chargerEtatEnvoi() {
+  if (etatEnvoi) return etatEnvoi;
+  try { etatEnvoi = await api('/api/envoi/etat'); }
+  catch (e) { etatEnvoi = { actif: false, canaux: {}, erreur: e.message }; }
+  return etatEnvoi;
+}
+
+/* Liste des communications d'une location, avec le bouton d'envoi reel.
+ *
+ * Le bouton n'apparait QUE sur un message en « À envoyer », et il reste desactive tant
+ * que l'adaptateur est coupe. C'est voulu : l'envoi vers un client attend l'accord de
+ * Saad, et un bouton grise qui dit pourquoi vaut mieux qu'un bouton absent, sinon
+ * personne ne sait que la machinerie existe.
+ */
+function remplirComms(slot, comms) {
+  if (!slot) return;
+  const tries = comms.slice().sort((a, b) => String(b['Date'] || '').localeCompare(String(a['Date'] || '')));
+
+  const ligne = (m) => {
+    const enFile = m['Statut'] === 'À envoyer';
+    const bouton = enFile ? el('button', { class: 'btn', text: 'Envoyer maintenant' }) : null;
+    if (bouton) {
+      const canalOk = etatEnvoi && etatEnvoi.canaux && etatEnvoi.canaux[m['Canal']] === 'pret';
+      if (!canalOk) {
+        bouton.disabled = true;
+        bouton.title = etatEnvoi && etatEnvoi.canaux
+          ? `${m['Canal']} : ${etatEnvoi.canaux[m['Canal']] || 'canal inconnu'}`
+          : "envoi coupé";
+      }
+      bouton.addEventListener('click', async () => {
+        bouton.disabled = true;
+        try {
+          const r = await api(`/api/envoi/${m.id}`, { method: 'POST' });
+          toast(`Envoyé en ${r.canal} à ${r.destinataire}.`);
+          await load();
+          openDrawer((m['Location'] || [])[0]);
+        } catch (e) {
+          bouton.disabled = false;
+          toast(`Non envoyé : ${e.message}`);
+        }
+      });
+    }
+    return el('div', { class: 'comm-item' },
+      el('div', { class: 'c-head' },
+        el('span', { class: 'badge', text: m['Canal'] || '' }),
+        el('span', { text: m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : '' }),
+        el('span', { class: 'badge' + (enFile ? ' bplan' : ''), text: m['Statut'] || '' }),
+        bouton),
+      el('div', { text: m['Contenu'] || m['Titre'] || '' }));
+  };
+
+  const rendu = () => slot.replaceChildren(
+    el('h3', { text: `Communications (${tries.length})` }),
+    etatEnvoi && !etatEnvoi.actif && tries.some(m => m['Statut'] === 'À envoyer')
+      ? el('div', { class: 'r-sub', text: "Envoi coupé : les messages restent en file jusqu'à activation." })
+      : null,
+    tries.length ? tries.map(ligne) : el('div', { class: 'r-sub', text: "Aucune pour l'instant." }));
+
+  rendu();
+  // L'etat arrive apres coup : on redessine plutot que de bloquer l'ouverture du panneau.
+  chargerEtatEnvoi().then(rendu);
+}
 
 /* Chronologie du panneau location. Construite en DOM : elle affiche des titres de messages
  * et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.

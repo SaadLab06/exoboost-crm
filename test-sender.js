@@ -10,7 +10,7 @@
  */
 'use strict';
 const assert = require('assert');
-const { envoyer, blocage, etat } = require('./sender.js');
+const { envoyer, blocage, etat, destinataire } = require('./sender.js');
 
 let ok = 0;
 const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
@@ -117,6 +117,31 @@ console.log('# le verrou : rien ne part par defaut');
   check('les deux verrous leves, WhatsApp est pret', e.actif === true && e.canaux.WhatsApp === 'pret');
 
   check('blocage() repond sans rien envoyer', blocage(MSG, {}) !== null && blocage(MSG, ENV_WA) === null);
+
+  console.log('');
+  console.log('# a qui le message part');
+
+  const CL = { id: 'recC', 'Nom': 'Dupont', 'Email': 'a@b.fr', 'Téléphone': '33612345678' };
+  const LOC = { id: 'recL', 'Client': ['recC'] };
+
+  check('un SMS part au telephone',
+    destinataire({ 'Canal': 'SMS', 'Client': ['recC'] }, [CL], []).adresse === '33612345678');
+  check('un WhatsApp part au telephone',
+    destinataire({ 'Canal': 'WhatsApp', 'Client': ['recC'] }, [CL], []).adresse === '33612345678');
+  // Un fournisseur SMS a qui on donne une adresse email ne rate pas toujours proprement :
+  // certains facturent le message et le jettent. Le choix du champ se fait donc ici.
+  check('un Email part a l email',
+    destinataire({ 'Canal': 'Email', 'Client': ['recC'] }, [CL], []).adresse === 'a@b.fr');
+
+  // Une ligne saisie a la main dans Airtable peut n avoir que la location.
+  check('sans lien client, on retombe sur le client de la location',
+    destinataire({ 'Canal': 'SMS', 'Location': ['recL'] }, [CL], [LOC]).adresse === '33612345678');
+  check('sans client ni location, pas de destinataire',
+    destinataire({ 'Canal': 'SMS' }, [CL], [LOC]).client === null);
+  check('un client sans telephone ne donne pas d adresse',
+    destinataire({ 'Canal': 'SMS', 'Client': ['recC'] }, [{ id: 'recC', 'Email': 'a@b.fr' }], []).adresse === null);
+  check('un client sans email ne donne pas d adresse pour un Email',
+    destinataire({ 'Canal': 'Email', 'Client': ['recC'] }, [{ id: 'recC', 'Téléphone': '336' }], []).adresse === null);
 
   console.log('');
   console.log(ok + ' verifications OK. Aucun octet n a quitte la machine.');
