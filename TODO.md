@@ -5,6 +5,10 @@ n8n instance and the code in production (`ca49778`). Nothing here is inferred fr
 documentation: every line was checked in the data. Section D holds Lukas's answers
 of 23 August, section E the n8n findings of 24 August.
 
+**Build day of 24 August: packages 1, 2, 3, 4, 5 and 6 are closed on the code side.**
+15 test suites green. What remains is listed in section F: five decisions, none of
+them code, plus the deploy.
+
 See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 `docs/sources/` for Lukas's own process documents (message bodies, triggers, open legal points).
 
@@ -12,20 +16,16 @@ See `CHECKPOINT.md` for what to do next, `HANDOFF.md` for context and traps,
 
 ## 0. The gap between built and working
 
-**19 commits are written, tested and shipped nowhere.** Production still runs
-`ca497787`, tag `deploy-20260822-1123`. GitHub was equally behind until 24 August,
-now pushed. Ten test suites pass locally, `test-write.js` excluded because it writes
-to the live base.
+**Everything built is on GitHub. Nothing is in front of Lukas.** Production still runs
+`ca497787`, tag `deploy-20260822-1123`, frozen since 22 August. The 24 August build day
+added six more commits on top of the nineteen that were already waiting.
 
-Invisible to Lukas until a deploy happens:
+Blocked only by **B5**, your eyeball on the screen. Nothing technical stands in the way.
+**This is the single highest value action on the list**, and it has been true all day.
 
-- computed fleet status everywhere, manual entry removed (`de96de1`)
-- unsigned contract badge and its filter in Planning (`b946e94`)
-- the 21 Email and WhatsApp templates seeded into Airtable, GSM segment counter (`1f9cc33`)
-- the relance queue engine, `rental.js` and `scheduler.js` (`ba03d88`, `f0dce3d`)
-
-Blocked only by B5, your eyeball on the Parc and Planning tabs. Nothing technical
-stands in the way. **This is the highest value action on the list.**
+The VPS was unreachable for several hours on 24 August, from this machine and from a
+coworker's, then came back. Cause never established. If it recurs, the diagnosis is in
+`CHECKPOINT.md`.
 
 ---
 
@@ -76,7 +76,7 @@ number into the CRM. No field and no workflow exists for it yet.
 | ~~B3~~ | ~~Authorise the n8n MCP `srv1048592`~~ | **No longer a blocker, 24/08.** The MCP still cannot be authorised in a non interactive session, and the one that does answer (`n8n-mcp`) is still the wrong instance, 17 personal and ExoWatch workflows, no rent webhook. But the right instance is the container `root-n8n-1` on the VPS we already have root SSH on. `docker exec root-n8n-1 n8n list:workflow` and `export:workflow` both work. See section E |
 | B4 | Assign a machine to the rentals that have none | **Data received 23/08**, Lukas's notebook photo, transcribed to `docs/sources/lukas-notebook-19aug.md`. 3 assignments legible, the rest need him to confirm. Snapshot is dated 19/08, so it is 4 days stale |
 | B5 | Approve the visual result before each deploy | Standing rule, not a one off task |
-| B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. **Package 5 cannot start without this.** Nobody had flagged it before 23/08 |
+| B6 | **Add write scopes to the Shopify app** (`write_orders`) | The app is `read_orders` + `read_customers` only. Package 5's code is **written and tested** as of 24/08 (`shopify-write.js`), but it has never run against Shopify and cannot until this scope exists. It is deliberately wired to nothing |
 | B8 | **Go 1 is unexplained.** No rental, no incident, no notebook entry, yet stored as `En location`. The only one of the four drifting devices nothing accounts for | Needs you or Lukas to say what happened to it |
 | ~~B9~~ | ~~The machine suggester can offer a broken device~~ | **Fixed 23/08** `1f9cc33`. `suggestMachine` now excludes both `Vendu` and `SAV / Réparation` |
 | B7 | **Log Go 2's battery fault as an incident** | The notebook records a battery problem. `CONTROLES ENTRETIENS` has 1 row total and none of it covers Go 2. A device held back by hardware is invisible to a status calculation that reads only rentals and incidents |
@@ -94,14 +94,15 @@ number into the CRM. No field and no workflow exists for it yet.
 - [x] Missing fields: first name, replacement value, proposed amount, approved amount, approved by, approval date, incident resolution
 - [x] **Computed fleet status** from paid rentals + the incident register. Must also read `Issue`: without it a machine sold to a customer comes back as Available on the next sync
 - [x] **Signature badge + "unsigned" filter** in Planning. Done 23/08 `b946e94`. 8 of 11 rentals carry it, the 3 others are closed. None has ever been signed
-- [ ] Device intake questionnaire on the Parc tab, reusing the 7 existing categories
+- [x] **Device intake questionnaire** on the Parc tab, done 24/08. In the machine panel rather than the Entretien tab: a control happens with the device in hand, so the machine and the rental to attach it to are already known. Shares `controleFields()` with the Entretien tab
 - [ ] ~~Damage picker~~ — **dropped for now**, Lukas deferred the whole damage branch 23/08
 
 ### Package 2 — Pipeline, milestone half
-- [ ] Timeline derived from the date fields that already exist, no event table
-- [ ] Card: last action + date, and anything pending in the alert colour
-- [ ] Panel: full chronological timeline
-- Works immediately on historical rentals, unlike an event table
+- [x] Timeline derived from the date fields that already exist, no event table. Done 24/08
+- [x] Card: last action + date, and anything pending in the alert colour. A future milestone is never the "last action"
+- [x] Panel: full chronological timeline, with an "aujourd'hui" line between past and upcoming
+- Verified on the real base: 11 rentals, 0 without events. An event table would have been empty for all of them
+- Two rules tightened by the real data: overdue only counts from J+1 (a rental ending today is not late), and the signature stops being claimed once the device is back
 
 ### Package 3 — Send engine (keystone, unblocks 11 of 20 tasks)
 - [x] **Periodic worker** done 23/08 `ba03d88`. It QUEUES, it does not send. `RELANCES_INTERVAL_MIN` in `.env`, off by default. `POST /api/relances?dry=1` shows what a pass would propose without writing
@@ -112,26 +113,49 @@ number into the CRM. No field and no workflow exists for it yet.
 - [x] Measured 23/08. **10 of the 11 SMS exceed one segment**, against Lukas's own V11 rule. `SMS 2 - Invitation signature` is worse: an `ê` and a `ç` push it to UCS-2, so 133 characters cost 2 segments instead of 1. Rewriting is Lukas's call, the texts are his
 
 ### Package 4 — Pipeline, message half
-- [ ] Render `COMMUNICATIONS` rows in the timeline. Nearly free once package 3 exists
+- [x] Render `COMMUNICATIONS` rows in the timeline. Done 24/08, together with package 2: it is the same list, there was no reason to wait
 
-### Package 5 — Shopify writes (blocked on write scopes, see B6)
-- [ ] Deposit refund, full and partial
-- [ ] **Payment link first, deposit second.** Lukas decided the order on 23/08: send a Shopify
-  draft-order invoice for what is owed, and only take it from the deposit if the customer does
-  not pay the link. Not the other way round
-- [ ] Cap check: the deposit bounds what can ever be recovered without the customer acting.
-  Anything above it has no fallback at all, the link is the only route
+### Package 5 — Shopify writes (code done 24/08, **never executed**, see B6)
+- [x] **What is owed**, in `rental.js`: `montantDu`, `plafond`, `planRecuperation`. Shown in the
+  rental panel. On the real base, 1 rental of 11 needs regularising, #1009, 200 € of late fee
+  with the deposit already fully refunded, so no recourse at all
+- [x] **Payment link first, deposit second**, Lukas's order of 23/08, encoded as ordered steps and
+  locked by a test. Reversing it would empty the deposit of people who would simply have paid
+- [x] **Cap check.** The deposit bounds what can be recovered without the customer acting. Above
+  it the note says so explicitly, because that is the real limit of the whole mechanism
+- [x] `shopify-write.js`: draft-order payment link, and deposit refund. GraphQL shapes verified by
+  introspecting the live API in 2026-07, not copied from docs. Two locks like `sender.js`
+- [ ] **Run it once against Shopify.** Impossible without B6. The tests lock the request sent, never
+  the response, because no response has ever been observed. Redo a real pass the day the scope exists
 - [ ] ~~Damage retention~~ — deferred with A1
 
+**A bug worth remembering.** The first version compared the rent to `Prix total`. On all eleven
+rentals `Prix total` = `Prix location` + `Caution`, so it contains the deposit, which is not rent.
+It reported a 600 € overpayment on every single rental. The unit test passed, because its fixture
+used `Prix total` = `Prix location`, which never happens. The fixtures are now real figures from
+the base, with a comment forbidding a return to invented ones. **The real data found this, not
+the tests.**
+
 ### Package 6 — Chronopost (off the critical path, see the note in section A)
-- [ ] Poll La Poste Suivi v2 for shipped rentals, fire steps 5 and 7
-- [ ] A field for the **return** label tracking number, plus how it gets entered
+- [x] `suivi.js`, La Poste Suivi v2. Read-only API, it contacts no customer, so the only lock is
+  the key. Done 24/08. A 404 means "this number is not known yet", normal in the hours after a
+  drop-off, and it must never read as "returned": that would silence the late sequence on a
+  rental still sitting at the customer's. Tested, along with 500 and an unreachable carrier
+- [ ] **Get a `LAPOSTE_KEY`.** Self-serve signup, free tier, `developer.laposte.fr`. See F3
+- [ ] **A field for the return tracking number, plus how it gets entered.** The blind spot.
+  `aInterroger()` will never return anything for a return leg while `N° suivi retour` is empty,
+  and nothing fills it: return labels are made by hand in the Chronopost portal. Somebody has to
+  type that number in, or nothing about returns is ever tracked
 - [ ] Relay point search and label generation, only if labels stop being made by hand
 
-### Package 7 — The rest
-- [ ] Electronic signature (Lukas confirmed unsigned does not matter, so low priority)
+### Package 7 — The rest, deliberately not built
+- [ ] Electronic signature. Lukas confirmed unsigned does not matter to him. The CRM already makes
+  it **visible**, which was the actual goal: 8 of 11 rentals carry the badge, none has ever been signed
 - [ ] Invoices, inbound mail
-- [ ] Self-serve extension payment link (Lukas: light version first, take it from the deposit)
+- [ ] Self-serve extension payment link. Lukas: light version first
+- **Not started on purpose**, and this is a decision rather than an omission. Lukas's instruction of
+  23/08 was to build only what actually happens. None of these three has ever happened once in
+  eleven rentals. Building them now would be exactly the speculative work he asked us to skip
 
 ---
 
@@ -181,6 +205,77 @@ nobody mistakes one for a real serial: no plausible-looking strings.
 - **#1014 "Unfulfilled"** — false alarm. **Every** order in the store is Unfulfilled, including closed rentals. Shopify's fulfilment status is simply not used
 
 ---
+
+
+---
+
+## F. All that is left, and none of it is code
+
+Packages 1 to 6 are closed on the code side. 15 test suites green. Everything below is a
+decision, a signup, or a click. They are independent: none blocks another.
+
+### F1 — Look at the screen, then deploy (B5)
+
+The only thing standing between six weeks of work and Lukas seeing it.
+
+```bash
+node server.js
+```
+
+Open `http://localhost:3010`, log in, and check what changed since 22 August:
+
+- **Parc**: statuses computed, the manual dropdown gone, and a new "Nouveau contrôle" block
+  in the machine panel
+- **Planning**: unsigned contract badge and its filter
+- **Pipeline**: every card now shows its last real action and, in orange, what is waiting
+- **A rental panel**: the "Chronologie" section, and "Reste à régulariser" on #1009
+
+Then `./deploy.sh`. It refuses a dirty tree, backs up `public/` on the VPS, checks that every
+`require` of `server.js` is both in the image and on the VPS, rebuilds and tags.
+
+### F2 — Choose an email and SMS provider
+
+WhatsApp needs nothing: an Evolution API instance already runs on the same VPS and the n8n
+rent workflow already posts to it. Fill `WHATSAPP_URL`, `WHATSAPP_INSTANCE`, `WHATSAPP_KEY`.
+
+Email and SMS have no provider. Both adapters expect a REST endpoint taking a JSON POST with a
+bearer token, which covers most of them, but the shapes must be checked against whatever gets
+chosen. **Naming a provider is the whole task**; the wiring is an hour.
+
+### F3 — Get a La Poste API key
+
+Free tier, self-serve, `developer.laposte.fr`. One value into `LAPOSTE_KEY`. Not urgent, package 6
+is off the critical path.
+
+### F4 — Add `write_orders` to the Shopify app (B6)
+
+Until then package 5 is code nobody has ever run. Also worth doing once the scope exists: a single
+real payment link on a test order, to confirm the request shape observation-free tests could not.
+
+### F5 — Two eligibility decisions, then the n8n wiring (section E)
+
+- **`Contre-indications` is not in the theme payload at all**, only the boolean
+  `eligibilityDeclarationAccepted`. Either the field becomes a yes/no, or the theme starts
+  sending the detail. This changes what gets built, so it comes first
+- **On a returning customer's second rental, do the measurements overwrite or stay?** The sync
+  only fills empty fields today, so they would never update
+
+### F6 — The data, in Airtable and Shopify
+
+Not code, and it is what makes the CRM tell the truth:
+
+- 7 rentals of 11 still have no machine, so conflict detection cannot work (B4)
+- Go 1 is stored as `En location` with nothing explaining it (B8)
+- Go 2's battery fault is in the notebook and in no incident (B7)
+- The duplicate Shopify customer `10251746836643` is still there (B1)
+- Theme blocked slots are still empty, so the site would accept one booking too many (B2)
+- The review link, and whether the 10 oversized SMS get rewritten, are Lukas's calls (A6)
+
+### One operational warning before F2
+
+`POST /api/relances?dry=1` on the real base today returns **32 messages due**. That is the backlog
+from overdue rentals. The day sending is switched on, 32 messages queue at once. They still need a
+human to release each one, so nothing escapes by itself, but do not discover that number on the day.
 
 ## E. The n8n instance, opened 24 August
 

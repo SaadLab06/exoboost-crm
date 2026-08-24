@@ -41,7 +41,10 @@ Si SSH crie que la clé a changé, vérifier via la **Web console Hostinger**
 ## 3. Déploiement — le piège principal
 
 **`/opt/exoboost-crm` sur le VPS n'est PAS un dépôt git.** Il a été déposé par SFTP. `git pull` n'y
-fonctionne pas. Le Dockerfile ne copie que `package*.json`, `server.js`, `shopify-sync.js` et `public/`.
+fonctionne pas. Le Dockerfile ne copie qu'une liste explicite : `package*.json`, `server.js`,
+`shopify-sync.js`, `sender.js` et `public/`. **Tout fichier require par `server.js` doit y figurer**,
+sinon le conteneur boucle sur un crash au démarrage. Un garde-fou 0 dans `deploy.sh` le vérifie
+depuis le 24/08, avant même de toucher au VPS.
 
 **Déployer = `./deploy.sh`, jamais un scp à la main.** Exigé par l'utilisateur le 22/08 après un
 déploiement raté. Le script refuse un arbre git sale, sauvegarde `public/` sur le VPS, envoie les
@@ -278,6 +281,45 @@ meme ajouter tout nouveau fichier a la ligne scp.**
 422 qui parle a tort de changement de type, meme en renvoyant les choix existants avec
 leur id et leur couleur. La voie qui marche est `typecast: true` a l'ecriture d'un
 enregistrement : Airtable cree l'option manquante. Voir `seed-modeles.js`.
+
+---
+
+## 8quinquies. Ce qui a ete construit le 24/08
+
+Six commits. Les paquets 1 a 6 sont clos cote code, le 7 volontairement pas commence.
+15 suites de tests. Detail dans `TODO.md`, ce qui reste est en section F.
+
+**Trois modules coupes par defaut, tous sur le meme modele : deux verrous, transport
+injectable, et des tests qui ne laissent sortir aucun octet.**
+
+- `sender.js` — envoi email, SMS, WhatsApp. `ENVOI_ACTIF=1` plus un fournisseur configure.
+  WhatsApp n'a besoin d'aucune inscription, l'Evolution API du VPS sert deja au workflow n8n
+- `shopify-write.js` — lien de paiement et remboursement de caution. `SHOPIFY_ECRITURE=1`
+  plus le scope `write_orders`, que l'app n'a pas. **Jamais execute contre Shopify.**
+  Formes GraphQL verifiees par introspection de la vraie API, pas recopiees d'une doc
+- `suivi.js` — La Poste Suivi v2. Lecture seule, donc un seul verrou, la cle
+
+**Deux bugs trouves par les VRAIES DONNEES, pas par les tests.** C'est la lecon du jour :
+les suites passaient au vert dans les deux cas.
+
+1. La regularisation comparait le loyer a `Prix total`. Or `Prix total` = `Prix location` +
+   `Caution` sur les onze locations. Elle annoncait un trop-percu de 600 euros sur chacune.
+   Le test passait parce que sa location fictive portait `Prix total` = `Prix location`, ce
+   qui n'arrive jamais. **Les fixtures des tests d'argent sont maintenant de vrais chiffres.**
+2. La chronologie declarait #1017 « echeance depassee » le jour meme de sa fin, alors que le
+   planificateur ne relance qu'a J+1, et reclamait encore la signature de #1005, rendue
+   depuis six jours.
+
+**Piege de deploiement evite.** `server.js` require `sender.js`, que le Dockerfile ne copiait
+pas : le conteneur aurait boucle sur un crash, exactement le cas `rental.js` du 23/08.
+L'etape 2b de `deploy.sh` ne l'aurait pas vu, elle verifie le disque du VPS et pas l'image.
+Un garde-fou 0 compare desormais les `require` de `server.js` a la ligne `COPY` du Dockerfile,
+avant tout acces au VPS. Le Dockerfile part aussi au scp, sinon le rebuild utilise l'ancien.
+
+**`rental.js` a grossi et c'est voulu.** Il porte maintenant la signature, la chronologie, ce
+qui attend quelqu'un, et la regularisation. Chaque montee a la meme raison : la regle etait
+coincee dans `app.js` alors que le serveur en avait besoin. `PAIEMENTS_VALIDES` y est monte
+aussi, `scheduler.js` le lit au lieu d'en garder une copie.
 
 ---
 

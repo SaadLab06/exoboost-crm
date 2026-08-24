@@ -1,7 +1,7 @@
-# Checkpoint — 24 August 2026
+# Checkpoint — 24 August 2026, end of build day
 
 Where things stand, what was verified, and what to do next in order.
-See `TODO.md` for the full list, `HANDOFF.md` for context.
+See `TODO.md` section F for the complete remaining list, `HANDOFF.md` for context and traps.
 
 ---
 
@@ -10,30 +10,33 @@ See `TODO.md` for the full list, `HANDOFF.md` for context.
 | | |
 |---|---|
 | Production | `ca49778`, tag `deploy-20260822-1123`. **Unchanged since 22 August** |
-| GitHub | up to date as of 24 August, 19 commits pushed |
-| Local | **19 commits ahead of production**, tree clean |
-| Airtable | 12 fields added, populated, verified against Shopify. 21 message templates seeded |
-| Tests | **10 suites green** on 24 August. `test-write.js` skipped, it writes to the live base |
-| n8n | production instance opened over SSH on 24 August, see `TODO.md` section E |
-
-Package 1 is done except the device intake questionnaire. Package 3 is done except
-the sending provider. Everything since 22 August exists only on this machine and on
-GitHub, not in front of Lukas.
-
----
+| GitHub | up to date, 25 commits ahead of production |
+| Tests | **15 suites green**. `test-write.js` excluded, it writes to the live base |
+| Packages | 1, 2, 3, 4, 5 and 6 closed on the code side. 7 deliberately not built |
+| Sending | built, **off**. Two locks, `ENVOI_ACTIF` absent and no provider configured |
+| Shopify writes | built, **never executed**. Needs `write_orders` |
 
 ## 2. What now blocks deployment
 
-Nothing technical. **Only B5, your look at the screen.** The fleet status
-inconsistency described below was settled on 23 August by `de96de1`, option A: every
-read goes through `statutCalcule()` and the manual dropdown is gone. The writeback
-was dropped on purpose, the server never touches FLOTTE so it would have meant a
-second copy of the calculation.
+Nothing technical. **Only B5, your look at the screen.** See `TODO.md` F1 for exactly what
+to look at.
 
-The per-device reconciliation against Lukas's notebook is still worth doing, and
-B7 and B8 in `TODO.md` carry what is left of it.
+## 2ter. The VPS outage of 24 August
 
-The original analysis is kept below for the record.
+Unreachable for several hours on ports 22, 80, 443 and ICMP, from this machine and from a
+coworker's, then back. **Cause never established.** Nothing was changed on the VPS all day.
+
+If it happens again, the fast diagnosis:
+
+- `ssh -T git@github.com` answering anything, including `Permission denied`, proves your own
+  outbound port 22 works and the problem is the server
+- `Connection timed out` is silence, meaning powered off, suspended, or firewalled.
+  `Connection refused` would be different, it means alive with nothing listening
+- Check the state word in hPanel: Running, Stopped, Suspended. A restart only helps for the
+  first two
+- The Browser terminal in hPanel does not use port 22 and works when SSH is dead
+- Before rebooting, `dmesg -T | grep -i oom` and `iptables -L INPUT -n`, because a reboot
+  wipes the evidence and a firewall rule saved to disk survives it
 
 ---
 
@@ -94,84 +97,12 @@ both. Do the per-device reconciliation first either way.
 
 ## 3. What to do, in order
 
-### Step 1 — Look at 19 commits' worth of changes locally, then deploy
+**The list lives in `TODO.md` section F**, and only there. Keeping a second copy here is
+how the two drift apart, which is the mistake this project avoids everywhere else.
 
-```bash
-cd /e/Saad/shopify/crm-exoboost && node server.js
-```
-
-Open `http://localhost:3010`, log in, and check the four things that changed
-since the last deploy:
-
-- **Parc**: statuses are now computed. The manual dropdown in the machine panel is gone
-- **Planning**: an unsigned contract badge, plus a filter for it. 8 of 11 rentals carry it
-- **Message block**: 21 templates instead of 11, and a GSM segment counter under the SMS text
-- Nothing else should look different
-
-This is the whole of B5. Once you approve, step 6 ships it.
-
-### Step 2 — Delete the duplicate Shopify customer
-
-Still present, verified today.
-
-- Delete: `10251746836643` — Francois Collardey, **0 orders**
-- Keep: `10236989669539` — Francois Collardey, **1 order**
-
-Shopify admin > Customers > search "collardey".
-Only once François confirms he can see his order.
-
-### Step 3 — Assign the missing machines
-
-**7 rentals out of 11 have no machine.** Without this the planning cannot detect
-conflicts, and the computed fleet status stays wrong for those machines.
-This is the biggest data quality win available right now.
-
-In the CRM, Planning or Pipeline tab, open each rental with no machine.
-The CRM already suggests a free machine of the right model.
-
-### Step 4 — ~~Send Lukas the questions~~ ANSWERED 23/08
-
-He deferred the damage schedule, replacement values, A7 and A8 as a block: build
-only what actually happens. He set the late-fee order as payment link first,
-deposit as fallback. He wants fake serial numbers for now, and Gauthier rewrites
-the contract once at the end. See `TODO.md` section D. The original text below is
-kept for the record.
-
-### Step 4 (original) — Send Lukas the questions
-
-Four answers unblock the rest. The first two are isolated in the code so they
-can be changed in one line.
-
-1. Is `SAV / Réparation` the "out of service" status? The fleet has no
-   "Hors service" value. And which incidents trigger it, any open one or only
-   certain types?
-2. Does a partial refund count as paid? I assumed yes, because **#1009 is in
-   that state and its rental genuinely happened**.
-3. The damage schedule and the replacement value per model. Blocks steps 8, 9
-   and 10 entirely.
-4. User accounts for retention approval. Today there is a single shared
-   password, so nothing can be addressed to a person.
-
-Also worth reminding him: postponing the branches to V12 does not mean deleting
-the `Issue` field. The fleet status reads it, otherwise a machine sold to a
-customer comes back as Available on the next sync.
-
-### Step 5 — Ask Karol for the Chronopost access
-
-Which APIs exactly (label, relay point search, tracking), push or poll tracking,
-and whether there is a test environment. Label generation and tracking are often
-two separate contracts.
-
-### Step 6 — Deploy, only after step 1
-
-```bash
-cd /e/Saad/shopify/crm-exoboost && ./deploy.sh
-```
-
-The script refuses a dirty tree, backs up `public/` on the VPS, uploads,
-rebuilds, and lays down a tag. Rollback: restore the latest `public.bak-*`.
-
-**Never deploy a visual change without looking at it in step 1 first.**
+In short: F1 look at the screen then deploy, F2 pick an email and SMS provider, F3 a La Poste
+key, F4 the `write_orders` scope, F5 two eligibility decisions, F6 the data in the admins.
+They are independent, none blocks another, and F1 is worth more than the rest put together.
 
 ---
 
