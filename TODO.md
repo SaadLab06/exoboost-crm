@@ -161,6 +161,19 @@ the tests.**
 
 ## D. Settled, off the list
 
+### Lukas, 24 August — no automatic SMS
+
+Verbatim: *« don't send any automatic sms for now. »*
+
+Confirms the design rather than changing it. The engine queues and never sends, `ENVOI_ACTIF` is
+absent from `.env`, and no provider is configured. Nothing to build, nothing to undo.
+
+**What it removes from the critical path:** choosing an email and SMS provider (F2), and with it
+the only remaining item of package 3. The adapters stay written and tested, switched off.
+
+**What it does NOT remove:** the backlog problem in F7. The day sending is enabled, 32 messages
+are still waiting, 11 of them for one customer. Parking the decision does not park the trap.
+
 ### Lukas, 23 August — build the happy path only
 
 Verbatim: *"lets put it on second part, dont do it for now because all rentals went fine … only
@@ -214,33 +227,41 @@ nobody mistakes one for a real serial: no plausible-looking strings.
 Packages 1 to 6 are closed on the code side. 16 test suites green. Everything below is a
 decision, a signup, or a click. They are independent: none blocks another.
 
-### F1 — Look at the screen, then deploy (B5)
+**Only F1 is live.** F2 is parked by Lukas's decision of 24/08, F3 to F7 sit behind it.
 
-The only thing standing between six weeks of work and Lukas seeing it.
+### F1 — Deploy
+
+**The visual check is DONE.** Saad went through Parc, Planning, a Pipeline card and rental #1009
+on 24 August and raised nothing. B5 is satisfied for this batch.
+
+**What is left is the deploy itself**, and it still needs Saad's explicit word, because touching
+the VPS is a separate approval from approving the visuals (rule of 24/08).
 
 ```bash
-node server.js
+cd /e/Saad/shopify/crm-exoboost && ./deploy.sh
 ```
 
-Open `http://localhost:3010`, log in, and check what changed since 22 August:
+The script refuses a dirty tree, backs up `public/` on the VPS, checks that every `require` of
+`server.js` is both in the image and on the VPS, rebuilds and lays a tag. Rollback: restore the
+latest `public.bak-*`.
 
-- **Parc**: statuses computed, the manual dropdown gone, and a new "Nouveau contrôle" block
-  in the machine panel
-- **Planning**: unsigned contract badge and its filter
-- **Pipeline**: every card now shows its last real action and, in orange, what is waiting
-- **A rental panel**: the "Chronologie" section, and "Reste à régulariser" on #1009
+**33 commits are waiting.** Production is `ca49778`, 22 August. Nothing built since is visible
+to Lukas.
 
-Then `./deploy.sh`. It refuses a dirty tree, backs up `public/` on the VPS, checks that every
-`require` of `server.js` is both in the image and on the VPS, rebuilds and tags.
+### F2 — Providers: prepare only, decide later
 
-### F2 — Choose an email and SMS provider
+**Lukas, 24 August, verbatim: « don't send any automatic sms for now. »**
 
-WhatsApp needs nothing: an Evolution API instance already runs on the same VPS and the n8n
-rent workflow already posts to it. Fill `WHATSAPP_URL`, `WHATSAPP_INSTANCE`, `WHATSAPP_KEY`.
+That settles it. No automatic sending, SMS first among them. The engine already ships switched
+off behind two locks, so this decision costs nothing to honour: it is the state the code is in.
 
-Email and SMS have no provider. Both adapters expect a REST endpoint taking a JSON POST with a
-bearer token, which covers most of them, but the shapes must be checked against whatever gets
-chosen. **Naming a provider is the whole task**; the wiring is an hour.
+**Off the critical path.** Do not sign up for anything, do not fill `.env`. The adapters exist and
+wait. When the day comes, the work is naming a provider and filling three variables, an hour at most.
+
+WhatsApp needs no signup either way, the Evolution API on the same VPS already serves the n8n rent
+workflow. Also parked.
+
+**Do not switch anything on without re-reading F7 first**, the backlog is the trap, not the plumbing.
 
 ### F3 — Get a La Poste API key
 

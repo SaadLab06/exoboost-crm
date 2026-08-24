@@ -349,6 +349,18 @@ aussi, `scheduler.js` le lit au lieu d'en garder une copie.
 
 ## 9. Attentes de l'utilisateur
 
+### Décision de Lukas, 24/08 : aucun SMS automatique
+
+Mot pour mot : *« don't send any automatic sms for now. »*
+
+Cela confirme le montage au lieu de le changer : le moteur met en file et n'envoie rien,
+`ENVOI_ACTIF` est absent de `.env`, aucun fournisseur n'est configuré. **Ne pas relancer le sujet
+du choix d'un fournisseur email ou SMS**, il est explicitement repoussé. Les adaptateurs restent
+écrits et testés, coupés.
+
+Attention : cela ne règle pas le piège du backlog. Voir `TODO.md` F7, 32 messages attendent,
+dont 11 pour un seul client.
+
 ### Règle absolue, posée le 24/08 : ne rien changer sur le VPS sans accord
 
 **Lecture seule tant que Saad n'a pas donné son accord.** `ssh exoboost` pour lire, oui :
