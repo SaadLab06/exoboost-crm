@@ -1003,6 +1003,67 @@ function renderParc() {
   $('#parc-table').replaceChildren(el('thead', {}, head), el('tbody', {}, rows.length ? rows : empty));
 }
 
+/* Questionnaire de contrôle, dans la fiche machine.
+ *
+ * Pourquoi ici alors que l'onglet Entretien fait deja la meme saisie : l'onglet part d'un
+ * formulaire vide ou il faut retrouver la machine dans une liste. Le controle se fait
+ * l'appareil en main, en regardant sa fiche. La machine, et la location a laquelle le
+ * rattacher, sont deja connues a cet endroit, donc rien a rechercher et rien a se tromper.
+ *
+ * Les sept categories viennent de CHECKLIST, la meme constante que l'onglet Entretien.
+ * L'ecriture passe par controleFields(), la meme fonction. */
+function controleSection(m, locs) {
+  const type = el('select', {}, ENT_TYPES.map(t => el('option', { text: t, selected: t === 'Contrôle retour' })));
+  const date = el('input', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+  const par = el('input', { type: 'text' });
+  const statut = el('select', {}, ENT_STATUTS.map(s => el('option', { text: s })));
+  // La location la plus recente de cette machine est proposee d'office : un controle
+  // retour concerne presque toujours celle qui vient de finir.
+  const loc = el('select', {},
+    el('option', { value: '', text: '(aucune)' }),
+    locs.map((l, i) => el('option', { value: l.id, text: l['Référence'] || l.id, selected: i === 0 })));
+  const description = el('textarea', {});
+  const cout = el('input', { type: 'number', step: '0.01' });
+
+  const champs = {};
+  const lignes = Object.keys(CHECKLIST).map(nom => {
+    champs[nom] = el('textarea', {});
+    return field(nom, champs[nom]);
+  });
+
+  const bouton = el('button', { class: 'btn primary', text: 'Enregistrer le contrôle' });
+  bouton.addEventListener('click', async () => {
+    const checklist = {};
+    for (const nom of Object.keys(CHECKLIST)) checklist[nom] = champs[nom].value.trim();
+    bouton.disabled = true;
+    try {
+      await createRecord('CONTROLES', controleFields({
+        type: type.value, machineId: m.id, machineNom: m['Nom'],
+        date: date.value, statut: statut.value, par: par.value,
+        description: description.value, cout: cout.value,
+        locationId: loc.value || null, checklist,
+      }));
+      toast('Contrôle enregistré.');
+      renderAll();
+      openMachineDrawer(m.id);
+    } catch (e) {
+      bouton.disabled = false;
+      toast(`Erreur : ${e.message}`);
+    }
+  });
+
+  return el('section', {},
+    el('h3', { text: 'Nouveau contrôle' }),
+    el('div', { class: 'field-grid' },
+      field('Type', type), field('Date', date), field('Réalisé par', par),
+      field('Statut global', statut), field('Location concernée', loc)),
+    el('div', { class: 'field', style: 'margin-top:10px' }, el('label', { text: 'Description' }), description),
+    el('details', { class: 'ent-details' },
+      el('summary', { text: 'Détail des 7 points (optionnel)' }),
+      el('div', { class: 'field-grid' }, lignes, field('Coût (€)', cout))),
+    el('div', { style: 'margin-top:10px' }, bouton));
+}
+
 function openMachineDrawer(mid) {
   const m = byId('FLOTTE', mid);
   if (!m) return;
@@ -1071,7 +1132,7 @@ function openMachineDrawer(mid) {
         el('h2', { text: m['Nom'] || '' }),
         el('div', { class: 'r-sub', text: (m['Modèle'] || m['Type'] || '') + (m['N° série'] ? ' · ' + m['N° série'] : '') })),
       el('button', { class: 'btn ghost', text: 'Fermer', onclick: closeDrawer })),
-    fiche, locSection, entSection);
+    fiche, controleSection(m, locs), locSection, entSection);
 
   $('#drawer-backdrop').hidden = false;
   drawer.hidden = false;
@@ -1117,25 +1178,41 @@ const CHECKLIST = {
   'Usures existantes': 'ent-usures',
 };
 
+/* Le corps d'une ligne CONTROLES ENTRETIENS. Deux ecrans en creent : l'onglet Entretien et
+ * le questionnaire de la fiche machine. Une seule fonction pour que les deux ecrivent
+ * exactement les memes champs, sinon un jour l'un des deux oubliera « Statut global » et
+ * le contrôle sortira vide du filtre de l'autre. */
+function controleFields(v) {
+  const fields = {
+    'Titre': `${v.type} - ${v.machineNom || ''}`,
+    'Type': v.type,
+    'Date': v.date || null,
+    'Statut global': v.statut,
+    'Réalisé par': v.par || null,
+    'Description': v.description || null,
+    'Machine': [v.machineId],
+  };
+  if (v.locationId) fields['Location'] = [v.locationId];
+  for (const [name, val] of Object.entries(v.checklist || {})) if (val) fields[name] = val;
+  if (v.cout !== '' && v.cout !== null && v.cout !== undefined) fields['Coût'] = Number(v.cout);
+  return fields;
+}
+
 async function saveEntretien() {
   const m = byId('FLOTTE', $('#ent-machine').value);
   if (!m) { toast('Choisis une machine.'); return; }
   const type = $('#ent-type').value;
-  const fields = {
-    'Titre': `${type} - ${m['Nom']}`,
-    'Type': type,
-    'Date': $('#ent-date').value || null,
-    'Statut global': $('#ent-statut').value,
-    'Réalisé par': $('#ent-par').value || null,
-    'Description': $('#ent-desc').value || null,
-    'Machine': [m.id],
-  };
-  for (const [name, id] of Object.entries(CHECKLIST)) {
-    const v = $('#' + id).value.trim();
-    if (v) fields[name] = v;
-  }
-  const cout = $('#ent-cout').value;
-  if (cout !== '') fields['Coût'] = Number(cout);
+  const checklist = {};
+  for (const [name, id] of Object.entries(CHECKLIST)) checklist[name] = $('#' + id).value.trim();
+  const fields = controleFields({
+    type, machineId: m.id, machineNom: m['Nom'],
+    date: $('#ent-date').value,
+    statut: $('#ent-statut').value,
+    par: $('#ent-par').value,
+    description: $('#ent-desc').value,
+    cout: $('#ent-cout').value,
+    checklist,
+  });
 
   try {
     await createRecord('CONTROLES', fields);
@@ -1268,5 +1345,5 @@ document.addEventListener('DOMContentLoaded', () => {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
-    chronologie, derniereAction, enAttente, dateEv };
+    chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST };
 }

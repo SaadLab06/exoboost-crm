@@ -72,6 +72,41 @@ assert.strictEqual(app.statutBadge('En location'), 'b5');
 assert.strictEqual(app.statutBadge('Vendu'), '');
 console.log('OK badges de statut');
 
+// --- questionnaire de controle de la fiche machine ---
+// Deux ecrans ecrivent dans CONTROLES ENTRETIENS, l'onglet Entretien et la fiche machine.
+// Ils passent par la meme fonction : c'est elle qu'on verrouille ici.
+const base = { type: 'Contrôle retour', machineId: 'recM', machineNom: 'Go 1', date: '2026-08-24', statut: 'Validé' };
+
+let f = app.controleFields(base);
+assert.strictEqual(f['Titre'], 'Contrôle retour - Go 1', 'le titre reprend le type et la machine');
+assert.deepStrictEqual(f['Machine'], ['recM'], 'la machine est liee');
+assert.ok(!('Location' in f), 'sans location choisie, le champ ne part pas du tout');
+assert.ok(!('Coût' in f), 'sans cout saisi, le champ ne part pas du tout');
+console.log('OK controleFields : corps minimal');
+
+// Le piege du zero : « Coût: 0 » est une information (reparation gratuite), pas un champ vide.
+// Un test de verite l'aurait avale silencieusement.
+f = app.controleFields({ ...base, cout: 0 });
+assert.strictEqual(f['Coût'], 0, 'un cout de zero est une donnee, pas un champ vide');
+f = app.controleFields({ ...base, cout: '12.50' });
+assert.strictEqual(f['Coût'], 12.5, 'le cout arrive en nombre, pas en texte');
+f = app.controleFields({ ...base, cout: '' });
+assert.ok(!('Coût' in f), 'un champ cout laisse vide ne part pas');
+console.log('OK controleFields : le cout, zero compris');
+
+f = app.controleFields({ ...base, locationId: 'recL', checklist: { 'Batterie': 'ok', 'Structure': '' } });
+assert.deepStrictEqual(f['Location'], ['recL'], 'la location choisie est liee');
+assert.strictEqual(f['Batterie'], 'ok', 'une categorie remplie part');
+assert.ok(!('Structure' in f), 'une categorie laissee vide ne part pas');
+console.log('OK controleFields : location et 7 categories');
+
+// Les cles de CHECKLIST doivent exister dans la table, sinon Airtable refuse l'ecriture.
+const champsControles = backup.schema.tables.find(t => t.name === 'CONTROLES ENTRETIENS').fields.map(x => x.name);
+for (const nom of Object.keys(app.CHECKLIST)) {
+  assert.ok(champsControles.includes(nom), `la categorie "${nom}" n'existe pas dans CONTROLES ENTRETIENS`);
+}
+console.log('OK les 7 categories existent bien dans la base');
+
 // --- apercu de ce que l'onglet affichera ---
 console.log('\nApercu onglet Parc (exosquelettes) :');
 for (const m of DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette')) {
