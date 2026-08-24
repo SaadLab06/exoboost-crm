@@ -22,6 +22,16 @@ function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function fmtDay(d) { return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }); }
 function fmtDate(iso) { return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR') : ''; }
+/* Un evenement de chronologie porte soit une date nue, soit un ISO complet. L'heure ne
+   s'affiche que quand elle existe vraiment : « 20/08 00:00 » sur un champ date laisserait
+   croire a une precision que la donnee n'a pas. */
+function dateEv(iso) {
+  if (!iso) return '';
+  const s = String(iso);
+  if (s.length <= 10) return fmtDate(s);
+  const d = new Date(s);
+  return isNaN(d) ? s : d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function toast(msg) {
   const t = $('#toast');
@@ -256,14 +266,19 @@ function renderPipeline() {
     for (const loc of locs) {
       const client = locClient(loc);
       const machine = locMachine(loc);
-      const card = document.createElement('div');
-      card.className = 'kb-card';
-      card.innerHTML = `
-        <div class="ref">${esc(loc['Référence'] || '')}</div>
-        <div class="meta">${esc(client ? client['Nom'] : '')} · ${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}</div>
-        ${machine ? `<div class="mach">${esc(machine['Nom'])}</div>` : '<div class="mach" style="color:var(--warn)">machine non attribuée</div>'}
-        ${loc['Notes'] ? `<div class="flag">Note à lire</div>` : ''}`;
-      card.addEventListener('click', () => openDrawer(loc.id));
+      // « Machine non attribuée » a deja sa ligne dediee sous la reference : la reprendre
+      // depuis enAttente() la ferait apparaitre deux fois sur la meme carte.
+      const attente = enAttente(loc).filter(s => s !== 'Machine non attribuée');
+      const derniere = derniereAction(loc);
+      const card = el('div', { class: 'kb-card', onclick: () => openDrawer(loc.id) },
+        el('div', { class: 'ref', text: loc['Référence'] || '' }),
+        el('div', { class: 'meta', text: `${client ? client['Nom'] : ''} · ${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` }),
+        machine
+          ? el('div', { class: 'mach', text: machine['Nom'] })
+          : el('div', { class: 'mach', style: 'color:var(--warn)', text: 'machine non attribuée' }),
+        derniere ? el('div', { class: 'kb-last', text: `${derniere.label} · ${dateEv(derniere.iso)}` }) : null,
+        attente.map(s => el('div', { class: 'flag', text: s })),
+        loc['Notes'] ? el('div', { class: 'flag', text: 'Note à lire' }) : null);
       wrap.appendChild(card);
     }
     kanban.appendChild(col);
@@ -382,6 +397,13 @@ function rallonges(loc) { return Rental.rallonges(loc, DB.LOCATIONS); }
 function finEffective(loc) { return Rental.finEffective(loc, DB.LOCATIONS); }
 function joursRetard(loc) { return Rental.joursRetard(loc, DB.LOCATIONS); }
 
+/* Rental ne lit aucun global, c'est ce qui le rend testable. Le navigateur lui passe donc
+   la base a chaque appel, et ce sont les seuls endroits qui connaissent DB. */
+const rentalDb = () => ({ locations: DB.LOCATIONS, communications: DB.COMMUNICATIONS, controles: DB.CONTROLES });
+function chronologie(loc) { return Rental.chronologie(loc, rentalDb()); }
+function derniereAction(loc) { return Rental.derniereAction(loc, rentalDb()); }
+function enAttente(loc) { return Rental.enAttente(loc, rentalDb()); }
+
 /* Locations de la MEME machine qui ne sont pas celle-ci ni une de ses rallonges. */
 function concurrentes(loc) {
   const mid = (loc['Machine envoyée'] || [])[0];
@@ -437,17 +459,11 @@ function blocExtensions(loc) {
 const ISSUES = ['Retour normal', 'Rachat par le client', 'Perte / non-restitution'];
 const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-/* Etat de signature. Deux champs coexistent : « Signature statut » (le nouvel axe cree
- * le 22/08) et « Contrat signé » (l'ancienne case a cocher). Le select fait autorite des
- * qu'il est rempli, la case ne sert que de repli tant qu'il est vide, sinon une location
- * signee a l'ancienne ressortirait comme non signee.
+/* Etat de signature. La regle vit dans rental.js depuis le 24/08 : la chronologie en a
+ * besoin cote serveur aussi, et deux copies de la meme regle finissent toujours par diverger.
  * Etat reel du 23/08 : les onze locations sont a Non envoyé, personne n'a jamais signe.
  * Lukas a dit que ca ne le derange pas, l'objectif ici est seulement de le rendre visible. */
-function signatureEtat(loc) {
-  const statut = loc['Signature statut'];
-  if (statut) return statut;
-  return loc['Contrat signé'] ? 'Signé' : 'Non envoyé';
-}
+function signatureEtat(loc) { return Rental.signatureEtat(loc); }
 const nonSigne = loc => signatureEtat(loc) !== 'Signé' && !CLOSED.includes(loc['Étape'] || '');
 
 /* GSM 03.38. Un SMS hors de cet alphabet bascule en UCS-2 et tombe de 160 a 70
@@ -568,6 +584,7 @@ function openDrawer(locId) {
         <textarea data-lf="Notes">${esc(loc['Notes'] || '')}</textarea></div>
       <div style="margin-top:10px"><button class="btn primary" id="save-loc">Enregistrer</button></div>
     </section>
+    <section id="chrono-slot"></section>
     <section>
       <h3>Loyer &amp; caution</h3>
       <div class="field-grid">
@@ -643,6 +660,10 @@ function openDrawer(locId) {
           <span class="r-sub">${fmtDate(k['Date'])} · ${esc(k['Réalisé par'] || '')}</span>
           <span class="badge">${esc(k['Statut global'] || '')}</span></div>`).join('') || '<div class="r-sub">Aucun contrôle saisi.</div>'}
     </section>`;
+
+  // La chronologie est construite en DOM, pas par template : elle affiche des titres de
+  // messages et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
+  remplirChrono($('#chrono-slot'), loc);
 
   // Compteur SMS : seul ce canal est segmente et facture au segment. Email et WhatsApp
   // n'ont pas de limite comparable, afficher un compteur la-bas serait du bruit.
@@ -787,6 +808,46 @@ function openDrawer(locId) {
 }
 
 function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
+
+/* Chronologie du panneau location. Construite en DOM : elle affiche des titres de messages
+ * et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
+ *
+ * Elle ne montre pas que le passe. Un jalon a venir reste affiche, grise, parce que « la
+ * fin est prevue dans deux jours » est justement ce qu'on veut voir en ouvrant le dossier.
+ * La separation entre les deux est la ligne « aujourd'hui ». */
+const CHRONO_PUCE = { jalon: '', message: 'Message', incident: 'Incident', controle: 'Contrôle', rallonge: 'Rallonge' };
+
+function remplirChrono(slot, loc) {
+  if (!slot) return;
+  const ev = chronologie(loc);
+  const attente = enAttente(loc);
+  const now = new Date();
+
+  const liste = el('div', { class: 'chrono' });
+  let separateurPose = false;
+  for (const e of ev) {
+    const futur = Rental.auMoment(e.iso) > now;
+    // Une seule ligne « aujourd'hui », posee juste avant le premier evenement a venir.
+    if (futur && !separateurPose) {
+      separateurPose = true;
+      liste.append(el('div', { class: 'chrono-now', text: "aujourd'hui" }));
+    }
+    liste.append(el('div', { class: 'chrono-ev' + (futur ? ' futur' : '') + (e.type === 'incident' ? ' incident' : '') },
+      el('span', { class: 'chrono-date', text: dateEv(e.iso) }),
+      el('span', { class: 'chrono-label', text: e.label }),
+      e.detail ? el('span', { class: 'chrono-detail', text: e.detail }) : null,
+      CHRONO_PUCE[e.type] ? el('span', { class: 'badge', text: CHRONO_PUCE[e.type] }) : null));
+  }
+
+  slot.replaceChildren(
+    el('h3', { text: 'Chronologie' }),
+    attente.length
+      ? el('div', { class: 'chrono-attente' },
+          el('strong', { text: 'En attente' }),
+          attente.map(s => el('div', { text: s })))
+      : null,
+    ev.length ? liste : el('div', { class: 'r-sub', text: 'Aucune date renseignée sur cette location.' }));
+}
 
 /* ------------------ PARC / ENTRETIEN ------------------ */
 /* Ces vues sont construites en DOM (textContent) et non par template HTML :
@@ -1206,5 +1267,6 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
-    rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne };
+    rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
+    chronologie, derniereAction, enAttente, dateEv };
 }

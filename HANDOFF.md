@@ -283,6 +283,19 @@ enregistrement : Airtable cree l'option manquante. Voir `seed-modeles.js`.
 
 ## 9. Attentes de l'utilisateur
 
+### Règle absolue, posée le 24/08 : ne rien changer sur le VPS sans accord
+
+**Lecture seule tant que Saad n'a pas donné son accord.** `ssh exoboost` pour lire, oui :
+lister les conteneurs, `n8n list:workflow`, `n8n export:workflow`, lire les logs et les fichiers.
+
+Interdit sans accord explicite : `./deploy.sh`, un scp, `docker compose`, redémarrer ou
+reconstruire un conteneur, éditer un fichier sur la machine, importer ou activer quoi que ce
+soit dans n8n. La machine porte 11 conteneurs dont ceux d'autres clients, et `/opt/exoboost-crm`
+n'est pas un dépôt git, donc il n'existe pas de retour arrière propre.
+
+On construit en local, on commit, on pousse sur GitHub. Le déploiement est une étape à part,
+et elle se demande.
+
 ### Règle absolue, posée le 24/08 : ne jamais atteindre un client
 
 **Aucun envoi à un client, aucune modification de ses données ou de sa commande, aucune prise de

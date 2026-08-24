@@ -105,9 +105,126 @@
     return `${j}/${m}/${a}`;
   };
 
+  /* Deux champs de signature coexistent : « Signature statut » (l'axe cree le 22/08) et
+   * « Contrat signé » (l'ancienne case). Le select fait autorite des qu'il est rempli, la
+   * case ne sert que de repli, sinon une location signee a l'ancienne ressortirait comme
+   * non signee. Regle montee ici le 24/08 parce que la chronologie en a besoin aussi. */
+  function signatureEtat(loc) {
+    const statut = loc['Signature statut'];
+    if (statut) return statut;
+    return loc['Contrat signé'] ? 'Signé' : 'Non envoyé';
+  }
+
+  /* Un champ date vaut « YYYY-MM-DD », un champ dateTime un ISO complet. Midi local pour
+   * le premier, meme raison que shiftYmd : un changement d'heure ne doit pas decaler le jour. */
+  const auMoment = (iso) => new Date(String(iso).length <= 10 ? String(iso) + 'T12:00:00' : String(iso));
+
+  // Le jour local d'une horloge, en YYYY-MM-DD. Comparer deux de ces chaines repond a
+  // « est-ce un jour plus tard ? » sans se soucier de l'heure ni du fuseau.
+  const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+  /* ---- Chronologie ----
+   * Aucune table d'evenements. Tout se deduit des champs de date qui existent deja, ce qui
+   * est exactement ce qui la fait marcher sur les onze locations historiques : une table
+   * d'evenements serait vide pour elles, et le restera pour toute location anterieure a
+   * sa creation. Le prix a payer est qu'un evenement sans champ de date est invisible.
+   *
+   * L'ordre du tableau ci-dessous ne sert qu'a departager deux evenements du meme jour. */
+  const JALONS = [
+    ['Signature envoyée le', 'Contrat envoyé à signer'],
+    ['Date envoi colis', 'Colis expédié'],
+    ['Signature signée le', 'Contrat signé'],
+    ['Date début', 'Début de location'],
+    ['Date fin prévue', 'Fin prévue'],
+    ['Date dépôt retour', 'Retour déposé'],
+    ['Date retour effective', 'Retour reçu'],
+    ['Date remboursement', 'Caution remboursée'],
+  ];
+
+  function detailJalon(loc, champ) {
+    if (champ === 'Date envoi colis') return loc['N° suivi aller'] ? 'suivi ' + loc['N° suivi aller'] : '';
+    if (champ === 'Date dépôt retour') return loc['N° suivi retour'] ? 'suivi ' + loc['N° suivi retour'] : (loc['Point relais'] || '');
+    if (champ === 'Date remboursement') {
+      const m = loc['Montant remboursé'];
+      return (m || m === 0) ? m + ' €' : (loc['Caution remboursée'] || '');
+    }
+    return '';
+  }
+
+  function chronologie(loc, db) {
+    const locs = (db && db.locations) || [];
+    const comms = (db && db.communications) || [];
+    const ctrls = (db && db.controles) || [];
+    const ev = [];
+    const push = (iso, label, detail, type, rang) => {
+      if (iso) ev.push({ iso: String(iso), label, detail: detail || '', type, rang });
+    };
+
+    JALONS.forEach(([champ, label], i) => push(loc[champ], label, detailJalon(loc, champ), 'jalon', i));
+
+    for (const r of rallonges(loc, locs)) {
+      push(r['Date début'] || r['Date fin prévue'], 'Rallonge ' + (r['Référence'] || ''),
+        r['Date fin prévue'] ? "jusqu'au " + dateFr(r['Date fin prévue']) : '', 'rallonge', 20);
+    }
+    for (const m of comms) {
+      if (!(m['Location'] || []).includes(loc.id)) continue;
+      push(m['Date'], m['Titre'] || m['Canal'] || 'Message',
+        [m['Canal'], m['Statut']].filter(Boolean).join(' · '), 'message', 30);
+    }
+    for (const k of ctrls) {
+      if (!(k['Location'] || []).includes(loc.id)) continue;
+      const incident = k['Type'] === 'Incident';
+      push(k['Date'], incident ? 'Incident' : (k['Type'] || 'Contrôle'),
+        k['Statut global'] || k['Statut'] || '', incident ? 'incident' : 'controle', 40);
+    }
+
+    return ev.sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : a.rang - b.rang));
+  }
+
+  /* La derniere chose qui s'est REELLEMENT passee. Un jalon date dans le futur, comme
+   * « Fin prévue », n'est pas une action : c'est une prevision, et l'afficher comme
+   * derniere action ferait croire que la location est finie alors qu'elle court. */
+  function derniereAction(loc, db, maintenant) {
+    const now = maintenant || new Date();
+    const passes = chronologie(loc, db).filter(e => auMoment(e.iso) <= now);
+    return passes.length ? passes[passes.length - 1] : null;
+  }
+
+  /* Ce qui attend quelqu'un. C'est cette liste qui colore une carte du pipeline en alerte.
+   * Volontairement muette sur une location close : relancer sur un dossier termine est le
+   * meilleur moyen de faire ignorer les alertes qui comptent. */
+  function enAttente(loc, db, maintenant) {
+    const now = maintenant || new Date();
+    const out = [];
+    const clos = CLOSED.includes(loc['Étape'] || '');
+
+    const files = ((db && db.communications) || [])
+      .filter(m => (m['Location'] || []).includes(loc.id) && m['Statut'] === 'À envoyer');
+    if (files.length) out.push(files.length + (files.length > 1 ? ' messages en attente' : ' message en attente'));
+
+    if (!clos) {
+      const fin = finEffective(loc, (db && db.locations) || []);
+      // En retard seulement a partir du LENDEMAIN, comme les paliers du planificateur qui
+      // partent a J+1. Une location qui finit aujourd'hui n'est pas en retard : le client a
+      // sa journee pour deposer, et l'afficher en alerte des le matin ferait crier au loup
+      // sur toutes les locations qui se terminent normalement.
+      if (fin && encoreDehors(loc) && ymd(now) > String(fin).slice(0, 10)) {
+        out.push('Échéance dépassée le ' + dateFr(fin));
+      }
+      // La signature ne se reclame que tant que l'appareil est dehors. Une fois rendu,
+      // personne ne fera signer le contrat retroactivement : ce serait du bruit permanent
+      // sur des dossiers que rien ne peut plus faire avancer.
+      if (encoreDehors(loc) && signatureEtat(loc) !== 'Signé') out.push('Contrat non signé');
+      if (!(loc['Machine envoyée'] || []).length) out.push('Machine non attribuée');
+    }
+    if (loc['Étape'] === '9. Clôturée' && !loc['Caution remboursée']) out.push('Caution non remboursée');
+    return out;
+  }
+
   return {
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS,
     shiftYmd, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
-    remplir, dateFr,
+    remplir, dateFr, signatureEtat, auMoment,
+    chronologie, derniereAction, enAttente,
   };
 }));

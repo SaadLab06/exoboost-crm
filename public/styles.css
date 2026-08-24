@@ -234,3 +234,18 @@ button, input, select, textarea { font-family: inherit; }
 .badge.bplan { background: #fff4e0; color: #9a5b00; }
 .card-sep { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--grey-400); margin: 22px 0 12px; padding-top: 16px; border-top: 1px solid var(--grey-200); }
 .tbl a { color: var(--blue-dark); }
+
+/* Chronologie (panneau location) et derniere action (carte pipeline) */
+.kb-card .kb-last { font-size: 12px; color: var(--grey-600); margin-top: 6px; }
+.chrono { border-left: 2px solid var(--grey-200); margin-top: 12px; padding-left: 14px; }
+.chrono-ev { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px solid var(--grey-100); font-size: 14px; }
+.chrono-ev:last-child { border-bottom: 0; }
+.chrono-date { font-family: var(--mono); font-size: 11px; color: var(--grey-600); min-width: 118px; }
+.chrono-label { font-weight: 600; }
+.chrono-detail { color: var(--grey-600); font-size: 13px; }
+.chrono-ev.futur { opacity: .55; }
+.chrono-ev.incident .chrono-label { color: var(--danger); }
+.chrono-now { font-family: var(--mono); font-size: 11px; color: var(--blue-dark); text-transform: uppercase; letter-spacing: .08em; margin: 4px 0; position: relative; }
+.chrono-now::before { content: ''; position: absolute; left: -19px; top: 50%; width: 10px; height: 2px; background: var(--blue); }
+.chrono-attente { background: #fff4e0; color: #9a5b00; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; margin-top: 10px; }
+.chrono-attente strong { display: block; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
