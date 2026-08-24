@@ -608,6 +608,7 @@ function openDrawer(locId) {
       </div>
       <div class="r-sub" id="loyer-calc" style="margin-top:10px"></div>
       <div style="margin-top:8px"><button class="btn" type="button" id="calc-loyer">Calculer le loyer final</button></div>
+      <div id="regul-slot"></div>
       ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')}</div>` : ''}
       ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
     </section>
@@ -656,6 +657,7 @@ function openDrawer(locId) {
   // messages et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
   remplirChrono($('#chrono-slot'), loc);
   remplirComms($('#comms-slot'), comms);
+  remplirRegul($('#regul-slot'), loc);
 
   // Compteur SMS : seul ce canal est segmente et facture au segment. Email et WhatsApp
   // n'ont pas de limite comparable, afficher un compteur la-bas serait du bruit.
@@ -800,6 +802,27 @@ function openDrawer(locId) {
 }
 
 function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
+
+/* Ce qui reste a regulariser, et par quel chemin. Affichage seul : aucun bouton ne
+ * declenche quoi que ce soit chez Shopify tant que l'app n'a pas le scope write_orders,
+ * et l'ordre des etapes est celui de Lukas, lien de paiement d'abord.
+ *
+ * Le decouvert au-dessus de la caution est la seule ligne vraiment importante ici : c'est
+ * le montant pour lequel il n'existe aucun recours si le client ne paie pas. Il doit se
+ * lire avant qu'on en arrive la, pas apres. */
+function remplirRegul(slot, loc) {
+  if (!slot) return;
+  const p = Rental.planRecuperation(loc, DB.LOCATIONS);
+  if (!p.montant) { slot.replaceChildren(); return; }
+
+  slot.replaceChildren(el('div', { class: 'regul' + (p.decouvert > 0 ? ' danger' : '') },
+    el('strong', { text: `Reste à régulariser : ${p.montant} €` }),
+    !p.fiable ? el('div', { class: 'regul-warn', text: 'Modèle hors grille tarifaire : le montant est sous-évalué.' }) : null,
+    p.etapes.map(e => el('div', { class: 'regul-etape' },
+      el('span', { class: 'badge', text: String(e.ordre) }),
+      el('span', { text: e.libelle }))),
+    el('div', { class: 'regul-note', text: p.note })));
+}
 
 /* Etat de l'adaptateur d'envoi, demande une seule fois et garde. Il ne change pas en
  * cours de session : il depend de .env, qui demande un redemarrage du serveur. */

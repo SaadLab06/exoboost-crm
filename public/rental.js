@@ -221,10 +221,109 @@
     return out;
   }
 
+  /* ---- Regularisation : ce qui est du, et par quel chemin le recuperer ----
+   *
+   * Regles posees par Lukas le 23/08, dans cet ordre precis :
+   *   1. envoyer un LIEN DE PAIEMENT pour ce qui est du
+   *   2. si le client ne le paie pas, prelever sur la CAUTION
+   *
+   * L ordre inverse etait ma suggestion, la sienne est meilleure : elle laisse la caution
+   * intacte pour les gens qui paient simplement. Ne pas l inverser.
+   *
+   * Fait admis et non contournable : Shopify ne conserve pas la carte, donc debiter un
+   * jour supplementaire est impossible tel que le contrat le decrit. D ou le plafond,
+   * qui est la vraie limite du montage et pas un detail.
+   */
+  /* Un paiement Shopify accepte. Meme liste que le planificateur, qui ne relance que des
+   * locations payees : la definition de « payee » ne doit exister qu'a un seul endroit. */
+  const PAIEMENTS_VALIDES = ['PAID', 'PARTIALLY_PAID', 'PARTIALLY_REFUNDED'];
+  const estPaye = (l) => PAIEMENTS_VALIDES.includes(l['Statut paiement'] || '');
+
+  /* Ce que le client doit ENCORE.
+   *
+   * NE PAS comparer a « Prix total ». Verifie sur les onze locations le 24/08 :
+   * Prix total = Prix location + Caution, sur les onze sans exception. Il contient donc la
+   * caution, qui n'est pas un loyer. Comparer le loyer a ce champ faisait apparaitre un
+   * trop-percu sur CHAQUE location, jusqu'a 600 euros, et une premiere version de ce
+   * calcul le faisait. Le test ne l'avait pas vu parce que sa location fictive portait
+   * Prix total = Prix location, ce qui n'arrive jamais en vrai.
+   *
+   * Le vrai modele : chaque ligne, la location d'origine comme chacune de ses rallonges,
+   * est une commande Shopify payee d'avance. Ce qui reste du est donc la somme des lignes
+   * NON payees, plus la penalite de retard, qui n'est facturee nulle part. */
+  function montantDu(loc, locations) {
+    const f = loyerFinal(loc, locations);
+    const impaye = (l) => (estPaye(l) ? 0 : (Number(l['Prix location']) || 0));
+    const lignes = impaye(loc) + rallonges(loc, locations).reduce((s, r) => s + impaye(r), 0);
+    const brut = lignes + f.retard;
+    return {
+      du: Math.round(Math.max(0, brut) * 100) / 100,
+      lignesImpayees: Math.round(lignes * 100) / 100,
+      retard: Math.round(f.retard * 100) / 100,
+      detail: f,
+      // Sans tarif connu pour le modele, la part « retard » vaut zero et le total est
+      // sous-evalue. Le dire, plutot que de reclamer un montant faux en silence.
+      fiable: f.tarifConnu,
+    };
+  }
+
+  /* Le plafond. La caution borne ce qui peut etre recupere SANS action du client.
+   * Au-dela, le lien de paiement est la seule route, et si le client ne clique pas, il n'y
+   * a aucun recours automatique. C'est la limite reelle du montage, elle doit etre affichee
+   * et pas decouverte le jour ou un client doit 400 euros pour une caution de 300. */
+  function plafond(loc) {
+    const caution = Number(loc['Caution']) || 0;
+    const dejaRembourse = Number(loc['Montant remboursé']) || 0;
+    return Math.max(0, Math.round((caution - dejaRembourse) * 100) / 100);
+  }
+
+  /* Le plan de recuperation, dans l'ordre de Lukas. Rend une liste d'etapes a suivre, pas
+   * une action : c'est un humain qui declenche, et la seconde etape n'existe que si la
+   * premiere a echoue. */
+  function planRecuperation(loc, locations) {
+    const m = montantDu(loc, locations);
+    const cap = plafond(loc);
+
+    if (m.du === 0) {
+      return { montant: 0, plafond: cap, decouvert: 0, fiable: m.fiable, etapes: [],
+        note: 'Rien à régulariser.' };
+    }
+
+    const etapes = [{
+      ordre: 1,
+      action: 'lien-paiement',
+      montant: m.du,
+      libelle: `Envoyer un lien de paiement de ${m.du} €`,
+    }, {
+      ordre: 2,
+      action: 'retenue-caution',
+      montant: Math.min(m.du, cap),
+      libelle: cap > 0
+        ? `Si non payé sous délai, retenir ${Math.min(m.du, cap)} € sur la caution`
+        : 'Aucune caution disponible pour une retenue',
+      conditionnel: true,
+    }];
+
+    const decouvert = Math.round(Math.max(0, m.du - cap) * 100) / 100;
+    return {
+      montant: m.du,
+      plafond: cap,
+      decouvert,
+      fiable: m.fiable,
+      etapes,
+      // Le seul cas vraiment dangereux : au-dessus de la caution, rien ne garantit le
+      // recouvrement. Il faut que ce soit dit avant, pas apres.
+      note: decouvert > 0
+        ? `${decouvert} € au-dessus de la caution : ce montant dépend entièrement du client, aucun recours automatique.`
+        : 'Couvert par la caution si le lien reste impayé.',
+    };
+  }
+
   return {
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS,
     shiftYmd, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
-    remplir, dateFr, signatureEtat, auMoment,
+    remplir, dateFr, signatureEtat, auMoment, PAIEMENTS_VALIDES, estPaye,
+    montantDu, plafond, planRecuperation,
     chronologie, derniereAction, enAttente,
   };
 }));

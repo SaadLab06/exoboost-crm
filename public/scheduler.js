@@ -23,8 +23,10 @@
   const { finEffective, encoreDehors, TARIFS, shiftYmd } = Rental;
 
   /* Une location n'est relancee que si elle a ete payee. Meme regle que le statut parc :
-   * ce qui rend une location valide, c'est le paiement accepte sur Shopify. */
-  const PAIEMENTS_VALIDES = ['PAID', 'PARTIALLY_PAID', 'PARTIALLY_REFUNDED'];
+   * ce qui rend une location valide, c'est le paiement accepte sur Shopify.
+   * La liste vit dans rental.js depuis le 24/08 : la regularisation en a besoin aussi, et
+   * deux copies de « qu'est-ce qu'une location payee » finiraient par diverger. */
+  const PAIEMENTS_VALIDES = Rental.PAIEMENTS_VALIDES;
 
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
     + '-' + String(d.getDate()).padStart(2, '0');
