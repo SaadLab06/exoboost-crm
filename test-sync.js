@@ -32,6 +32,23 @@ assert.deepEqual(parseDatesFr('16 au 19 juillet 2026'), ['2026-07-16','2026-07-1
 assert.deepEqual(parseDatesFr('30 juillet au 2 août 2026'), ['2026-07-30','2026-08-02']);
 assert.deepEqual(parseDatesFr('1er au 3 Septembre 2026'), ['2026-09-01','2026-09-03']);
 assert.deepEqual(parseDatesFr('n/a'), []);
+// Mois du debut omis a cheval sur deux mois — cas reel #1018, lu en 30/09 -> 06/09 avant correction
+assert.deepEqual(parseDatesFr('30 au 6 septembre 2026'), ['2026-08-30','2026-09-06']);
+assert.deepEqual(parseDatesFr('28 au 2 mars 2026'), ['2026-02-28','2026-03-02']);
+assert.deepEqual(parseDatesFr('30 au 4 janvier 2027'), ['2026-12-30','2027-01-04']); // annee reculee
+assert.deepEqual(parseDatesFr('6 au 30 septembre 2026'), ['2026-09-06','2026-09-30']); // meme mois, inchange
+// #1018 de bout en bout : la duree suit le variant facture, jamais une valeur negative
+const c1018 = mapOrder({ ...order, name: '#1018',
+  customAttributes: [{ key: 'Dates', value: '30 au 6 septembre 2026' }, { key: 'Modele', value: 'Hypershell X Ultra' }],
+  customer: { firstName: 'Henri', lastName: 'Bensadoun', email: 'hb60@example.com', phone: null },
+  lineItems: { nodes: [
+    { title: 'Location Exosquelette Hypershell', variantTitle: 'Ultra / 7 jours / Sans Option', quantity: 1, originalUnitPriceSet: { shopMoney: { amount: '460.00' } } },
+    { title: 'Caution de garantie', variantTitle: '1200', quantity: 1, originalUnitPriceSet: { shopMoney: { amount: '1200.00' } } },
+  ] } });
+assert.equal(c1018.location['Date début'], '2026-08-30');
+assert.equal(c1018.location['Date fin prévue'], '2026-09-06');
+assert.equal(c1018.location['Durée (jours)'], 7);
+assert.equal(c1018.location['Référence'], '1018 - Bensadoun - Ultra 7j');
 // ancienne commande : pas de Debut/Fin, seulement "Dates"
 const old = mapOrder({ ...order, customAttributes: [{ key: 'Dates', value: '3 au 10 août 2026' }, { key: 'Modele', value: 'Hypershell X Pro' }] });
 assert.equal(old.location['Date début'], '2026-08-03'); assert.equal(old.location['Date fin prévue'], '2026-08-10'); assert.equal(old.location['Durée (jours)'], 7);

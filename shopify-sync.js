@@ -129,10 +129,20 @@ function parseDatesFr(txt) {
   if (!m) return [];
   const mi = name => MOIS.findIndex(x => name && (x === name || (name.length >= 4 && x.startsWith(name.slice(0, 4)))));
   const m2 = mi(m[5]); if (m2 < 0) return [];
-  const m1 = m[2] ? mi(m[2]) : m2; if (m1 < 0) return [];
-  const y2 = m[6], y1 = m[3] || y2;
+  let m1 = m[2] ? mi(m[2]) : m2; if (m1 < 0) return [];
+  const y2 = Number(m[6]);
+  let y1 = Number(m[3] || m[6]);
+  /* Le theme omet TOUJOURS le mois du debut : "22 au 24 aout 2026" se lit bien, mais
+     "30 au 6 septembre 2026" veut dire 30 AOUT -> 6 septembre. Sans mois explicite, un
+     jour de debut superieur au jour de fin designe le mois precedent. Sans cette regle,
+     #1018 est entree le 25/08 en 30/09 -> 06/09, soit une duree de -24 jours, et la
+     location n'apparait nulle part sur le planning. */
+  if (!m[2] && Number(m[1]) > Number(m[4])) { m1 = (m2 + 11) % 12; if (m2 === 0) y1 = y2 - 1; }
   const ymd = (y, mo, d) => `${y}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  return [ymd(y1, m1, m[1]), ymd(y2, m2, m[4])];
+  const debut = ymd(y1, m1, m[1]), fin = ymd(y2, m2, m[4]);
+  // ponytail: une periode a l'envers est une lecture ratee. Mieux vaut vide que faux :
+  // un champ vide se voit et la synchro le remplira, une date fausse passe inapercue.
+  return fin < debut ? [] : [debut, fin];
 }
 const cap = s => s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : '';
 function attr(order, key) { return (order.customAttributes.find(a => a.key === key) || {}).value || ''; }
@@ -164,7 +174,8 @@ function mapOrder(order) {
   if (!debut || !fin) [debut, fin] = parseDatesFr(attr(order, 'Dates'));
   let jours = Number(attr(order, 'Jours')) || 0;
   if (!jours && debut && fin) jours = Math.round((new Date(fin) - new Date(debut)) / 86400000);
-  if (!jours) jours = Number((String(rental?.variantTitle || '').match(/(\d+)\s*j/i) || [])[1]) || 0;
+  // <= 0 et pas !jours : une duree negative vient d'une periode mal lue, le variant facture tranche.
+  if (jours <= 0) jours = Number((String(rental?.variantTitle || '').match(/(\d+)\s*j/i) || [])[1]) || 0;
 
   /* Le variant porte ce qui a ETE FACTURE : "Ultra / 2 jours / Avec Option".
      On s'appuie dessus et non sur l'attribut Modele, qui peut etre reecrit a la main
@@ -280,8 +291,12 @@ async function syncShopify({ log = console.log } = {}) {
       fields['Étape'] = m.cancelled ? 'Annulée' : '1. Commande';
       locCreates.push({ fields });
     } else {
+      /* `v !== false` : une case a cocher DECOCHEE est absente de `fields` cote Airtable.
+         isEmpty(undefined) est donc vrai et la synchro reecrivait `false` par-dessus rien,
+         a chaque passage, pour toujours. Sept locations sur douze etaient repatchees toutes
+         les 15 minutes sans qu'aucune valeur ne change. */
       const patch = Object.fromEntries(Object.entries(fields).filter(
-        ([k, v]) => ALWAYS_REFRESH.has(k) ? existing.fields[k] !== v : isEmpty(existing.fields[k])));
+        ([k, v]) => ALWAYS_REFRESH.has(k) ? existing.fields[k] !== v : isEmpty(existing.fields[k]) && v !== false));
       if (m.cancelled && existing.fields['Étape'] !== 'Annulée') patch['Étape'] = 'Annulée';
       if (Object.keys(patch).length) locPatches.push({ id: existing.id, fields: patch });
     }
