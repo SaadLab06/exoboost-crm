@@ -55,7 +55,10 @@
   <section id="view-pipeline" class="view" hidden>
     <div class="view-head">
       <h1>Pipeline des locations</h1>
-      <label class="check-label"><input type="checkbox" id="hide-closed" checked> Masquer les clôturées / annulées</label>
+      <div style="display:flex;gap:14px;align-items:center">
+        <label class="check-label"><input type="checkbox" id="kb-compact"> Vue compacte</label>
+        <label class="check-label"><input type="checkbox" id="hide-closed" checked> Masquer les clôturées / annulées</label>
+      </div>
     </div>
     <div id="kanban" class="kanban"></div>
   </section>

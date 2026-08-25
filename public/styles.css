@@ -287,3 +287,20 @@ button, input, select, textarea { font-family: inherit; }
 .journal-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .journal-form select, .journal-form input { padding: 8px 10px; border: 1px solid var(--grey-200); border-radius: var(--radius-sm); font-size: 13px; }
 .journal-form input[list] { width: 110px; }
+
+/* ---- Redesign carte pipeline (25/08 soir, valide sur maquette) ---- */
+.kb-l1 { display: flex; justify-content: space-between; align-items: baseline; }
+.kb-dates { font-family: var(--mono); font-size: 11px; color: var(--grey-400); }
+.kb-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.kb-tag { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--grey-100); color: var(--grey-600); }
+.kb-tag.t-ok { background: var(--blue-light); color: var(--blue-dark); font-family: var(--mono); font-weight: 400; }
+.kb-tag.t-quiet { background: var(--grey-100); color: var(--grey-400); }
+.kb-tag.t-warn { background: #fff4e0; color: #9a5b00; }
+.kb-tag.t-bad { background: #FDE2E2; color: var(--danger); }
+.kb-tag.t-violet { background: #efe8fd; color: #7A3FF2; }
+.kb-plus summary { font-size: 11px; color: var(--grey-400); cursor: pointer; padding: 2px 0; list-style: none; }
+.kb-plus summary::before { content: '▸ '; }
+.kb-plus[open] summary::before { content: '▾ '; }
+.kanban.compact .kb-chrono, .kanban.compact .meta, .kanban.compact .kb-dates { display: none; }
+.kanban.compact .kb-card { padding: 8px 12px; }
+.kanban.compact .kb-strip { margin-top: 5px; }

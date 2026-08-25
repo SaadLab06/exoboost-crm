@@ -253,6 +253,32 @@ function renderPlanning() {
  * a venir) est deja porte par les drapeaux d'attente et le planning. */
 const CANAL_COURT = { SMS: 'SMS', Email: 'Mail', WhatsApp: 'WA', Appel: 'Tél', Action: 'Act' };
 
+/* Bande de statut fixe en tete de carte : machine, contrat, caution, retard, en attente,
+ * note. Toujours le meme ordre pour que l'oeil balaye la colonne sans lire. La couleur
+ * signifie « action requise », l'etat normal reste gris. Valide par Saad sur la maquette
+ * du 25/08. Le contrat ne passe au rouge qu'a partir de la preparation : non signe a
+ * l'etape commande est l'etat normal de tout dossier neuf, le colorer partout tue le
+ * balayage (et regle 4 du V11 : la signature ne bloque rien). */
+function cardStrip(loc, machine) {
+  const etape = loc['Étape'] || '';
+  const comms = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id));
+  const attente = comms.filter(m => m['Statut'] === 'À envoyer').length;
+  const rendu = loc['Date retour effective'] || etape.startsWith('8') || etape === '9. Clôturée';
+  const cautionDue = etape !== 'Annulée' && rendu && !['Oui', 'Partielle'].includes(loc['Caution remboursée'] || '');
+  const signee = Rental.signatureEtat(loc) === 'Signé';
+  const retard = joursRetard(loc);
+  const tag = (cls, text) => el('span', { class: 'kb-tag ' + cls, text });
+  return el('div', { class: 'kb-strip' }, [
+    machine ? tag('t-ok', machine['Nom']) : tag('t-warn', 'machine ?'),
+    signee ? tag('t-quiet', 'Contrat OK')
+           : tag(/^[3-8]/.test(etape) ? 't-bad' : 't-quiet', 'Contrat non signé'),
+    cautionDue ? tag('t-violet', 'Caution à rembourser') : null,
+    retard !== null && retard > 0 && !rendu ? tag('t-bad', `Retard J+${retard}`) : null,
+    attente ? tag('t-warn', `${attente} à envoyer`) : null,
+    loc['Notes'] ? tag('t-quiet', 'Note') : null,
+  ]);
+}
+
 /* Une ligne par evenement, jamais de retour a la ligne : la carte reste lisible avec
  * dix evenements. Le titre complet et le detail passent en infobulle (title), le canal
  * en pastille, le statut en couleur. « [auto J+2] Email 6bis - Palier retard - 1014 -
@@ -268,16 +294,29 @@ function cardLabel(e, loc) {
 
 function cardChrono(loc) {
   const now = new Date();
-  const passes = chronologie(loc).filter(e => Rental.auMoment(e.iso) <= now);
+  /* Messages, gestes et incidents seulement : les jalons (debut, fin prevue) doublonnent
+   * la ligne de dates de la carte et noyaient ce que Lukas veut voir, « everything sms
+   * send / email send ». Plus recent en premier, 4 visibles, le reste sous un pli natif.
+   * Valide sur la maquette du 25/08. Les jalons restent dans le panneau. */
+  const passes = chronologie(loc)
+    .filter(e => ['message', 'action', 'incident'].includes(e.type) && Rental.auMoment(e.iso) <= now)
+    .reverse();
   if (!passes.length) return null;
+  const ligne = e => el('div', {
+    class: 'kb-ev' + badgeStatut(e),
+    title: [e.label, e.detail].filter(Boolean).join(' — '),
+  },
+    el('span', { class: 'kb-ev-date', text: dateEv(e.iso).replace(/\/20\d\d/, () => '') }),
+    e.canal ? el('span', { class: 'kb-chip', text: CANAL_COURT[e.canal] || e.canal }) : null,
+    el('span', { class: 'kb-ev-label', text: cardLabel(e, loc) }));
+  const anciens = passes.slice(4);
   return el('div', { class: 'kb-chrono' },
-    passes.map(e => el('div', {
-      class: 'kb-ev' + badgeStatut(e),
-      title: [e.label, e.detail].filter(Boolean).join(' — '),
-    },
-      el('span', { class: 'kb-ev-date', text: dateEv(e.iso).replace(/\/20\d\d/, () => '') }),
-      e.canal ? el('span', { class: 'kb-chip', text: CANAL_COURT[e.canal] || e.canal }) : null,
-      el('span', { class: 'kb-ev-label', text: cardLabel(e, loc) }))));
+    passes.slice(0, 4).map(ligne),
+    anciens.length
+      ? el('details', { class: 'kb-plus' },
+          el('summary', { text: `${anciens.length} plus ancien${anciens.length > 1 ? 's' : ''}` }),
+          anciens.map(ligne))
+      : null);
 }
 
 function renderPipeline() {
@@ -295,18 +334,16 @@ function renderPipeline() {
     for (const loc of locs) {
       const client = locClient(loc);
       const machine = locMachine(loc);
-      // « Machine non attribuée » a deja sa ligne dediee sous la reference : la reprendre
-      // depuis enAttente() la ferait apparaitre deux fois sur la meme carte.
-      const attente = enAttente(loc).filter(s => s !== 'Machine non attribuée');
+      /* Redesign valide sur maquette le 25/08 : la bande de statut remplace la ligne
+       * machine, les drapeaux d'attente et le drapeau note — tout est chip, meme ordre
+       * sur chaque carte. Les libelles longs d'enAttente restent dans le panneau. */
       const card = el('div', { class: 'kb-card', onclick: () => openDrawer(loc.id) },
-        el('div', { class: 'ref', text: loc['Référence'] || '' }),
-        el('div', { class: 'meta', text: `${client ? client['Nom'] : ''} · ${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` }),
-        machine
-          ? el('div', { class: 'mach', text: machine['Nom'] })
-          : el('div', { class: 'mach', style: 'color:var(--warn)', text: 'machine non attribuée' }),
-        cardChrono(loc),
-        attente.map(s => el('div', { class: 'flag', text: s })),
-        loc['Notes'] ? el('div', { class: 'flag', text: 'Note à lire' }) : null);
+        el('div', { class: 'kb-l1' },
+          el('span', { class: 'ref', text: loc['Référence'] || '' }),
+          el('span', { class: 'kb-dates', text: `${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` })),
+        el('div', { class: 'meta', text: client ? client['Nom'] : '' }),
+        cardStrip(loc, machine),
+        cardChrono(loc));
       wrap.appendChild(card);
     }
     kanban.appendChild(col);
@@ -1616,6 +1653,9 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.replace('/login.html');
   });
   $('#hide-closed').addEventListener('change', renderPipeline);
+  // Vue compacte : ref + bande de statut, une ligne par carte. Pur CSS, rien a redessiner.
+  if ($('#kb-compact')) $('#kb-compact').addEventListener('change',
+    e => $('#kanban').classList.toggle('compact', e.target.checked));
   $('#client-search').addEventListener('input', renderClients);
   $('#parc-exo-only').addEventListener('change', renderParc);
 if ($('#parc-nouvel-appareil')) $('#parc-nouvel-appareil').addEventListener('click', () => parcIntake($('#parc-intake-slot')));
@@ -1637,5 +1677,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
-    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake, venteLignes };
+    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake, venteLignes, cardStrip };
 }

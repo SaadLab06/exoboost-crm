@@ -178,6 +178,34 @@ check('la carte montre le message envoye', tCarte.includes('SMS confirmation'));
 check('la carte montre le geste d operateur', tCarte.includes('Étiquette créée'));
 check('la carte ne montre pas un evenement futur', !tCarte.includes('Relance future'));
 check('le statut colore la ligne', classes(carte).some(c => c.includes('b-ok')) && classes(carte).some(c => c.includes('b-fait')));
+// Redesign 25/08 : les jalons ne sont plus sur la carte (ils doublonnent la ligne de dates),
+// et le plus recent sort en premier.
+check('aucun jalon sur la carte', !tCarte.includes('Début de location') && !tCarte.includes('Fin prévue'));
+check('le plus recent en premier', tCarte.indexOf('Étiquette créée') < tCarte.indexOf('SMS confirmation'));
+// Au-dela de 4 evenements, les anciens passent sous un pli.
+for (let i = 0; i < 5; i++) DB.COMMUNICATIONS.push({ id: 'cx' + i, 'Location': ['recCARD'],
+  'Titre': 'Message ' + i, 'Canal': 'SMS', 'Statut': 'Envoyé', 'Date': '2026-08-0' + (3 + i) + 'T10:00:00Z' });
+const cartePleine = app.cardChrono(locTest);
+const plis = [];
+(function creuse(n) { if (n && typeof n === 'object') { if (n.tagName === 'details') plis.push(n); (n.children||[]).forEach(creuse); } })(cartePleine);
+check('au-dela de 4, les anciens sont sous un pli', plis.length === 1 && texte(plis[0]).includes('plus ancien'));
+DB.COMMUNICATIONS.splice(DB.COMMUNICATIONS.length - 5, 5);
+
+console.log('');
+console.log('# la bande de statut (redesign 25/08)');
+
+const strip1 = app.cardStrip(locTest, null);
+const tStrip1 = texte(strip1);
+check('sans machine, la bande reclame « machine ? »', tStrip1.includes('machine ?'));
+check('un message en file compte dans la bande', tStrip1.includes('1 à envoyer'));
+check('contrat non signe reste gris a l etape commande',
+  (() => { const cl = classes(strip1); return !cl.some(c => c.includes('t-bad')); })());
+check('contrat non signe passe au rouge en preparation',
+  classes(app.cardStrip({ ...locTest, 'Étape': '3. Préparation' }, null)).some(c => c.includes('t-bad')));
+check('avec machine, la bande porte son nom',
+  texte(app.cardStrip(locTest, { 'Nom': 'Ultra 2' })).includes('Ultra 2'));
+check('caution non remboursee apres retour = chip violette',
+  classes(app.cardStrip({ ...locTest, 'Étape': '9. Clôturée' }, null)).some(c => c.includes('t-violet')));
 // L'auteur et le detail passent en infobulle : la ligne reste sur une seule ligne.
 const titres = [];
 (function creuse(n) { if (n && typeof n === 'object') { if (n.attrs && n.attrs.title) titres.push(n.attrs.title); (n.children||[]).forEach(creuse); } })(carte);
