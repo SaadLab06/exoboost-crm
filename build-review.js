@@ -101,8 +101,10 @@ const stub = `
     var b = document.createElement('div');
     b.setAttribute('style', 'position:sticky;top:0;z-index:9999;background:#9a5b00;color:#fff;'
       + 'padding:8px 16px;font:600 13px/1.4 sans-serif;text-align:center');
-    b.textContent = 'APERÇU du ${stamp} — lecture seule, rien n\\u2019est enregistré. '
-      + 'Les messages « À envoyer » sont une simulation du planificateur : rien n\\u2019a été écrit dans Airtable, rien n\\u2019a été envoyé à personne.';
+    b.textContent = 'APERÇU du ${stamp} — lecture seule, rien n\\u2019est enregistré depuis cette page.'
+      + ${n + nbAttrib > 0
+        ? "' Les messages \\u00ab À envoyer \\u00bb et les attributions sont une SIMULATION du planificateur : rien n\\u2019a été écrit dans Airtable.'"
+        : "' Données réelles de la base. Rien n\\u2019a été envoyé à personne : les messages \\u00ab À envoyer \\u00bb attendent une validation humaine.'"};
     document.body.prepend(b);
   });
 })();
