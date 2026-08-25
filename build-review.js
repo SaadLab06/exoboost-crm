@@ -26,9 +26,13 @@ const snapshot = {
   COMMUNICATIONS: flat('COMMUNICATIONS'), CONTROLES: flat('CONTROLES ENTRETIENS'), MODELES: flat('MODELES MESSAGES'),
 };
 
-// ---- 1b. Attributions simulees : meme regle qu'assign-machines.js ----
+// ---- 1b. Attributions simulees : meme regle qu'assign-machines.js, FUTURES uniquement.
+// Les locations deja parties restent « non attribuee » : l'unite reelle est une question
+// pour Lukas (carnet du 19/08), pas un calcul.
+const aujourdHui = new Date().toISOString().slice(0, 10);
 const ouvertes = snapshot.LOCATIONS.filter(l => !(l['Machine envoyée'] || []).length
-  && !RENDUES.includes(l['Étape'] || ''))
+  && !RENDUES.includes(l['Étape'] || '')
+  && String(l['Date début'] || '') > aujourdHui)
   .sort((a, b) => String(a['Date début'] || '9999').localeCompare(String(b['Date début'] || '9999')));
 let nbAttrib = 0;
 for (const loc of ouvertes) {
@@ -61,6 +65,8 @@ for (const d of dus) {
     date_debut: dateFr(loc['Date début']),
     date_fin: dateFr(loc['Date fin prévue']),
     adresse_point_relais: loc['Point relais'],
+    adresse_client: client ? client['Adresse'] : '',
+    loyer_total_ttc: loc['Prix location'] ? `${loc['Prix location']} €` : '',
     ...d.variables,
   };
   snapshot.COMMUNICATIONS.push({

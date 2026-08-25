@@ -82,13 +82,14 @@
        * Garde anti-retroactif : uniquement les locations qui n'ont pas commence —
        * souhaiter la bienvenue sur une location deja partie serait du bruit. Les lignes
        * saisies a la main (sans N° commande) ne sont pas des commandes : rien a confirmer. */
+      /* PAS le modele Envoi du contrat : son texte porte {{lien_yousign}} et aucune
+       * signature electronique n'existe — la variable n'a pas de source, le message
+       * partirait avec le trou visible. Il rejoindra la regle quand la question de la
+       * e-signature sera tranchee (build plan, section 4, variables sans source). */
       if (loc['N° commande'] && String(loc['Date début'] || '') >= ymd(now)) {
         pousser(dus, deja, loc, 'crea',
           ['SMS 1 - Bienvenue commande', 'Email 1 - Confirmation de commande'],
           now, 'Bienvenue commande', {});
-        if (!loc['Signature envoyée le'] && !loc['Signature signée le']) {
-          pousser(dus, deja, loc, 'contrat', ['Email 2 - Envoi du contrat'], now, 'Envoi du contrat', {});
-        }
       }
 
       /* Relance signature J+3 (V11 : « si toujours pas signe »). La condition se

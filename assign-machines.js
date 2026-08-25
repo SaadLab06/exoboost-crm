@@ -38,11 +38,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
   const [flotte, locations] = [await listAll('FLOTTE'), await listAll('LOCATIONS')];
-  /* Tri par date de debut : attribuer d'abord la location qui part en premier. Sans ce
-   * tri, Larose (02/09) prenait Pro 2 avant que Gauthier (21/08, en cours) ne cherche,
-   * et Gauthier ne trouvait plus rien alors qu'un arrangement existe. */
-  const sansMachine = locations.filter(l => !(l['Machine envoyée'] || []).length
-    && !RENDUES.includes(l['Étape'] || ''))
+  /* FUTURES uniquement. Pour une location qui n'est pas encore partie, choisir l'unite
+   * est une decision de planning : le CRM a le droit de la prendre. Pour une location
+   * en cours ou passee, c'est une question d'archeologie — quelle unite est REELLEMENT
+   * partie — et le carnet de Lukas (docs/sources/lukas-notebook-19aug.md) prouve que la
+   * regle du calendrier se trompe : Solal (#1012, vendue comme Go) est probablement
+   * partie avec Pro 2 en substitution, et Go 2 traine un probleme de batterie sans
+   * incident enregistre. Celles-la se demandent a Lukas, elles ne se calculent pas. */
+  const aujourdHui = new Date().toISOString().slice(0, 10);
+  const ouvertes = locations.filter(l => !(l['Machine envoyée'] || []).length
+    && !RENDUES.includes(l['Étape'] || ''));
+  const enCours = ouvertes.filter(l => String(l['Date début'] || '') <= aujourdHui);
+  if (enCours.length) {
+    console.log('Laissees a Lukas (deja parties, l unite reelle est inconnue) :');
+    enCours.forEach(l => console.log('  ' + (l['Référence'] || l.id)));
+    console.log('');
+  }
+  const sansMachine = ouvertes.filter(l => String(l['Date début'] || '') > aujourdHui)
     .sort((a, b) => String(a['Date début'] || '9999').localeCompare(String(b['Date début'] || '9999')));
   console.log(sansMachine.length + ' location(s) ouverte(s) sans machine\n');
 

@@ -260,6 +260,10 @@ async function runRelances({ dry } = {}) {
       date_debut: dateFr(loc['Date début']),
       date_fin: dateFr(loc['Date fin prévue']),
       adresse_point_relais: loc['Point relais'],
+      // Email 1 les reclame ; remplir() laisse {{x}} visible quand la variable manque,
+      // donc chaque variable d'un modele mis en file DOIT avoir sa source ici.
+      adresse_client: client ? client['Adresse'] : '',
+      loyer_total_ttc: loc['Prix location'] ? `${loc['Prix location']} €` : '',
       ...d.variables,
     };
 

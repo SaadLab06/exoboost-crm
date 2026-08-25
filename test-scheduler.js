@@ -80,10 +80,11 @@ const creaOut = messagesDus([aVenir], [], new Date('2026-08-25T12:00:00'));
 check('bienvenue et confirmation dus des la creation',
   creaOut.some(m => m.modele === 'SMS 1 - Bienvenue commande')
   && creaOut.some(m => m.modele === 'Email 1 - Confirmation de commande'));
-check('l envoi du contrat est du aussi', creaOut.some(m => m.modele === 'Email 2 - Envoi du contrat'));
-check('signature deja en route : pas de second envoi de contrat',
-  !messagesDus([loc({ ...aVenir, 'Signature envoyée le': '2026-08-24T10:00:00Z' })], [], new Date('2026-08-25T12:00:00'))
-    .some(m => m.modele === 'Email 2 - Envoi du contrat'));
+/* L'Email 2 porte {{lien_yousign}} et aucune e-signature n'existe : le mettre en file
+ * produirait un message troue. Il ne doit JAMAIS sortir tant que la variable n'a pas
+ * de source. Ce test tombera le jour ou on cablera l'e-signature, c'est voulu. */
+check('l envoi du contrat ne sort pas : {{lien_yousign}} n a pas de source',
+  !creaOut.some(m => m.modele === 'Email 2 - Envoi du contrat'));
 check('location deja commencee : pas de bienvenue retroactive',
   !messagesDus([loc({ 'N° commande': '1098' })], [], j(0, '12'))
     .some(m => m.code === 'crea'));

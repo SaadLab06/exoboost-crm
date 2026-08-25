@@ -319,7 +319,12 @@ async function syncShopify({ log = console.log } = {}) {
     const fields = clean({ ...m.location, Client: m.clientId ? [m.clientId] : undefined });
     if (!existing) {
       fields['Étape'] = m.cancelled ? 'Annulée' : '1. Commande';
-      const machine = m.cancelled ? null : machineProposee(fields, flotte, calendrier);
+      /* Uniquement si la location n'est pas encore partie : une commande ancienne qui
+       * (re)apparait dans Airtable a deja expedie une unite que Shopify ne connait pas,
+       * l'attribuer par calendrier fabriquerait un historique faux (cas du carnet de
+       * Lukas : #1012 vendue Go, partie Pro 2 en substitution). */
+      const aVenir = String(fields['Date début'] || '') >= new Date().toISOString().slice(0, 10);
+      const machine = (m.cancelled || !aVenir) ? null : machineProposee(fields, flotte, calendrier);
       if (machine) {
         fields['Machine envoyée'] = [machine.id];
         calendrier.push({ id: 'tmp-' + m.num, ...fields });
