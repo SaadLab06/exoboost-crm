@@ -156,8 +156,8 @@
     const comms = (db && db.communications) || [];
     const ctrls = (db && db.controles) || [];
     const ev = [];
-    const push = (iso, label, detail, type, rang) => {
-      if (iso) ev.push({ iso: String(iso), label, detail: detail || '', type, rang });
+    const push = (iso, label, detail, type, rang, extra) => {
+      if (iso) ev.push(Object.assign({ iso: String(iso), label, detail: detail || '', type, rang }, extra || {}));
     };
 
     JALONS.forEach(([champ, label], i) => push(loc[champ], label, detailJalon(loc, champ), 'jalon', i));
@@ -168,8 +168,16 @@
     }
     for (const m of comms) {
       if (!(m['Location'] || []).includes(loc.id)) continue;
+      /* Une ligne Canal=Action est un geste d'operateur (etiquette creee, carton
+       * prepare...), pas un message : type a part pour l'affichage, et « par qui »
+       * en detail. C'est la regle 2 du pipeline V11 : template, canal, horodatage,
+       * statut — et le contenu emporte pour le voir en un clic. */
+      const action = m['Canal'] === 'Action';
       push(m['Date'], m['Titre'] || m['Canal'] || 'Message',
-        [m['Canal'], m['Statut']].filter(Boolean).join(' · '), 'message', 30);
+        action ? [m['Statut'], m['Par'] ? 'par ' + m['Par'] : ''].filter(Boolean).join(' · ')
+               : [m['Canal'], m['Statut']].filter(Boolean).join(' · '),
+        action ? 'action' : 'message', 30,
+        { contenu: m['Contenu'] || '', canal: m['Canal'] || '', statut: m['Statut'] || '', par: m['Par'] || '' });
     }
     for (const k of ctrls) {
       if (!(k['Location'] || []).includes(loc.id)) continue;

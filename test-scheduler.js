@@ -53,8 +53,12 @@ check('J+1 a 9h, le palier n a pas encore sonne',
   !codes(messagesDus([loc({})], [], j(1, '09'))).includes('J+1'));
 check('J+1 a 10h01, le palier 1 sort',
   codes(messagesDus([loc({})], [], j(1, '10'))).includes('J+1'));
-check('J+3, les paliers 1 2 et 3 sortent, pas le 4',
-  codes(messagesDus([loc({})], [], j(3, '11'))).join(',') === '20h,J+1,J+2,J+3,J-24h');
+/* Garde anti-rafale du 25/08 : sur un rattrapage a froid, seul le palier le plus recent
+ * sort, et les rappels d'avant-retour se taisent des le premier jour de retard. Avant ce
+ * garde, la #1013 recevait 11 messages d'un coup. En marche normale, un passage par jour,
+ * la sequence complete se construit quand meme (voir plus bas). */
+check('J+3 a froid : seul le palier 3 sort, sans les rappels perimes',
+  codes(messagesDus([loc({})], [], j(3, '11'))).join(',') === 'J+3');
 
 /* Lukas a coupe la mise en demeure J+5 le 23/08 : elle ne doit jamais apparaitre,
  * meme tres en retard. */
@@ -115,15 +119,27 @@ const p1 = messagesDus([l1], [], j(2, '11'));
 const p2 = messagesDus([l1], p1.map(m => ({ 'Titre': m.titre })), j(2, '11'));
 check('rien de nouveau au second passage sur la meme location', p2.length === 0);
 
-/* Un worker qui n a pas tourne pendant deux jours doit rattraper les paliers manques,
- * dates a leur heure prevue, pas a maintenant. Sinon le client recoit « jour 1 » le
- * jour 3, et le relecteur ne voit pas la sequence. */
-const rattrapage = messagesDus([loc({})], [], j(3, '11')).filter(m => m.code === 'J+1');
+/* Un worker qui n a pas tourne pendant deux jours ne rattrape QUE le palier du jour :
+ * envoyer « jour 1 » le jour 3 n'informe personne, il date (garde du 25/08). Le palier
+ * qui sort garde sa date prevue, pas celle du rattrapage. */
+const rattrapage = messagesDus([loc({})], [], j(3, '11'));
+check('a J+3 seul le palier 3 sort, sur ses deux canaux',
+  rattrapage.every(m => m.code === 'J+3') && rattrapage.length === 2);
 /* La date sort en ISO, donc en UTC : on compare l'instant, pas la chaine, sinon le test
  * casse a chaque changement d'heure. Airtable stocke aussi en UTC, comme le reste du CRM. */
-check('un palier manque garde sa date prevue, pas celle du rattrapage',
-  rattrapage.length === 2
-  && new Date(rattrapage[0].date).getTime() === new Date('2026-08-21T10:00:00').getTime());
+check('le palier du rattrapage garde sa date prevue, pas celle du rattrapage',
+  new Date(rattrapage[0].date).getTime() === new Date('2026-08-23T10:00:00').getTime());
+
+/* En marche NORMALE, un passage par jour, la sequence complete se construit palier par
+ * palier : le garde ne replie que le rattrapage a froid, pas le quotidien. */
+const lNorm = loc({});
+let dejaVu = [];
+for (let n = 1; n <= 3; n++) {
+  const sortie = messagesDus([lNorm], dejaVu, j(n, '11'));
+  dejaVu = dejaVu.concat(sortie.map(m => ({ 'Titre': m.titre })));
+}
+check('en marche quotidienne, les paliers 1 puis 2 puis 3 sortent tous',
+  ['J+1', 'J+2', 'J+3'].every(c => dejaVu.some(t => t['Titre'].includes('[auto ' + c + ']'))));
 
 console.log('');
 console.log(`TOUT OK (${ok} verifications)`);

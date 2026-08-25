@@ -6,6 +6,7 @@ const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
 const { remplir, dateFr } = require('./public/rental');
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
+const { creerCache } = require('./cache');
 
 const app = express();
 app.set('trust proxy', true); // derriere Traefik : req.ip = vraie IP client
@@ -134,6 +135,17 @@ async function listAll(tableName) {
   return records.map(r => ({ id: r.id, ...r.fields }));
 }
 
+/* Lecture d'une table, par le cache quand c'est possible. Voir cache.js pour la raison
+ * pour laquelle un cache est exact sur cette base. `fresh` force la relecture : c'est
+ * ce que fait le bouton Actualiser. */
+const cache = creerCache();
+async function readTable(key, fresh = false) {
+  if (!fresh) { const enCache = cache.lire(key); if (enCache) return enCache; }
+  const lignes = await listAll(TABLES[key]);
+  cache.poser(key, lignes);
+  return lignes;
+}
+
 function tableName(key) {
   const name = TABLES[key];
   if (!name) {
@@ -145,10 +157,11 @@ function tableName(key) {
 }
 
 // ---- API ----
-app.get('/api/bootstrap', async (_req, res) => {
+app.get('/api/bootstrap', async (req, res) => {
   try {
+    const fresh = req.query.fresh === '1'; // bouton Actualiser
     const keys = Object.keys(TABLES);
-    const results = await Promise.all(keys.map(k => listAll(TABLES[k])));
+    const results = await Promise.all(keys.map(k => readTable(k, fresh)));
     const data = {};
     keys.forEach((k, i) => { data[k] = results[i]; });
     res.json(data);
@@ -164,6 +177,8 @@ app.patch('/api/records/:table/:id', async (req, res) => {
       method: 'PATCH',
       body: JSON.stringify({ fields: req.body.fields || {}, typecast: true }),
     });
+    // La reponse Airtable porte l'enregistrement complet : le cache reste exact sans relire.
+    cache.majLigne(req.params.table, { id: body.id, ...body.fields });
     res.json({ id: body.id, ...body.fields });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
@@ -178,6 +193,7 @@ app.post('/api/records/:table', async (req, res) => {
       body: JSON.stringify({ records: [{ fields: req.body.fields || {} }], typecast: true }),
     });
     const rec = body.records[0];
+    cache.majLigne(req.params.table, { id: rec.id, ...rec.fields });
     res.json({ id: rec.id, ...rec.fields });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
@@ -187,7 +203,16 @@ app.post('/api/records/:table', async (req, res) => {
 // ---- Synchro Shopify -> Airtable (bouton Actualiser + intervalle optionnel) ----
 let syncRunning = null;
 function runSync() {
-  if (!syncRunning) syncRunning = syncShopify().finally(() => { syncRunning = null; });
+  if (!syncRunning) {
+    syncRunning = syncShopify().then(stats => {
+      // La synchro ecrit dans Airtable sans passer par les endpoints : le cache ne l'a
+      // pas vue. On n'invalide que si elle a reellement ecrit, sinon chaque ouverture
+      // de page (qui synchronise d'abord) viderait le cache et le rendrait inutile.
+      if (stats.clientsCreated || stats.clientsUpdated) cache.vider('CLIENTS');
+      if (stats.locCreated || stats.locUpdated) cache.vider('LOCATIONS');
+      return stats;
+    }).finally(() => { syncRunning = null; });
+  }
   return syncRunning;
 }
 app.post('/api/sync-shopify', async (_req, res) => {
@@ -258,6 +283,7 @@ async function runRelances({ dry } = {}) {
   for (let i = 0; i < lignes.length; i += 10) {
     await atFetch(url, { method: 'POST', body: JSON.stringify({ records: lignes.slice(i, i + 10) }) });
   }
+  cache.vider('COMMUNICATIONS'); // ecriture en masse hors endpoints : le cache ne l'a pas vue
   return { dus: dus.length, prets: lignes.length, crees: lignes.length, inconnus: [...inconnus], dry: false };
 }
 
@@ -322,6 +348,7 @@ app.post('/api/envoi/:id', async (req, res) => {
         method: 'PATCH',
         body: JSON.stringify({ fields: { 'Statut': 'Envoyé', 'Date': new Date().toISOString() }, typecast: true }),
       });
+      cache.vider('COMMUNICATIONS');
     } catch (e) {
       console.error('ENVOI OK MAIS TRACE PERDUE', comm.id, e.message);
       return res.status(207).json({

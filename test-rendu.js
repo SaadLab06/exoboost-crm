@@ -157,5 +157,47 @@ check('les 7 categories sont presentes',
   Object.keys(app.CHECKLIST).every(n => tsec.includes(n)));
 
 console.log('');
+console.log('# la chronologie sur carte pipeline (25/08)');
+
+for (const loc of DB.LOCATIONS) {
+  app.cardChrono(loc); // leve si un symbole manque
+}
+check('aucune location ne fait lever cardChrono', true);
+
+// Une carte doit montrer les evenements passes, jamais les futurs.
+const locTest = { id: 'recCARD', 'Référence': 'TEST', 'Date début': '2026-08-01', 'Date fin prévue': '2099-01-01' };
+const commsCarte = [
+  { id: 'c1', 'Location': ['recCARD'], 'Titre': 'SMS confirmation', 'Canal': 'SMS', 'Statut': 'Envoyé', 'Date': '2026-08-01T14:02:00Z', 'Contenu': 'corps du sms' },
+  { id: 'c2', 'Location': ['recCARD'], 'Titre': 'Étiquette créée', 'Canal': 'Action', 'Statut': 'Fait', 'Par': 'Jay', 'Date': '2026-08-02T09:00:00Z' },
+  { id: 'c3', 'Location': ['recCARD'], 'Titre': 'Relance future', 'Canal': 'Email', 'Statut': 'À envoyer', 'Date': '2099-01-01T10:00:00Z' },
+];
+DB.COMMUNICATIONS.push(...commsCarte);
+const carte = app.cardChrono(locTest);
+const tCarte = texte(carte);
+check('la carte montre le message envoye', tCarte.includes('SMS confirmation'));
+check('la carte montre le geste d operateur et son auteur', tCarte.includes('Étiquette créée') && tCarte.includes('par Jay'));
+check('la carte ne montre pas un evenement futur', !tCarte.includes('Relance future'));
+check('le statut colore la ligne', classes(carte).some(c => c.includes('b-ok')) && classes(carte).some(c => c.includes('b-fait')));
+
+console.log('');
+console.log('# le contenu d un message a un clic dans la chronologie du panneau');
+
+const slotChrono = noeud('section');
+app.remplirChrono(slotChrono, locTest);
+const pliables = [];
+(function creuse(n) { if (n && typeof n === 'object') { if (n.tagName === 'details') pliables.push(n); (n.children||[]).forEach(creuse); } })(slotChrono);
+check('un message avec contenu devient un details pliable', pliables.length >= 1);
+check('le corps exact du message est dedans', pliables.some(d => texte(d).includes('corps du sms')));
+
+console.log('');
+console.log('# le journal d actions');
+
+const slotJournal = noeud('section');
+app.remplirJournal(slotJournal, locTest, { id: 'recCLI' }); // leve si un symbole manque
+const tJournal = texte(slotJournal);
+check('le bloc journal se construit', tJournal.includes("Journal d'actions") && tJournal.includes('Consigner'));
+DB.COMMUNICATIONS.splice(DB.COMMUNICATIONS.length - 3, 3); // remise en etat
+
+console.log('');
 console.log(ok + ' verifications OK. Le rendu reste a regarder a l oeil, ceci prouve seulement');
 console.log('que le code tourne et que le texte attendu sort.');

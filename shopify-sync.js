@@ -233,8 +233,28 @@ const isEmpty = v => v === undefined || v === null || v === '' || (Array.isArray
 const ALWAYS_REFRESH = new Set(['Statut paiement']);
 
 // ---------- Sync ----------
+/* Shopify n'a pas de quota mensuel, Airtable si (1 000 appels/mois en plan gratuit).
+ * Donc avant de toucher Airtable, une question a Shopify : y a-t-il une commande
+ * modifiee depuis le dernier passage ? Non -> zero appel Airtable. La boutique fait
+ * une commande tous les trois ou quatre jours : la quasi-totalite des passages du
+ * timer s'arrete ici. Chevauchement de 10 min pour ne pas rater une commande arrivee
+ * pendant le passage precedent. En memoire seulement : au redemarrage, passage complet. */
+let dernierPassage = null;
+async function rienDeNeuf() {
+  if (!dernierPassage) return false;
+  const depuis = new Date(new Date(dernierPassage).getTime() - 10 * 60000).toISOString();
+  const data = await shopifyGraphQL(
+    `query($q: String) { orders(first: 1, query: $q) { nodes { id } } }`,
+    { q: `updated_at:>='${depuis}'` });
+  return data.orders.nodes.length === 0;
+}
+
 async function syncShopify({ log = console.log } = {}) {
   if (!AT_KEY) throw new Error('AIRTABLE_API_KEY manquante');
+  const debut = new Date().toISOString();
+  if (await rienDeNeuf()) {
+    return { clientsCreated: 0, clientsUpdated: 0, locCreated: 0, locUpdated: 0, skipped: true };
+  }
   const orders = await fetchOrders();
   const mapped = orders.map(mapOrder).filter(Boolean);
   log(`Shopify : ${orders.length} commandes (${SINCE_DAYS} j), ${mapped.length} locations`);
@@ -305,6 +325,9 @@ async function syncShopify({ log = console.log } = {}) {
   if (locPatches.length) { await atWrite('LOCATIONS', 'PATCH', locPatches); stats.locUpdated = locPatches.length; }
 
   log(`Airtable : clients +${stats.clientsCreated} / ~${stats.clientsUpdated}, locations +${stats.locCreated} / ~${stats.locUpdated}`);
+  // Seulement apres un passage COMPLET : si l'ecriture Airtable a echoue plus haut, le
+  // prochain passage doit tout refaire, pas se croire a jour.
+  dernierPassage = debut;
   return stats;
 }
 

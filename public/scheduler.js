@@ -80,25 +80,35 @@
       if (!fin) continue;
 
       const tarif = TARIFS[loc['Modèle commandé']] || null;
+      const retard = joursEntre(fin, ymd(now));
 
-      for (const r of REGLES) {
-        const echeance = r.quand(fin);
-        if (echeance > now) continue;
-        pousser(dus, deja, loc, r.code, r.modeles, echeance, r.libelle, {});
+      /* Un rappel d'avant-retour n'a plus de sens une fois le retard entame : le palier
+       * du jour porte l'information. Sans ce garde, une location en retard de 4 jours
+       * sortait 11 messages d'un coup (2 rappels, points relais fermes, puis 8 paliers)
+       * et le relecteur devait en jeter 9 a la main. Constate le 25/08 sur la vraie
+       * base : 41 messages proposes, 11 pour la seule #1013. */
+      if (retard < 1) {
+        for (const r of REGLES) {
+          const echeance = r.quand(fin);
+          if (echeance > now) continue;
+          pousser(dus, deja, loc, r.code, r.modeles, echeance, r.libelle, {});
+        }
       }
 
-      // Paliers de retard. On ne remonte pas le temps : si le worker n'a pas tourne
-      // pendant deux jours, les paliers manques sortent quand meme, tous dates a leur
-      // heure prevue. Le relecteur humain voit alors la sequence complete.
-      const retard = joursEntre(fin, ymd(now));
+      /* Paliers de retard : seul le plus recent echu sort. En marche normale (un passage
+       * par jour) la sequence complete se construit quand meme, un palier par jour. C'est
+       * uniquement le rattrapage apres un arret qui se replie sur le dernier palier :
+       * envoyer « jour de retard n°1 » un jour 4 n'informe personne, il date. Le palier
+       * garde sa date prevue, pas celle du rattrapage. */
+      let palier = 0;
       for (const n of PALIERS) {
-        if (retard < n) continue;
-        const echeance = at(shiftYmd(fin, n), 10);
-        if (echeance > now) continue;
-        pousser(dus, deja, loc, 'J+' + n,
+        if (retard >= n && at(shiftYmd(fin, n), 10) <= now) palier = n;
+      }
+      if (palier) {
+        pousser(dus, deja, loc, 'J+' + palier,
           ['Email 6bis - Palier retard', 'WhatsApp 6ter - Palier retard'],
-          echeance, `Jour de retard n°${n}`,
-          { numero_jour: n, montant_jour: tarif ? tarif.jour : null, prix_rallonge: tarif ? tarif.rallonge : null });
+          at(shiftYmd(fin, palier), 10), `Jour de retard n°${palier}`,
+          { numero_jour: palier, montant_jour: tarif ? tarif.jour : null, prix_rallonge: tarif ? tarif.rallonge : null });
       }
     }
     return dus;

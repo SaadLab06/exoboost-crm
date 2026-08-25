@@ -33,7 +33,7 @@ echo "1/4 sauvegarde sur le VPS (bak-$stamp, snapshot complet)"
 ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-$stamp && mkdir -p bak-$stamp   && cp -r public bak-$stamp/   && for f in server.js shopify-sync.js sender.js Dockerfile package.json package-lock.json; do        [ -f \$f ] && cp \$f bak-$stamp/ || true; done; true"
 
 echo "2/4 envoi des fichiers"
-scp -q server.js shopify-sync.js sender.js Dockerfile exoboost:/opt/exoboost-crm/
+scp -q server.js shopify-sync.js sender.js cache.js Dockerfile exoboost:/opt/exoboost-crm/
 # La liste est explicite, donc un nouveau fichier ne part PAS tout seul. Le 23/08,
 # rental.js et scheduler.js ont failli manquer : server.js les require au demarrage,
 # le conteneur aurait boucle sur un crash. Ajouter ici tout nouveau fichier de public/.

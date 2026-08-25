@@ -81,13 +81,17 @@ async function api(path, options) {
   return body;
 }
 
-async function load() {
+/* fresh=true (bouton Actualiser) force la relecture Airtable cote serveur. L'ouverture
+ * de page se sert du cache : le serveur voit passer toutes les ecritures du CRM, donc
+ * le cache est exact, sauf saisie faite directement dans Airtable — c'est ce que le
+ * bouton rattrape. Quota du plan gratuit : 1 000 appels/mois, chaque lecture compte. */
+async function load(fresh) {
   $('#loading').hidden = false; $('#error').hidden = true;
   try {
     // Synchro Shopify -> Airtable avant lecture (ne bloque pas l'affichage si elle échoue).
     try { const s = await api('/api/sync-shopify', { method: 'POST' }); if (s.locCreated || s.locUpdated) toast(`Shopify : ${s.locCreated} nouvelle(s) location(s), ${s.locUpdated} mise(s) à jour.`); }
     catch (e) { toast(`Synchro Shopify impossible : ${e.message}`); }
-    const data = await api('/api/bootstrap');
+    const data = await api('/api/bootstrap' + (fresh ? '?fresh=1' : ''));
     Object.assign(DB, data);
     $('#loading').hidden = true;
     renderAll();
@@ -251,6 +255,23 @@ function renderPlanning() {
 }
 
 /* ------------------ PIPELINE ------------------ */
+
+/* L'historique complet d'une location, directement sur sa carte : chaque message parti
+ * ou en file, chaque geste d'operateur, chaque jalon passe. Demande de Lukas du 25/08 :
+ * « for pipeline I want it visible for all actions... so we know for every rent where
+ * we are and what happen ». Seul le passe s'affiche ici : l'avenir (fin prevue, rappels
+ * a venir) est deja porte par les drapeaux d'attente et le planning. */
+function cardChrono(loc) {
+  const now = new Date();
+  const passes = chronologie(loc).filter(e => Rental.auMoment(e.iso) <= now);
+  if (!passes.length) return null;
+  return el('div', { class: 'kb-chrono' },
+    passes.map(e => el('div', { class: 'kb-ev' + badgeStatut(e) },
+      el('span', { class: 'kb-ev-date', text: dateEv(e.iso) }),
+      el('span', { class: 'kb-ev-label', text: e.label }),
+      e.detail ? el('span', { class: 'kb-ev-detail', text: e.detail }) : null)));
+}
+
 function renderPipeline() {
   const hideClosed = $('#hide-closed').checked;
   const kanban = $('#kanban');
@@ -269,14 +290,13 @@ function renderPipeline() {
       // « Machine non attribuée » a deja sa ligne dediee sous la reference : la reprendre
       // depuis enAttente() la ferait apparaitre deux fois sur la meme carte.
       const attente = enAttente(loc).filter(s => s !== 'Machine non attribuée');
-      const derniere = derniereAction(loc);
       const card = el('div', { class: 'kb-card', onclick: () => openDrawer(loc.id) },
         el('div', { class: 'ref', text: loc['Référence'] || '' }),
         el('div', { class: 'meta', text: `${client ? client['Nom'] : ''} · ${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` }),
         machine
           ? el('div', { class: 'mach', text: machine['Nom'] })
           : el('div', { class: 'mach', style: 'color:var(--warn)', text: 'machine non attribuée' }),
-        derniere ? el('div', { class: 'kb-last', text: `${derniere.label} · ${dateEv(derniere.iso)}` }) : null,
+        cardChrono(loc),
         attente.map(s => el('div', { class: 'flag', text: s })),
         loc['Notes'] ? el('div', { class: 'flag', text: 'Note à lire' }) : null);
       wrap.appendChild(card);
@@ -585,6 +605,7 @@ function openDrawer(locId) {
       <div style="margin-top:10px"><button class="btn primary" id="save-loc">Enregistrer</button></div>
     </section>
     <section id="chrono-slot"></section>
+    <section id="journal-slot"></section>
     <section>
       <h3>Loyer &amp; caution</h3>
       <div class="field-grid">
@@ -656,6 +677,7 @@ function openDrawer(locId) {
   // La chronologie est construite en DOM, pas par template : elle affiche des titres de
   // messages et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
   remplirChrono($('#chrono-slot'), loc);
+  remplirJournal($('#journal-slot'), loc, client);
   remplirComms($('#comms-slot'), comms);
   remplirRegul($('#regul-slot'), loc);
 
@@ -905,7 +927,76 @@ function remplirComms(slot, comms) {
  * Elle ne montre pas que le passe. Un jalon a venir reste affiche, grise, parce que « la
  * fin est prevue dans deux jours » est justement ce qu'on veut voir en ouvrant le dossier.
  * La separation entre les deux est la ligne « aujourd'hui ». */
-const CHRONO_PUCE = { jalon: '', message: 'Message', incident: 'Incident', controle: 'Contrôle', rallonge: 'Rallonge' };
+const CHRONO_PUCE = { jalon: '', message: 'Message', incident: 'Incident', controle: 'Contrôle', rallonge: 'Rallonge', action: 'Action' };
+
+/* La ligne d'un evenement. Si l'evenement porte un contenu (le corps du message), la
+ * ligne devient un <details> natif : le texte exact est a un clic, sans autre JS.
+ * Demande de Lukas du 25/08 : « the exact content of each message accessible in one click ». */
+function ligneChrono(e, classes) {
+  const entete = [
+    el('span', { class: 'chrono-date', text: dateEv(e.iso) }),
+    el('span', { class: 'chrono-label', text: e.label }),
+    e.detail ? el('span', { class: 'chrono-detail', text: e.detail }) : null,
+    CHRONO_PUCE[e.type] ? el('span', { class: 'badge' + badgeStatut(e), text: CHRONO_PUCE[e.type] }) : null,
+  ];
+  if (!e.contenu) return el('div', { class: 'chrono-ev' + classes }, entete);
+  return el('details', { class: 'chrono-ev chrono-pliable' + classes },
+    el('summary', {}, entete),
+    el('div', { class: 'chrono-contenu', text: e.contenu }));
+}
+
+// La couleur suit le statut : en attente (orange), parti (vert), geste fait (bleu).
+function badgeStatut(e) {
+  if (e.type === 'incident') return ' b-incident';
+  if (e.statut === 'À envoyer') return ' b-attente';
+  if (e.statut === 'Envoyé') return ' b-ok';
+  if (e.type === 'action') return ' b-fait';
+  return '';
+}
+
+/* Journal d'actions : consigner un geste d'operateur (etiquette creee, carton prepare...)
+ * avec qui l'a fait. Regle 2 du pipeline V11. Chaque geste devient une ligne
+ * COMMUNICATIONS Canal=Action Statut=Fait : la chronologie et la carte pipeline le
+ * montrent sans autre travail, comme n'importe quel message. */
+const ACTIONS_JOURNAL = ['Étiquette créée', 'Carton préparé', 'Colis remis au transporteur',
+  'Colis reçu en retour', 'Contrôle retour fait', 'Autre'];
+const OPERATEURS = ['Lucho', 'Benoit', 'Clémente', 'Jay', 'Lukasz', 'Saad'];
+
+function remplirJournal(slot, loc, client) {
+  if (!slot) return;
+  const selAction = el('select', {}, ACTIONS_JOURNAL.map(a => el('option', { text: a })));
+  const libre = el('input', { type: 'text', placeholder: 'Précision (obligatoire si « Autre »)' });
+  const par = el('input', { type: 'text', list: 'journal-operateurs', placeholder: 'Qui' });
+  const dl = el('datalist', { id: 'journal-operateurs' }, OPERATEURS.map(o => el('option', { value: o })));
+  const btn = el('button', { class: 'btn', text: 'Consigner' });
+
+  btn.addEventListener('click', async () => {
+    const type = selAction.value;
+    const precision = libre.value.trim();
+    if (type === 'Autre' && !precision) { toast('Décris l action avant de consigner.'); return; }
+    if (!par.value.trim()) { toast('Indique qui a fait l action.'); return; }
+    btn.disabled = true;
+    try {
+      await createRecord('COMMUNICATIONS', {
+        'Titre': type === 'Autre' ? precision : type,
+        'Canal': 'Action',
+        'Statut': 'Fait',
+        'Date': new Date().toISOString(),
+        'Contenu': type === 'Autre' ? '' : precision,
+        'Par': par.value.trim(),
+        'Location': [loc.id],
+        'Client': client ? [client.id] : [],
+      });
+      toast('Action consignée.');
+      openDrawer(loc.id);
+    } catch (e) { btn.disabled = false; toast(`Erreur : ${e.message}`); }
+  });
+
+  slot.replaceChildren(...[
+    el('h3', { text: "Journal d'actions" }),
+    el('div', { class: 'journal-form' }, selAction, libre, par, dl, btn),
+  ]);
+}
 
 function remplirChrono(slot, loc) {
   if (!slot) return;
@@ -922,11 +1013,7 @@ function remplirChrono(slot, loc) {
       separateurPose = true;
       liste.append(el('div', { class: 'chrono-now', text: "aujourd'hui" }));
     }
-    liste.append(el('div', { class: 'chrono-ev' + (futur ? ' futur' : '') + (e.type === 'incident' ? ' incident' : '') },
-      el('span', { class: 'chrono-date', text: dateEv(e.iso) }),
-      el('span', { class: 'chrono-label', text: e.label }),
-      e.detail ? el('span', { class: 'chrono-detail', text: e.detail }) : null,
-      CHRONO_PUCE[e.type] ? el('span', { class: 'badge', text: CHRONO_PUCE[e.type] }) : null));
+    liste.append(ligneChrono(e, (futur ? ' futur' : '') + (e.type === 'incident' ? ' incident' : '')));
   }
 
   slot.replaceChildren(...[
@@ -1411,7 +1498,7 @@ function showView(name) {
 document.addEventListener('DOMContentLoaded', () => {
   $('#today-label').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   $$('.tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.view)));
-  $('#refresh').addEventListener('click', load);
+  $('#refresh').addEventListener('click', () => load(true));
   $('#logout').addEventListener('click', async () => {
     try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { /* on sort quand meme */ }
     window.location.replace('/login.html');
@@ -1437,5 +1524,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
-    remplirChrono, remplirComms, remplirRegul, controleSection };
+    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal };
 }
