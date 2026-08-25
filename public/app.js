@@ -1146,6 +1146,68 @@ function statutRaison(m) {
   return 'Aucune location en cours, aucun incident ouvert';
 }
 
+/* Questionnaire « Nouvel appareil » (etape 0 du V11) : la reception d'un appareil cree
+ * sa fiche FLOTTE, et une anomalie constatee ouvre un incident qui bloque l'appareil
+ * Hors service par le statut calcule — pas d'ecriture directe du statut, il se deduit.
+ * V11 : « ce questionnaire remplit le dossier de l'appareil ET sert de check aller pour
+ * la toute premiere location ». Les photos vont dans Lien photos (un seul champ URL). */
+const INTAKE_MODELES = ['Hypershell X Go', 'Hypershell X Pro', 'Hypershell X Carbon', 'Hypershell X Ultra', 'Autre'];
+
+function parcIntake(slot) {
+  const champ = (label, input) => el('div', { class: 'field' }, el('label', { text: label }), input);
+  const nom = el('input', { type: 'text', placeholder: 'ex. Ultra 3' });
+  const serie = el('input', { type: 'text' });
+  const modele = el('select', {}, INTAKE_MODELES.map(m => el('option', { text: m })));
+  const achat = el('input', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+  const fournisseur = el('input', { type: 'text' });
+  const photos = el('input', { type: 'url', placeholder: 'Lien dossier photos (châssis, sangles, électronique, batterie, emballage)' });
+  const remarques = el('textarea', { placeholder: 'Connectivité vérifiée ? Batterie chargée ? Câble et chargeur inclus ?' });
+  const anomalie = el('textarea', { placeholder: 'Anomalie constatée — laisser vide si rien. Remplie, elle ouvre un incident et bloque l appareil.' });
+  const par = el('input', { type: 'text', list: 'journal-operateurs-parc', placeholder: 'Qui' });
+  const dl = el('datalist', { id: 'journal-operateurs-parc' }, ['Lucho', 'Benoit', 'Clémente'].map(o => el('option', { value: o })));
+  const btn = el('button', { class: 'btn primary', text: "Créer l'appareil" });
+  const fermer = el('button', { class: 'btn ghost', text: 'Annuler', onclick: () => slot.replaceChildren() });
+
+  btn.addEventListener('click', async () => {
+    if (!nom.value.trim()) { toast('Donne un libellé à l appareil.'); return; }
+    if (!serie.value.trim()) { toast('Le N° de série est obligatoire.'); return; }
+    if (!par.value.trim()) { toast('Indique qui fait la réception.'); return; }
+    btn.disabled = true;
+    try {
+      const machine = await createRecord('FLOTTE', {
+        'Nom': nom.value.trim(), 'Type': 'Exosquelette', 'Modèle': modele.value,
+        'N° série': serie.value.trim(), 'Statut': 'Disponible',
+        'Date achat': achat.value || undefined, 'Fournisseur': fournisseur.value.trim() || undefined,
+        'Lien photos': photos.value.trim() || undefined, 'Remarques': remarques.value.trim() || undefined,
+      });
+      if (anomalie.value.trim()) {
+        await createRecord('CONTROLES', {
+          'Titre': `Anomalie à la réception - ${nom.value.trim()}`,
+          'Type': 'Incident', 'Statut incident': 'Ouvert',
+          'Date': new Date().toISOString().slice(0, 10),
+          'Description': anomalie.value.trim(), 'Réalisé par': par.value.trim(),
+          'Machine': [machine.id],
+        });
+        toast('Appareil créé, incident ouvert : il est Hors service jusqu à résolution.');
+      } else {
+        toast('Appareil créé, Disponible.');
+      }
+      slot.replaceChildren();
+      renderAll();
+    } catch (e) { btn.disabled = false; toast(`Erreur : ${e.message}`); }
+  });
+
+  slot.replaceChildren(el('div', { class: 'card' },
+    el('h2', { text: 'Nouvel appareil — réception' }),
+    el('div', { class: 'field-grid' },
+      champ('Libellé', nom), champ('N° série', serie), champ('Modèle', modele),
+      champ("Date d'acquisition", achat), champ('Fournisseur', fournisseur), champ('Réalisé par', par)),
+    champ('Photos', photos), dl,
+    champ('Vérifications', remarques),
+    champ('Anomalie constatée', anomalie),
+    el('div', { style: 'margin-top:10px;display:flex;gap:8px' }, btn, fermer)));
+}
+
 function renderParc() {
   // HTML absent (vieux index.html en cache) : on saute cette vue au lieu de casser renderAll
   if (!$('#parc-table') || !$('#parc-exo-only')) return;
@@ -1506,6 +1568,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#hide-closed').addEventListener('change', renderPipeline);
   $('#client-search').addEventListener('input', renderClients);
   $('#parc-exo-only').addEventListener('change', renderParc);
+if ($('#parc-nouvel-appareil')) $('#parc-nouvel-appareil').addEventListener('click', () => parcIntake($('#parc-intake-slot')));
   $('#plan-unsigned').addEventListener('change', renderPlanning);
   $('#ent-save').addEventListener('click', saveEntretien);
   $('#inc-save').addEventListener('click', saveIncident);
@@ -1524,5 +1587,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
-    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel };
+    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake };
 }

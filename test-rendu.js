@@ -210,5 +210,15 @@ check('le bloc journal se construit', tJournal.includes("Journal d'actions") && 
 DB.COMMUNICATIONS.splice(DB.COMMUNICATIONS.length - 3, 3); // remise en etat
 
 console.log('');
+console.log('# le questionnaire Nouvel appareil (etape 0 du V11)');
+
+const slotIntake = noeud('div');
+app.parcIntake(slotIntake); // leve si un symbole manque
+const tIntake = texte(slotIntake);
+check('le formulaire de reception se construit',
+  tIntake.includes('Nouvel appareil') && tIntake.includes('N° série') && tIntake.includes("Créer l'appareil"));
+check('l anomalie y a sa place (elle ouvre un incident)', tIntake.includes('Anomalie constatée'));
+
+console.log('');
 console.log(ok + ' verifications OK. Le rendu reste a regarder a l oeil, ceci prouve seulement');
 console.log('que le code tourne et que le texte attendu sort.');

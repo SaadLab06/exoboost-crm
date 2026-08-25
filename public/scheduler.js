@@ -76,6 +76,33 @@
       if (!PAIEMENTS_VALIDES.includes(loc['Statut paiement'])) continue;
       if (!encoreDehors(loc)) continue;
 
+      /* Messages de creation (etape 1-2 du V11) : bienvenue + confirmation, et l'envoi
+       * du contrat si aucune signature n'est deja en route. Regle d'ETAT, pas de date :
+       * ils sont dus des qu'on voit la location, la deduplication fait le reste.
+       * Garde anti-retroactif : uniquement les locations qui n'ont pas commence —
+       * souhaiter la bienvenue sur une location deja partie serait du bruit. Les lignes
+       * saisies a la main (sans N° commande) ne sont pas des commandes : rien a confirmer. */
+      if (loc['N° commande'] && String(loc['Date début'] || '') >= ymd(now)) {
+        pousser(dus, deja, loc, 'crea',
+          ['SMS 1 - Bienvenue commande', 'Email 1 - Confirmation de commande'],
+          now, 'Bienvenue commande', {});
+        if (!loc['Signature envoyée le'] && !loc['Signature signée le']) {
+          pousser(dus, deja, loc, 'contrat', ['Email 2 - Envoi du contrat'], now, 'Envoi du contrat', {});
+        }
+      }
+
+      /* Relance signature J+3 (V11 : « si toujours pas signe »). La condition se
+       * reverifie a chaque passage : signee entre-temps -> silence. Seul le SMS existe
+       * en base ; la relance EMAIL J+1/J+3 attend son modele, que Lukas n'a pas ecrit
+       * (absent aussi de ses documents). Ne pas inventer un texte client. */
+      const envoiSign = loc['Signature envoyée le'];
+      if (envoiSign && !loc['Signature signée le']) {
+        const e3 = at(shiftYmd(String(envoiSign).slice(0, 10), 3), 10);
+        if (e3 <= now) {
+          pousser(dus, deja, loc, 'sign J+3', ['SMS 2bis - Contrat non signé J+3'], e3, 'Contrat non signé J+3', {});
+        }
+      }
+
       const fin = finEffective(loc, locs);
       if (!fin) continue;
 

@@ -76,8 +76,12 @@
   <section id="view-parc" class="view" hidden>
     <div class="view-head">
       <h1>Parc machines</h1>
-      <label class="check-label"><input type="checkbox" id="parc-exo-only" checked> Exosquelettes uniquement</label>
+      <div style="display:flex;gap:14px;align-items:center">
+        <label class="check-label"><input type="checkbox" id="parc-exo-only" checked> Exosquelettes uniquement</label>
+        <button class="btn primary" id="parc-nouvel-appareil">Nouvel appareil</button>
+      </div>
     </div>
+    <div id="parc-intake-slot"></div>
     <div class="tbl-wrap"><table class="tbl" id="parc-table"></table></div>
   </section>
 

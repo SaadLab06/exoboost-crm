@@ -72,6 +72,44 @@ check('le palier porte le montant du jour et le numero',
   })());
 
 console.log('');
+console.log('# messages de creation (etapes 1-2 du V11)');
+
+// Location a venir, payee, synchronisee : bienvenue + confirmation + contrat.
+const aVenir = loc({ 'N° commande': '1099', 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12' });
+const creaOut = messagesDus([aVenir], [], new Date('2026-08-25T12:00:00'));
+check('bienvenue et confirmation dus des la creation',
+  creaOut.some(m => m.modele === 'SMS 1 - Bienvenue commande')
+  && creaOut.some(m => m.modele === 'Email 1 - Confirmation de commande'));
+check('l envoi du contrat est du aussi', creaOut.some(m => m.modele === 'Email 2 - Envoi du contrat'));
+check('signature deja en route : pas de second envoi de contrat',
+  !messagesDus([loc({ ...aVenir, 'Signature envoyée le': '2026-08-24T10:00:00Z' })], [], new Date('2026-08-25T12:00:00'))
+    .some(m => m.modele === 'Email 2 - Envoi du contrat'));
+check('location deja commencee : pas de bienvenue retroactive',
+  !messagesDus([loc({ 'N° commande': '1098' })], [], j(0, '12'))
+    .some(m => m.code === 'crea'));
+check('ligne saisie a la main sans N° commande : rien a confirmer',
+  !messagesDus([loc({ 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12' })], [], new Date('2026-08-25T12:00:00'))
+    .some(m => m.code === 'crea' || m.code === 'contrat'));
+check('un second passage ne redouble pas la bienvenue',
+  messagesDus([aVenir], creaOut.map(m => ({ 'Titre': m.titre })), new Date('2026-08-25T13:00:00')).length === 0);
+
+console.log('');
+console.log('# relance signature J+3');
+
+const nonSigne = loc({ 'N° commande': '1097', 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12',
+  'Signature envoyée le': '2026-08-20T15:00:00Z' });
+check('a J+3 10h01 la relance sort, datee a son heure prevue',
+  (() => {
+    const m = messagesDus([nonSigne], [], new Date('2026-08-23T10:01:00')).find(x => x.code === 'sign J+3');
+    return m && new Date(m.date).getTime() === new Date('2026-08-23T10:00:00').getTime();
+  })());
+check('a J+2 rien encore',
+  !messagesDus([nonSigne], [], new Date('2026-08-22T12:00:00')).some(x => x.code === 'sign J+3'));
+check('contrat signe entre-temps : silence',
+  !messagesDus([loc({ ...nonSigne, 'Signature signée le': '2026-08-22T09:00:00Z' })], [], new Date('2026-08-23T11:00:00'))
+    .some(x => x.code === 'sign J+3'));
+
+console.log('');
 console.log('# ce qui doit faire taire le planificateur');
 
 check('location non payee : aucun message',
