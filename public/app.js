@@ -109,6 +109,13 @@ function stepColor(loc) {
   const step = loc['Étape'] || '';
   const today = startOfDay(new Date());
   if (ALERT_STEPS.includes(step)) return 'var(--bar-late)';
+  /* Rendu mais caution pas encore remboursee : violet (demande Lukas 25/08). Gagne sur
+   * le gris « retour recu / cloturee », y compris une Cloturee dont la caution traine —
+   * c'est exactement l'oubli qu'il veut voir. Partielle = retenue faite, dossier traite. */
+  const rendu = loc['Date retour effective'] || step.startsWith('8') || step === '9. Clôturée';
+  if (step !== 'Annulée' && rendu && !['Oui', 'Partielle'].includes(loc['Caution remboursée'] || '')) {
+    return 'var(--bar-caution)';
+  }
   if (CLOSED.includes(step) || step.startsWith('8')) return 'var(--bar-done)';
   const end = loc['Date fin prévue'] ? startOfDay(new Date(loc['Date fin prévue'] + 'T00:00:00')) : null;
   if (step === '5. En location' || step === '6. Rappel J-24h envoyé' || step === '7. Retour déposé') {
@@ -230,7 +237,8 @@ function renderPlanning() {
 
   $('#gantt-legend').innerHTML = [
     ['var(--bar-live)', 'En cours'], ['var(--bar-future)', 'À venir / préparation'],
-    ['var(--bar-done)', 'Retour reçu / clôturée'], ['var(--bar-late)', 'Retard / anomalie'],
+    ['var(--bar-done)', 'Retour reçu / clôturée'], ['var(--bar-caution)', 'Caution à rembourser'],
+    ['var(--bar-late)', 'Retard / anomalie'],
   ].map(([c, l]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>`).join('') +
     '<span><span class="sw sw-ghost"></span>Envoi conseillé (J-3) · retour attendu (J+2)</span>' +
     '<span><span class="sw sw-unsigned"></span>Contrat non signé</span>';
@@ -1146,6 +1154,46 @@ function statutRaison(m) {
   return 'Aucune location en cours, aucun incident ouvert';
 }
 
+/* ------------------ VENTES ------------------ */
+/* Une machine sort du stock par le rachat : Issue = « Rachat par le client » sur sa
+ * location, et le statut calcule la marque Vendu partout (plus jamais proposee, plus
+ * de conflit possible). Cet onglet est la LISTE de ces sorties, demande Lukas 25/08 :
+ * il ne supprime rien de plus, la suppression du stock est deja automatique.
+ * Le materiel vendu hors location (statut Airtable Vendu sans rachat) figure aussi. */
+function venteLignes(locations, flotte, clients) {
+  const lignes = [];
+  for (const l of locations) {
+    if (l['Issue'] !== 'Rachat par le client') continue;
+    const m = flotte.find(x => x.id === (l['Machine envoyée'] || [])[0]);
+    const c = clients.find(x => x.id === (l['Client'] || [])[0]);
+    lignes.push({ machine: m ? m['Nom'] : '(machine non attribuée)', serie: m ? m['N° série'] || '' : '',
+      modele: m ? m['Modèle'] : l['Modèle commandé'] || '', acheteur: c ? c['Nom'] : '',
+      date: l['Date retour effective'] || l['Date fin prévue'] || '', montant: l['Montant rachat'] || null,
+      locId: l.id });
+  }
+  const vendues = new Set(lignes.map(x => x.machine));
+  for (const m of flotte) {
+    if (m['Statut'] === 'Vendu' && !vendues.has(m['Nom'])) {
+      lignes.push({ machine: m['Nom'], serie: m['N° série'] || '', modele: m['Modèle'] || '',
+        acheteur: '', date: '', montant: null, locId: null });
+    }
+  }
+  return lignes.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+function renderVentes() {
+  const table = $('#ventes-table');
+  if (!table) return;
+  const lignes = venteLignes(DB.LOCATIONS, DB.FLOTTE, DB.CLIENTS);
+  const head = el('tr', {}, ['Machine', 'N° série', 'Modèle', 'Acheteur', 'Date', 'Montant'].map(c => el('th', { text: c })));
+  const rows = lignes.map(v => el('tr', v.locId ? { class: 'clickable', onclick: () => openDrawer(v.locId) } : {},
+    el('td', { text: v.machine }), el('td', { text: v.serie }), el('td', { text: v.modele }),
+    el('td', { text: v.acheteur }), el('td', { text: fmtDate(v.date) || '' }),
+    el('td', { text: v.montant != null ? `${v.montant} €` : '' })));
+  table.replaceChildren(...[head, ...rows,
+    lignes.length ? null : el('tr', {}, el('td', { colspan: '6', class: 'cell-sub', text: 'Aucune vente pour le moment.' }))].filter(Boolean));
+}
+
 /* Questionnaire « Nouvel appareil » (etape 0 du V11) : la reception d'un appareil cree
  * sa fiche FLOTTE, et une anomalie constatee ouvre un incident qui bloque l'appareil
  * Hors service par le statut calcule — pas d'ecriture directe du statut, il se deduit.
@@ -1216,7 +1264,8 @@ function renderParc() {
     .filter(m => !exoOnly || m['Type'] === 'Exosquelette')
     .sort((a, b) => (a['Modèle'] || '').localeCompare(b['Modèle'] || '') || (a['Nom'] || '').localeCompare(b['Nom'] || ''));
 
-  const cols = ['Machine', 'N° série', 'Modèle', 'Statut', 'Loc.', 'Dernière location', 'Dernier entretien', 'Acquisition'];
+  // « Nombre de locations » et pas « Loc. » : Lukas ne comprenait pas l'abreviation (25/08).
+  const cols = ['Machine', 'N° série', 'Modèle', 'Statut', 'Nombre de locations', 'Dernière location', 'Dernier entretien', 'Acquisition'];
   const head = el('tr', {}, cols.map((c, i) => el('th', { text: c, class: i === 4 ? 'num' : null })));
 
   const rows = machines.map(m => {
@@ -1548,6 +1597,7 @@ function renderAll() {
   renderClients();
   renderClientDetail();
   renderParc();
+  renderVentes();
   renderEntretien();
   renderIncidents();
 }
@@ -1587,5 +1637,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
-    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake };
+    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake, venteLignes };
 }

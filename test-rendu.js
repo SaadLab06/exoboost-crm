@@ -210,6 +210,24 @@ check('le bloc journal se construit', tJournal.includes("Journal d'actions") && 
 DB.COMMUNICATIONS.splice(DB.COMMUNICATIONS.length - 3, 3); // remise en etat
 
 console.log('');
+console.log('# l onglet Ventes (demande Lukas 25/08)');
+
+const venteFlotte = [{ id: 'mV', 'Nom': 'Carbon 9', 'N° série': 'SER9', 'Modèle': 'Hypershell X Carbon', 'Statut': 'Disponible' },
+  { id: 'mHors', 'Nom': 'Batterie X', 'N° série': '', 'Modèle': 'Autre', 'Statut': 'Vendu' }];
+const venteLocs = [
+  { id: 'lV', 'Issue': 'Rachat par le client', 'Machine envoyée': ['mV'], 'Client': ['cV'],
+    'Date retour effective': '2026-08-20', 'Montant rachat': 850 },
+  { id: 'lN', 'Issue': 'Retour normal', 'Machine envoyée': ['mV'] },
+];
+const ventes = app.venteLignes(venteLocs, venteFlotte, [{ id: 'cV', 'Nom': 'François Collardey' }]);
+check('un rachat devient une ligne de vente avec acheteur et montant',
+  ventes.some(v => v.machine === 'Carbon 9' && v.acheteur === 'François Collardey' && v.montant === 850));
+check('un retour normal n est pas une vente', !ventes.some(v => v.locId === 'lN'));
+check('le materiel vendu hors location figure aussi', ventes.some(v => v.machine === 'Batterie X'));
+check('la couleur caution existe dans la feuille de style',
+  fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8').includes('--bar-caution'));
+
+console.log('');
 console.log('# le questionnaire Nouvel appareil (etape 0 du V11)');
 
 const slotIntake = noeud('div');
