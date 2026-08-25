@@ -175,9 +175,20 @@ DB.COMMUNICATIONS.push(...commsCarte);
 const carte = app.cardChrono(locTest);
 const tCarte = texte(carte);
 check('la carte montre le message envoye', tCarte.includes('SMS confirmation'));
-check('la carte montre le geste d operateur et son auteur', tCarte.includes('Étiquette créée') && tCarte.includes('par Jay'));
+check('la carte montre le geste d operateur', tCarte.includes('Étiquette créée'));
 check('la carte ne montre pas un evenement futur', !tCarte.includes('Relance future'));
 check('le statut colore la ligne', classes(carte).some(c => c.includes('b-ok')) && classes(carte).some(c => c.includes('b-fait')));
+// L'auteur et le detail passent en infobulle : la ligne reste sur une seule ligne.
+const titres = [];
+(function creuse(n) { if (n && typeof n === 'object') { if (n.attrs && n.attrs.title) titres.push(n.attrs.title); (n.children||[]).forEach(creuse); } })(carte);
+check('l auteur du geste est dans l infobulle', titres.some(t => t.includes('par Jay')));
+// Le raccourcissement des titres auto : prefixe [auto], nom de modele et reference retires.
+const locRef = { 'Référence': '1014 - Collardey - Ultra 2j' };
+check('un titre auto devient court sur la carte',
+  app.cardLabel({ label: '[auto J+2] Email 6bis - Palier retard - 1014 - Collardey - Ultra 2j' }, locRef)
+  === 'Palier retard (J+2)');
+check('un titre sans prefixe auto reste entier',
+  app.cardLabel({ label: 'Étiquette créée' }, locRef) === 'Étiquette créée');
 
 console.log('');
 console.log('# le contenu d un message a un clic dans la chronologie du panneau');

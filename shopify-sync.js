@@ -6,6 +6,7 @@
  */
 'use strict';
 require('dotenv').config();
+const { machineProposee } = require('./public/rental');
 
 const SHOP = (process.env.SHOPIFY_SHOP || 'exoskeletonworld').replace(/\.myshopify\.com$/, '');
 const API_VERSION = process.env.SHOPIFY_API_VERSION || '2026-07';
@@ -303,12 +304,27 @@ async function syncShopify({ log = console.log } = {}) {
 
   // 2) locations : upsert par N° commande, remplissage des vides uniquement
   const locCreates = [], locPatches = [];
+  /* Attribution automatique sur les NOUVELLES locations : meme regle que le CRM
+   * (rental.js, fenetre J-3 -> J+2, moins utilisee d'abord). Le calendrier des occupations
+   * doit inclure les creations de ce meme passage, sinon deux commandes du meme modele
+   * arrivees ensemble recevraient la meme machine. Chaque attribution laisse une ligne
+   * Action dans COMMUNICATIONS : visible sur la carte, corrigeable dans le volet. */
+  const flotte = mapped.some(m => !locByNum.get(m.num) && !findLocByName(m.client.last))
+    ? (await atListAll('FLOTTE')).map(r => ({ id: r.id, ...r.fields })) : [];
+  const calendrier = locations.map(r => ({ id: r.id, ...r.fields }));
+  const actionsAttribution = [];
   for (const m of mapped) {
     const existing = locByNum.get(m.num) || findLocByName(m.client.last);
     if (existing && !existing.fields['N° commande']) locNoNum.splice(locNoNum.indexOf(existing), 1); // une seule fois
     const fields = clean({ ...m.location, Client: m.clientId ? [m.clientId] : undefined });
     if (!existing) {
       fields['Étape'] = m.cancelled ? 'Annulée' : '1. Commande';
+      const machine = m.cancelled ? null : machineProposee(fields, flotte, calendrier);
+      if (machine) {
+        fields['Machine envoyée'] = [machine.id];
+        calendrier.push({ id: 'tmp-' + m.num, ...fields });
+        actionsAttribution.push({ num: m.num, machine });
+      }
       locCreates.push({ fields });
     } else {
       /* `v !== false` : une case a cocher DECOCHEE est absente de `fields` cote Airtable.
@@ -321,7 +337,22 @@ async function syncShopify({ log = console.log } = {}) {
       if (Object.keys(patch).length) locPatches.push({ id: existing.id, fields: patch });
     }
   }
-  if (locCreates.length) { await atWrite('LOCATIONS', 'POST', locCreates); stats.locCreated = locCreates.length; }
+  if (locCreates.length) {
+    const crees = await atWrite('LOCATIONS', 'POST', locCreates);
+    stats.locCreated = locCreates.length;
+    // La trace d'attribution pointe la location creee : on la retrouve par N° commande.
+    const traces = actionsAttribution.map(a => {
+      const rec = crees.find(r => String(r.fields['N° commande'] || '') === a.num);
+      return rec ? { fields: {
+        'Titre': `Machine attribuée : ${a.machine['Nom']}`,
+        'Canal': 'Action', 'Statut': 'Fait', 'Par': 'Synchro',
+        'Date': new Date().toISOString(),
+        'Contenu': `Attribution automatique à la création de la commande : seule règle du calendrier (modèle facturé, libre sur la fenêtre J-3 → J+2, la moins utilisée). À corriger dans le volet location si une autre unité part réellement.`,
+        'Location': [rec.id],
+      } } : null;
+    }).filter(Boolean);
+    if (traces.length) await atWrite('COMMUNICATIONS', 'POST', traces);
+  }
   if (locPatches.length) { await atWrite('LOCATIONS', 'PATCH', locPatches); stats.locUpdated = locPatches.length; }
 
   log(`Airtable : clients +${stats.clientsCreated} / ~${stats.clientsUpdated}, locations +${stats.locCreated} / ~${stats.locUpdated}`);

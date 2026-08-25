@@ -327,8 +327,44 @@
     };
   }
 
+  /* ---- Attribution d'une machine (25/08) ----
+   * Shopify vend un MODELE, pas un numero de serie : quelle unite physique part dans le
+   * carton n'existe dans aucune de ses donnees. La regle ici choisit pour le CRM :
+   * une unite du modele facture, ni vendue ni en SAV, libre sur la fenetre logistique
+   * (envoi J-3 -> retour attendu J+2), la moins utilisee d'abord pour repartir l'usure.
+   * C'est une REGLE DE CALENDRIER, pas la verite physique : si Lumecav met l'autre
+   * unite dans le carton, on corrige dans le volet location. */
+  function fenetreLoc(l) {
+    const s = l['Date début'], e = l['Date retour effective'] || l['Date fin prévue'];
+    return s && e ? [shiftYmd(s, -3), shiftYmd(e, 2)] : null;
+  }
+
+  function machineOccupee(mid, loc, locations) {
+    const w = fenetreLoc(loc);
+    if (!w) return false;
+    return (locations || []).some(l => {
+      if (l.id === loc.id || CLOSED.includes(l['Étape'] || '')) return false;
+      if ((l['Machine envoyée'] || [])[0] !== mid) return false;
+      const v = fenetreLoc(l);
+      return v && v[0] <= w[1] && w[0] <= v[1];
+    });
+  }
+
+  function machineProposee(loc, flotte, locations, estIndisponible) {
+    const modele = loc['Modèle commandé'];
+    if (!modele) return null; // sans modele on ne peut rien proposer d'honnete
+    const indispo = estIndisponible || (m => ['Vendu', 'SAV / Réparation'].includes(m['Statut']));
+    const cands = (flotte || []).filter(m => m['Type'] === 'Exosquelette' && m['Modèle'] === modele
+      && !indispo(m) && !machineOccupee(m.id, loc, locations));
+    if (!cands.length) return null;
+    const usage = id => (locations || []).filter(l => (l['Machine envoyée'] || [])[0] === id).length;
+    cands.sort((a, b) => usage(a.id) - usage(b.id) || (a['Nom'] || '').localeCompare(b['Nom'] || ''));
+    return cands[0];
+  }
+
   return {
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS,
+    fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, dateFr, signatureEtat, auMoment, PAIEMENTS_VALIDES, estPaye,
     montantDu, plafond, planRecuperation,

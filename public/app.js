@@ -44,33 +44,15 @@ function locClient(loc) { return byId('CLIENTS', (loc['Client'] || [])[0]); }
 function locMachine(loc) { return byId('FLOTTE', (loc['Machine envoyée'] || [])[0]); }
 function firstName(client) { return client ? (client['Nom'] || '').split(' ')[0] : ''; }
 
-// Fenêtre logistique d'une location : envoi J-3 -> retour attendu J+2
-function locWindow(l) {
-  const s = l['Date début'], e = l['Date retour effective'] || l['Date fin prévue'];
-  return s && e ? [shiftYmd(s, -3), shiftYmd(e, 2)] : null;
-}
-function machineBusy(mid, loc) {
-  const w = locWindow(loc);
-  if (!w) return false;
-  return DB.LOCATIONS.some(l => {
-    if (l.id === loc.id || CLOSED.includes(l['Étape'] || '')) return false;
-    if ((l['Machine envoyée'] || [])[0] !== mid) return false;
-    const v = locWindow(l);
-    return v && v[0] <= w[1] && w[0] <= v[1];
-  });
-}
-// Suggestion : machine du bon modèle, libre sur la fenêtre, la moins utilisée (répartition d'usage)
+/* La regle d'attribution vit dans rental.js depuis le 25/08 : la synchro serveur
+ * attribue avec exactement la meme (fenetre J-3 -> J+2, modele facture, moins utilisee).
+ * Ici il ne reste que des passe-plats qui fournissent DB, plus le statut calcule que
+ * seul le navigateur connait : machineBusy ne regarde que le calendrier, il ne sait
+ * rien d'un incident ouvert, et sans ce filtre on proposait une machine au SAV. */
+function machineBusy(mid, loc) { return Rental.machineOccupee(mid, loc, DB.LOCATIONS); }
 function suggestMachine(loc) {
-  const model = loc['Modèle commandé'];
-  // Ni vendue ni immobilisee : machineBusy ne regarde que le calendrier, il ne sait rien
-  // d'un incident ouvert. Sans ce filtre on proposait une machine partie en reparation.
-  const INDISPONIBLES = ['Vendu', HORS_SERVICE];
-  const cands = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && !INDISPONIBLES.includes(statutCalcule(m))
-    && (!model || m['Modèle'] === model) && !machineBusy(m.id, loc));
-  if (!cands.length) return null;
-  const usage = id => DB.LOCATIONS.filter(l => (l['Machine envoyée'] || [])[0] === id).length;
-  cands.sort((a, b) => usage(a.id) - usage(b.id) || (a['Nom'] || '').localeCompare(b['Nom'] || ''));
-  return cands[0];
+  return Rental.machineProposee(loc, DB.FLOTTE, DB.LOCATIONS,
+    m => ['Vendu', HORS_SERVICE].includes(statutCalcule(m)));
 }
 
 async function api(path, options) {
@@ -261,15 +243,33 @@ function renderPlanning() {
  * « for pipeline I want it visible for all actions... so we know for every rent where
  * we are and what happen ». Seul le passe s'affiche ici : l'avenir (fin prevue, rappels
  * a venir) est deja porte par les drapeaux d'attente et le planning. */
+const CANAL_COURT = { SMS: 'SMS', Email: 'Mail', WhatsApp: 'WA', Appel: 'Tél', Action: 'Act' };
+
+/* Une ligne par evenement, jamais de retour a la ligne : la carte reste lisible avec
+ * dix evenements. Le titre complet et le detail passent en infobulle (title), le canal
+ * en pastille, le statut en couleur. « [auto J+2] Email 6bis - Palier retard - 1014 -
+ * Collardey - Ultra 2j » devient « Palier retard (J+2) » : la reference est deja en
+ * tete de carte et le canal a sa pastille. */
+function cardLabel(e, loc) {
+  const code = (e.label.match(/^\[auto ([^\]]+)\]/) || [])[1];
+  let l = e.label.replace(/^\[auto [^\]]+\]\s*/, '');
+  if (loc['Référence']) l = l.replace(' - ' + loc['Référence'], () => '');
+  l = l.replace(/^(Email|SMS|WhatsApp|Appel)\s+\S+\s+-\s+/, '');
+  return code ? `${l} (${code})` : l;
+}
+
 function cardChrono(loc) {
   const now = new Date();
   const passes = chronologie(loc).filter(e => Rental.auMoment(e.iso) <= now);
   if (!passes.length) return null;
   return el('div', { class: 'kb-chrono' },
-    passes.map(e => el('div', { class: 'kb-ev' + badgeStatut(e) },
-      el('span', { class: 'kb-ev-date', text: dateEv(e.iso) }),
-      el('span', { class: 'kb-ev-label', text: e.label }),
-      e.detail ? el('span', { class: 'kb-ev-detail', text: e.detail }) : null)));
+    passes.map(e => el('div', {
+      class: 'kb-ev' + badgeStatut(e),
+      title: [e.label, e.detail].filter(Boolean).join(' — '),
+    },
+      el('span', { class: 'kb-ev-date', text: dateEv(e.iso).replace(/\/20\d\d/, () => '') }),
+      e.canal ? el('span', { class: 'kb-chip', text: CANAL_COURT[e.canal] || e.canal }) : null,
+      el('span', { class: 'kb-ev-label', text: cardLabel(e, loc) }))));
 }
 
 function renderPipeline() {
@@ -442,7 +442,7 @@ function extensionsPossibles(loc) {
   const debut = loc['Date début'] || fin;
   return EXT_JOURS.filter(n => {
     const w = [shiftYmd(debut, -3), shiftYmd(shiftYmd(fin, n), 2)];
-    return !autres.some(l => { const v = locWindow(l); return v && v[0] <= w[1] && w[0] <= v[1]; });
+    return !autres.some(l => { const v = Rental.fenetreLoc(l); return v && v[0] <= w[1] && w[0] <= v[1]; });
   });
 }
 /* La prochaine location qui bloque, pour expliquer le refus à l'opérateur. */
@@ -1524,5 +1524,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
-    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal };
+    remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel };
 }

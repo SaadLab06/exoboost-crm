@@ -99,7 +99,7 @@ button, input, select, textarea { font-family: inherit; }
 
 /* ---- kanban ---- */
 .kanban { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding-bottom: 12px; }
-.kb-col { background: var(--grey-100); border: 1px solid var(--grey-200); border-radius: var(--radius); min-width: 260px; width: 260px; flex-shrink: 0; }
+.kb-col { background: var(--grey-100); border: 1px solid var(--grey-200); border-radius: var(--radius); min-width: 320px; width: 320px; flex-shrink: 0; }
 .kb-col-head {
   padding: 12px 14px; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
   display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--blue);
@@ -261,14 +261,18 @@ button, input, select, textarea { font-family: inherit; }
 
 /* ---- Chronologie sur carte pipeline + journal d'actions (25/08, demande Lukas) ---- */
 .kb-chrono { margin-top: 8px; border-top: 1px solid var(--grey-100); padding-top: 6px; }
-.kb-ev { display: flex; align-items: baseline; gap: 6px; font-size: 12px; padding: 2px 0; color: var(--grey-600); }
-.kb-ev-date { font-family: var(--mono); font-size: 10px; min-width: 96px; color: var(--grey-400); }
-.kb-ev-label { font-weight: 600; color: var(--text); }
-.kb-ev-detail { font-size: 11px; }
+.kb-ev { display: flex; align-items: baseline; gap: 6px; font-size: 12px; padding: 2px 0; color: var(--grey-600); white-space: nowrap; overflow: hidden; }
+.kb-ev-date { font-family: var(--mono); font-size: 10px; flex: none; min-width: 72px; color: var(--grey-400); }
+.kb-chip { flex: none; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 999px; background: var(--grey-100); color: var(--grey-600); }
+.kb-ev-label { flex: 1; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .kb-ev.b-attente .kb-ev-label { color: #9a5b00; }
+.kb-ev.b-attente .kb-chip { background: #fff4e0; color: #9a5b00; }
 .kb-ev.b-ok .kb-ev-label { color: var(--ok); }
+.kb-ev.b-ok .kb-chip { background: #DDF3E6; color: var(--ok); }
 .kb-ev.b-fait .kb-ev-label { color: var(--blue-dark); }
+.kb-ev.b-fait .kb-chip { background: var(--blue-light); color: var(--blue-dark); }
 .kb-ev.b-incident .kb-ev-label { color: var(--danger); }
+.kb-ev.b-incident .kb-chip { background: #FDE2E2; color: var(--danger); }
 
 .badge.b-attente { background: #fff4e0; color: #9a5b00; }
 .badge.b-ok { background: #DDF3E6; color: var(--ok); }

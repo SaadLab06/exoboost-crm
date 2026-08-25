@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { messagesDus } = require('./public/scheduler');
-const { remplir, dateFr } = require('./public/rental');
+const { remplir, dateFr, machineProposee, RENDUES } = require('./public/rental');
 
 // ---- 1. Donnees : derniere sauvegarde, remise dans la forme de /api/bootstrap ----
 const dir = path.join(__dirname, 'backups');
@@ -25,6 +25,24 @@ const snapshot = {
   FLOTTE: flat('FLOTTE'), CLIENTS: flat('CLIENTS'), LOCATIONS: flat('LOCATIONS'),
   COMMUNICATIONS: flat('COMMUNICATIONS'), CONTROLES: flat('CONTROLES ENTRETIENS'), MODELES: flat('MODELES MESSAGES'),
 };
+
+// ---- 1b. Attributions simulees : meme regle qu'assign-machines.js ----
+const ouvertes = snapshot.LOCATIONS.filter(l => !(l['Machine envoyée'] || []).length
+  && !RENDUES.includes(l['Étape'] || ''))
+  .sort((a, b) => String(a['Date début'] || '9999').localeCompare(String(b['Date début'] || '9999')));
+let nbAttrib = 0;
+for (const loc of ouvertes) {
+  const m = machineProposee(loc, snapshot.FLOTTE, snapshot.LOCATIONS);
+  if (!m) continue;
+  loc['Machine envoyée'] = [m.id];
+  snapshot.COMMUNICATIONS.push({
+    id: 'sim-attr-' + (++nbAttrib),
+    'Titre': `Machine attribuée : ${m['Nom']}`, 'Canal': 'Action', 'Statut': 'Fait', 'Par': 'Script',
+    'Date': new Date().toISOString(),
+    'Contenu': 'Attribution automatique (règle du calendrier). À corriger dans le volet location si une autre unité est réellement partie.',
+    'Location': [loc.id],
+  });
+}
 
 // ---- 2. La file simulee : meme calcul que runRelances, contenu compris ----
 const parNom = new Map(snapshot.MODELES.map(m => [m['Nom'], m]));
@@ -95,4 +113,4 @@ const out = path.join(__dirname, 'review-' + stamp.replace(/-/g, '') + '.html');
 fs.writeFileSync(out, html);
 console.log('OK ' + out);
 console.log('   donnees : ' + file + ' · ' + snapshot.LOCATIONS.length + ' locations · '
-  + n + ' message(s) simule(s) en file');
+  + n + ' message(s) simule(s) en file · ' + nbAttrib + ' attribution(s) simulee(s)');
