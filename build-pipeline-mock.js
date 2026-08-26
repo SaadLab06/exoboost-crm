@@ -91,6 +91,8 @@ function jalons(loc, comms) {
   if (ral) push('Prolongation', 'ok', ral + ' rallonge' + (ral > 1 ? 's' : ''));
 
   if (loc['Date retour effective']) push('Retour reçu', 'ok', fmtD(loc['Date retour effective']));
+  else if (num >= 8) push('Retour', 'ok', loc['Issue'] === 'Rachat par le client'
+    ? 'rachat par le client, pas de retour' : 'clôturée, date non tracée');
   else if (num >= 4 && joursDepasses > 0) push('Retour', 'file', 'attendu le ' + fmtD(fin) + ' — dépassé J+' + joursDepasses + ', escalade en file');
   else if (num >= 4) push('Retour', 'futur', fin ? 'attendu le ' + fmtD(fin) : '');
 
