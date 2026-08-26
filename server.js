@@ -132,7 +132,8 @@ async function listAll(tableName) {
     records = records.concat(body.records || []);
     offset = body.offset;
   } while (offset);
-  return records.map(r => ({ id: r.id, ...r.fields }));
+  // createdTime alimente le jalon « Commande créée » du parcours V11 (rental.jalons).
+  return records.map(r => ({ id: r.id, createdTime: r.createdTime, ...r.fields }));
 }
 
 /* Lecture d'une table, par le cache quand c'est possible. Voir cache.js pour la raison

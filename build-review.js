@@ -20,7 +20,8 @@ const { remplir, dateFr, machineProposee, RENDUES } = require('./public/rental')
 const dir = path.join(__dirname, 'backups');
 const file = fs.readdirSync(dir).filter(f => f.startsWith('airtable-full-')).sort().pop();
 const backup = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-const flat = t => (backup.data[t] || []).map(r => ({ id: r.id, ...r.fields }));
+// createdTime alimente le jalon « Commande créée » du parcours V11 (rental.jalons).
+const flat = t => (backup.data[t] || []).map(r => ({ id: r.id, createdTime: r.createdTime, ...r.fields }));
 const snapshot = {
   FLOTTE: flat('FLOTTE'), CLIENTS: flat('CLIENTS'), LOCATIONS: flat('LOCATIONS'),
   COMMUNICATIONS: flat('COMMUNICATIONS'), CONTROLES: flat('CONTROLES ENTRETIENS'), MODELES: flat('MODELES MESSAGES'),
@@ -85,7 +86,7 @@ const stamp = new Date().toISOString().slice(0, 10);
 const stub = `
 /* APERCU LECTURE SEULE — fetch() ne sort jamais de la page. */
 (function () {
-  var SNAPSHOT = ${JSON.stringify(snapshot)};
+  var SNAPSHOT = ${JSON.stringify(snapshot).replace(/<\//g, '<\\/')};
   var rep = function (obj, status) {
     return Promise.resolve({ ok: !status || status < 300, status: status || 200,
       json: function () { return Promise.resolve(obj); } });
