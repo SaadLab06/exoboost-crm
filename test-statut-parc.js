@@ -37,14 +37,19 @@ for (const m of DB.FLOTTE.filter(x => x['Type'] === 'Exosquelette')) {
 }
 console.log(`  ${ecarts} ecart(s)`);
 
-/* Le bug connu : trois machines marquees En location sans aucune location rattachee.
- * C'est precisement ce que le calcul doit corriger, donc l'ecart est attendu ici. */
+/* Le bug connu du 19/08 : des machines marquees En location sans aucune location
+ * rattachee (Go 1, Go 2 et Pro 2 a l'origine). Les attributions faites depuis dans le
+ * CRM resorbent la liste au fil de l'eau (Pro 2 a recu sa location le 25/08, l'action
+ * « Machine attribuée » du journal en fait foi) : on DETECTE donc les cas restants au
+ * lieu de figer la liste, et le calcul doit corriger chacun en Disponible. */
 console.log('\n# le bug que le calcul corrige');
 for (const nom of ['Go 1', 'Go 2', 'Pro 2']) {
   const m = machine(nom);
   if (!m) continue;
-  check(`${nom} : stocke "En location" mais aucune location rattachee`,
-    m['Statut'] === 'En location' && app.machineLocs(m).length === 0);
+  if (!(m['Statut'] === 'En location' && app.machineLocs(m).length === 0)) {
+    console.log(`  (${nom} : plus concernee, une location lui est desormais rattachee)`);
+    continue;
+  }
   check(`${nom} : calcule -> Disponible`, app.statutCalcule(m) === 'Disponible');
 }
 

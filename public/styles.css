@@ -304,3 +304,21 @@ button, input, select, textarea { font-family: inherit; }
 .kanban.compact .kb-chrono, .kanban.compact .meta, .kanban.compact .kb-dates { display: none; }
 .kanban.compact .kb-card { padding: 8px 12px; }
 .kanban.compact .kb-strip { margin-top: 5px; }
+
+/* ---- Colonnes V11 + parcours par carte (26/08, alignement Pipeline Global V11) ---- */
+.kb-col-taches { padding: 6px 14px; font-size: 11px; color: var(--grey-400); border-bottom: 1px solid var(--grey-200); line-height: 1.5; }
+.kb-vide { color: var(--grey-400); text-align: center; font-size: 13px; padding: 8px; }
+.kb-parcours { margin-top: 8px; border-top: 1px solid var(--grey-100); padding-top: 6px; }
+.kb-jl { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; padding: 1px 0; color: var(--grey-600); white-space: nowrap; overflow: hidden; }
+.kb-jl-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--grey-200); align-self: center; }
+.kb-jl.ok .kb-jl-dot { background: var(--ok); }
+.kb-jl.file .kb-jl-dot { background: #e08c00; }
+.kb-jl.absent .kb-jl-dot { background: #fff; border: 2px solid var(--danger); }
+.kb-jl.ok .kb-jl-t { color: var(--text); }
+.kb-jl.file .kb-jl-t { color: #9a5b00; font-weight: 700; }
+.kb-jl.absent .kb-jl-t { color: var(--danger); }
+.kb-jl.futur { opacity: .55; }
+.kb-jl-d { font-size: 10.5px; color: var(--grey-400); overflow: hidden; text-overflow: ellipsis; }
+.kb-jl.absent .kb-jl-d { color: var(--danger); opacity: .75; }
+.kb-next { margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #9a5b00; background: #fff4e0; border-radius: 6px; padding: 4px 8px; }
+.kanban.compact .kb-parcours { display: none; }

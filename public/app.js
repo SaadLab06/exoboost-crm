@@ -319,35 +319,65 @@ function cardChrono(loc) {
       : null);
 }
 
+/* Le parcours V11 sur la carte : un jalon par ligne, calcule par Rental.jalons depuis
+ * ce que les donnees prouvent. Vert fait, orange attend quelqu'un ou un envoi, rouge le
+ * systeme qui produirait cet evenement n'existe pas encore, gris pas encore atteint.
+ * Puis la prochaine action : d'abord ce qu'un operateur peut faire, sinon le premier
+ * systeme manquant. Reponse a Lukas : « visible for all actions ». */
+function cardParcours(loc) {
+  const jl = Rental.jalons(loc, {
+    locs: DB.LOCATIONS,
+    comms: DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id)),
+    controles: DB.CONTROLES,
+    aujourdHui: new Date().toISOString().slice(0, 10),
+  });
+  const prochaine = jl.find(x => x.s === 'file') || jl.find(x => x.s === 'absent');
+  return el('div', { class: 'kb-parcours' },
+    jl.map(x => el('div', { class: 'kb-jl ' + x.s, title: x.d ? `${x.t} — ${x.d}` : x.t },
+      el('span', { class: 'kb-jl-dot' }),
+      el('span', { class: 'kb-jl-t', text: x.t }),
+      x.d ? el('span', { class: 'kb-jl-d', text: x.d }) : null)),
+    prochaine ? el('div', {
+      class: 'kb-next',
+      text: `→ Prochaine action : ${prochaine.t}${prochaine.d ? ' — ' + prochaine.d : ''}`,
+    }) : null);
+}
+
 function renderPipeline() {
   const hideClosed = $('#hide-closed').checked;
   const kanban = $('#kanban');
-  kanban.innerHTML = '';
-  for (const step of STEPS) {
-    if (hideClosed && CLOSED.includes(step)) continue;
-    const locs = DB.LOCATIONS.filter(l => (l['Étape'] || '') === step);
-    if (!locs.length && (ALERT_STEPS.includes(step) || CLOSED.includes(step))) continue;
-    const col = document.createElement('div');
-    col.className = 'kb-col' + (ALERT_STEPS.includes(step) ? ' alert' : '');
-    col.innerHTML = `<div class="kb-col-head"><span>${esc(step)}</span><span class="count">${locs.length}</span></div><div class="kb-cards"></div>`;
-    const wrap = $('.kb-cards', col);
-    for (const loc of locs) {
+  /* Colonnes = les 10 etapes V11 (affichage seulement : le champ Étape garde les anciens
+   * noms, VERS_V11 fait le passage). Toutes les colonnes s'affichent, meme vides : la
+   * structure du process EST l'information. Annulée seulement si occupee. */
+  const cols = [];
+  for (const [step, taches] of Rental.ETAPES_V11) {
+    if (hideClosed && Rental.CLOSED_V11.includes(step)) continue;
+    const locs = DB.LOCATIONS.filter(l => Rental.VERS_V11[l['Étape'] || ''] === step);
+    if (!locs.length && step === 'Annulée') continue;
+    const cards = locs.map(loc => {
       const client = locClient(loc);
       const machine = locMachine(loc);
       /* Redesign valide sur maquette le 25/08 : la bande de statut remplace la ligne
        * machine, les drapeaux d'attente et le drapeau note — tout est chip, meme ordre
        * sur chaque carte. Les libelles longs d'enAttente restent dans le panneau. */
-      const card = el('div', { class: 'kb-card', onclick: () => openDrawer(loc.id) },
+      return el('div', { class: 'kb-card', onclick: () => openDrawer(loc.id) },
         el('div', { class: 'kb-l1' },
           el('span', { class: 'ref', text: loc['Référence'] || '' }),
           el('span', { class: 'kb-dates', text: `${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` })),
         el('div', { class: 'meta', text: client ? client['Nom'] : '' }),
         cardStrip(loc, machine),
+        cardParcours(loc),
         cardChrono(loc));
-      wrap.appendChild(card);
-    }
-    kanban.appendChild(col);
+    });
+    cols.push(el('div', { class: 'kb-col' },
+      el('div', { class: 'kb-col-head' },
+        el('span', { text: step }),
+        el('span', { class: 'count', text: String(locs.length) })),
+      el('div', { class: 'kb-col-taches', text: taches }),
+      el('div', { class: 'kb-cards' },
+        cards.length ? cards : el('div', { class: 'kb-vide', text: '—' }))));
   }
+  kanban.replaceChildren(...cols);
 }
 
 /* ------------------ CLIENTS ------------------ */
@@ -647,7 +677,10 @@ function openDrawer(locId) {
       </div>
       <div class="field" style="margin-top:10px"><label>Notes</label>
         <textarea data-lf="Notes">${esc(loc['Notes'] || '')}</textarea></div>
-      <div style="margin-top:10px"><button class="btn primary" id="save-loc">Enregistrer</button></div>
+      <div style="margin-top:10px" class="drawer-actions"><button class="btn primary" id="save-loc">Enregistrer</button>
+        ${loc['Étape'] === '3. Préparation' ? `<button class="btn" id="btn-expedier">Confirmer l'expédition</button>` : ''}
+        ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-cloturer">Clôturer, bon état</button>` : ''}
+      </div>
     </section>
     <section id="chrono-slot"></section>
     <section id="journal-slot"></section>
@@ -812,6 +845,62 @@ function openDrawer(locId) {
   };
   issueSel.addEventListener('change', syncRachat);
   syncRachat();
+
+  /* Les deux boutons manuels du V11 (ligne Déclencheur du xlsx). Un clic a un moment
+   * physique remplace le choix d'une etape dans une liste. Chaque clic se journalise
+   * (regle 2). Le remboursement de caution et la facture restent hors du bouton :
+   * ecriture Shopify et generation de document, tous deux non construits et verrouilles. */
+  const btnExp = $('#btn-expedier');
+  if (btnExp) btnExp.addEventListener('click', async () => {
+    if (!confirm('Carton scellé et photo prise ? La location passe à « 4. Expédié » et la date d\'envoi est posée à aujourd\'hui.')) return;
+    btnExp.disabled = true;
+    try {
+      await patchRecord('LOCATIONS', loc.id, {
+        'Étape': '4. Expédié',
+        'Date envoi colis': new Date().toISOString().slice(0, 10),
+      });
+      await createRecord('COMMUNICATIONS', {
+        'Titre': 'Expédition confirmée', 'Canal': 'Action', 'Statut': 'Fait',
+        'Date': new Date().toISOString(),
+        'Contenu': 'Bouton « Confirmer l\'expédition » (V11 étape 4) : carton scellé, photo prise',
+        'Location': [loc.id], 'Client': client ? [client.id] : [],
+      });
+      toast('Expédition confirmée.');
+      renderAll(); openDrawer(loc.id);
+    } catch (e) { btnExp.disabled = false; toast(`Erreur : ${e.message}`); }
+  });
+
+  const btnClo = $('#btn-cloturer');
+  if (btnClo) btnClo.addEventListener('click', async () => {
+    if (!confirm('Contrôle validé, bon état ? La location passe à « 9. Clôturée », le loyer final est figé et la séquence de clôture est mise en file. Rien ne part tant que l\'envoi n\'est pas activé.')) return;
+    btnClo.disabled = true;
+    try {
+      const patch = { 'Étape': '9. Clôturée' };
+      if (lf.tarifConnu) patch['Loyer final'] = lf.total;
+      await patchRecord('LOCATIONS', loc.id, patch);
+      /* Sequence de cloture V11 (mails 5.1 et 5.4). Les modeles actuels correspondants
+       * sont Email 7 et Email 9 ; la facture (5.2) et la confirmation de remboursement
+       * (5.3) n'existent pas encore, elles rejoindront la file quand elles existeront. */
+      for (const nom of ['Email 7 - Clôture et restitution caution', "Email 9 - Demande d'avis"]) {
+        const t = DB.MODELES.find(m => m['Nom'] === nom);
+        if (!t) continue;
+        await createRecord('COMMUNICATIONS', {
+          'Titre': fillTemplate(t['Objet'] || t['Nom'] || '', loc),
+          'Canal': 'Email', 'Statut': 'À envoyer', 'Date': new Date().toISOString(),
+          'Contenu': fillTemplate(t['Texte'] || '', loc),
+          'Location': [loc.id], 'Client': client ? [client.id] : [],
+        });
+      }
+      await createRecord('COMMUNICATIONS', {
+        'Titre': 'Clôture bon état', 'Canal': 'Action', 'Statut': 'Fait',
+        'Date': new Date().toISOString(),
+        'Contenu': 'Bouton « Clôturer, bon état » (V11 étape 9) : loyer final figé, séquence de clôture mise en file',
+        'Location': [loc.id], 'Client': client ? [client.id] : [],
+      });
+      toast('Location clôturée, messages de clôture mis en file.');
+      renderAll(); openDrawer(loc.id);
+    } catch (e) { btnClo.disabled = false; toast(`Erreur : ${e.message}`); }
+  });
 
   $('#msg-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#msg-preview').value); toast('Texte copié.'); }

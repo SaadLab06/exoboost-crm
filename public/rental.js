@@ -31,6 +31,35 @@
    * est ouvert. Les relances de retard doivent s'arreter au depot, pas a la cloture. */
   const RENDUES = ['7. Retour déposé', '8. Retour reçu / contrôle', '9. Clôturée', 'Annulée'];
 
+  /* Les 10 etapes du Pipeline Global V11 de Lukas (feuille « Pipeline Global », ligne 3)
+   * et leurs taches (ligne 4). Le champ Étape d'Airtable porte encore les ANCIENS noms :
+   * VERS_V11 est la table de passage, purement affichage. STEPS reste la verite du champ
+   * tant que la migration Airtable n'est pas deployee avec le code qui l'accompagne. */
+  const ETAPES_V11 = [
+    ['1. Commande', 'Création commande (CRM) · Confirmation client (CRM)'],
+    ['2. Contrat', 'Signature contrat (CRM) · Relance signature mail J+1 / J+3 (CRM)'],
+    ['3. Préparation', 'Étiquette (Jay) · Préparation du carton (Lumecav)'],
+    ['4. Expédition', 'Confirmation expédition (Lumecav)'],
+    ['5. Réception', 'Relance signature SMS à réception (CRM) · Confirmation réception (CRM)'],
+    ['6. Pendant la location', 'Rappel J-24h (CRM) · Contact client (Jay) · Prolongation (Jay ?)'],
+    ['7. Retour', 'Confirmation dépôt (CRM) · Escalade retard (CRM)'],
+    ['8. Contrôle retour', 'Contrôle & Entretien (Lumecav)'],
+    ['9. Clôture', 'Clôture bon état (CRM) · Calcul retenue proposé (CRM)'],
+    ['10. Facturation finale (si retenue)', 'Validation retenue caution (Lukasz) · Envoi facture et clôture litige (CRM)'],
+    ['Annulée', 'État de sortie (hors spec V11, écrit par la synchro Shopify)'],
+  ];
+  const VERS_V11 = {
+    '1. Commande': '1. Commande', '2. Contrat': '2. Contrat', '3. Préparation': '3. Préparation',
+    '4. Expédié': '4. Expédition',
+    '5. En location': '6. Pendant la location', '6. Rappel J-24h envoyé': '6. Pendant la location',
+    'Anomalie réception (5.1)': '6. Pendant la location',
+    '7. Retour déposé': '7. Retour', 'Retard retour (7.1)': '7. Retour',
+    '8. Retour reçu / contrôle': '8. Contrôle retour',
+    '9. Clôturée': '9. Clôture', 'Litige état (9.1)': '10. Facturation finale (si retenue)',
+    'Annulée': 'Annulée',
+  };
+  const CLOSED_V11 = ['9. Clôture', 'Annulée'];
+
   /* Grille validee par Lukas et Gauthier le 22/08/2026 (doc Pricing_Scenarios_V1). */
   const TARIFS = {
     'Hypershell X Go':     { jour: 80,    rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
@@ -362,8 +391,79 @@
     return cands[0];
   }
 
+  /* Le parcours d'une location a travers les jalons V11, calcule uniquement depuis ce que
+   * les donnees prouvent. C'est la reponse a Lukas (25/08) : « for pipeline I want it
+   * visible for all actions... so we know for every rent where we are and what happen ».
+   * Etats : ok (fait) / file (attend quelqu'un ou un envoi) / absent (le systeme qui
+   * produirait cet evenement n'existe pas encore) / futur (pas encore atteint).
+   * Fonction pure : ctx = { locs, comms, controles, aujourdHui } — testable sans DOM. */
+  function jalons(loc, ctx) {
+    const j = [];
+    const jjmm = s => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
+    const etapeV11 = VERS_V11[loc['Étape'] || ''] || '';
+    const num = etapeV11 === 'Annulée' ? -1 : parseInt(etapeV11, 10) || 0;
+    const rendu = !!loc['Date retour effective'] || num >= 8;
+    const fin = finEffective(loc, ctx.locs) || '';
+    const today = ctx.aujourdHui;
+    const depasse = fin && fin < today
+      ? Math.round((auMoment(today) - auMoment(fin)) / 86400000) : 0;
+    const push = (t, s, d) => j.push({ t, s, d: d || '' });
+
+    push('Commande créée', 'ok', jjmm((loc.createdTime || '').slice(0, 10)));
+
+    const conf = (ctx.comms || []).find(m => /Confirmation de commande|Bienvenue commande/.test(m['Titre'] || ''));
+    if (conf && conf['Statut'] === 'Envoyé') push('Confirmation client', 'ok', 'envoyée ' + jjmm(conf['Date']));
+    else if (conf) push('Confirmation client', 'file', 'en file, jamais partie (pas de fournisseur branché)');
+    else push('Confirmation client', 'absent', 'jamais mise en file');
+
+    if (signatureEtat(loc) === 'Signé') push('Contrat signé', 'ok', jjmm(loc['Signature signée le']));
+    else push('Contrat', 'absent', 'jamais envoyé — système de signature à construire');
+
+    if (loc['N° suivi aller']) push('Étiquette Chronopost', 'ok', 'suivi ' + loc['N° suivi aller']);
+    else if (num >= 3) push('Étiquette Chronopost', 'absent', 'aucune — API Chronopost à construire');
+    else if (num >= 0) push('Étiquette Chronopost', 'futur');
+
+    if (loc['Date envoi colis']) push('Expédition', 'ok', jjmm(loc['Date envoi colis']));
+    else if (num >= 4) push('Expédition', 'ok', 'faite, date non tracée');
+    else if (num >= 0) push('Expédition', 'futur');
+
+    if (num >= 5) push('Livraison au relais', 'absent', 'aucun signal — webhook Chronopost absent');
+    else if (num >= 0) push('Livraison au relais', 'futur');
+
+    const rappel = (ctx.comms || []).find(m => /Rappel J-24h|Rappel fin/.test(m['Titre'] || ''));
+    if (rappel) push('Rappel J-24h', rappel['Statut'] === 'Envoyé' ? 'ok' : 'file',
+      rappel['Statut'] === 'Envoyé' ? jjmm(rappel['Date']) : 'en file');
+    else if (num >= 4 && !rendu && fin >= today) push('Rappel J-24h', 'futur', 'attendu le ' + jjmm(shiftYmd(fin, -1)));
+    else if (num >= 4) push('Rappel J-24h', 'absent', 'jamais parti');
+
+    const nbRal = rallonges(loc, ctx.locs).length;
+    if (nbRal) push('Prolongation', 'ok', nbRal + ' rallonge' + (nbRal > 1 ? 's' : ''));
+
+    if (loc['Date retour effective']) push('Retour reçu', 'ok', jjmm(loc['Date retour effective']));
+    else if (num >= 8) push('Retour', 'ok', loc['Issue'] === 'Rachat par le client'
+      ? 'rachat par le client, pas de retour' : 'clôturée, date non tracée');
+    else if (num >= 4 && depasse > 0) push('Retour', 'file', 'attendu le ' + jjmm(fin) + ' — dépassé J+' + depasse + ', escalade en file');
+    else if (num >= 4) push('Retour', 'futur', fin ? 'attendu le ' + jjmm(fin) : '');
+
+    /* Une ligne CONTROLES datee avant l'echeance est une inspection de depart, pas le
+     * controle retour (cas reel : 1013, inspection le jour de l'expedition). */
+    const ctrl = (ctx.controles || []).find(c => (c['Location'] || []).includes(loc.id)
+      && (!fin || String(c['Date'] || '').slice(0, 10) >= fin || !!loc['Date retour effective']));
+    if (ctrl && rendu) push('Contrôle retour', 'ok', jjmm(String(ctrl['Date'] || '').slice(0, 10)));
+    else if (rendu && num !== -1) push('Contrôle retour', 'file', 'à saisir dans Entretien');
+
+    if (['Oui', 'Partielle'].includes(loc['Caution remboursée'] || ''))
+      push('Caution remboursée', 'ok', loc['Montant remboursé'] ? loc['Montant remboursé'] + ' €' : '');
+    else if (rendu && num !== -1) push('Caution', 'file', 'à rembourser');
+    else if (num >= 0) push('Caution', 'futur');
+
+    if (num === 9 || rendu) push('Facture', 'absent', 'aucune — génération à construire');
+    return j;
+  }
+
   return {
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS,
+    ETAPES_V11, VERS_V11, CLOSED_V11, jalons,
     fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, dateFr, signatureEtat, auMoment, PAIEMENTS_VALIDES, estPaye,
