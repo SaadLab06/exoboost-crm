@@ -439,9 +439,16 @@
     const nbRal = rallonges(loc, ctx.locs).length;
     if (nbRal) push('Prolongation', 'ok', nbRal + ' rallonge' + (nbRal > 1 ? 's' : ''));
 
+    /* Le depot arrete le compteur de retard : un colis depose n'est plus en retard,
+     * meme s'il n'est pas encore arrive a Lumecav (meme regle que RENDUES). */
+    const depose = !!loc['Date dépôt retour'] || loc['Étape'] === '7. Retour déposé';
+    if (depose) push('Dépôt retour', 'ok',
+      loc['Date dépôt retour'] ? jjmm(loc['Date dépôt retour']) : 'déposé, date non tracée');
+
     if (loc['Date retour effective']) push('Retour reçu', 'ok', jjmm(loc['Date retour effective']));
-    else if (num >= 8) push('Retour', 'ok', loc['Issue'] === 'Rachat par le client'
+    else if (num >= 8) push('Retour reçu', 'ok', loc['Issue'] === 'Rachat par le client'
       ? 'rachat par le client, pas de retour' : 'clôturée, date non tracée');
+    else if (depose) push('Retour reçu', 'futur', 'en transit vers Lumecav');
     else if (num >= 4 && depasse > 0) push('Retour', 'file', 'attendu le ' + jjmm(fin) + ' — dépassé J+' + depasse + ', escalade en file');
     else if (num >= 4) push('Retour', 'futur', fin ? 'attendu le ' + jjmm(fin) : '');
 

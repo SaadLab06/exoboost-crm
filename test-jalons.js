@@ -43,4 +43,11 @@ check('controle date apres l echeance -> controle retour fait', get(jl, 'Contrô
 jl = R.jalons({ ...rendue, id: 'f', 'Date retour effective': undefined }, { ...ctx, controles: [{ 'Location': ['f'], 'Date': '2026-08-10' }] });
 check('controle date avant l echeance -> controle retour encore a saisir', get(jl, 'Contrôle retour').s === 'file');
 
+// Un colis depose n'est plus en retard, meme pas encore arrive a Lumecav.
+const deposee = { id: 'g', 'Étape': '7. Retour déposé', 'Date fin prévue': '2026-08-20' };
+jl = R.jalons(deposee, { ...ctx, locs: [deposee] });
+check('depot -> jalon ok meme sans date tracee', get(jl, 'Dépôt retour').s === 'ok');
+check('depose = plus de retard, retour recu en transit', get(jl, 'Retour reçu').s === 'futur');
+check('aucune ligne de retard apres depot', !jl.some(x => /dépassé/.test(x.d)));
+
 console.log('\nTOUT OK (' + n + ' verifications)');

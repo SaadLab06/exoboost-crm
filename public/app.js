@@ -664,6 +664,7 @@ function openDrawer(locId) {
         </div>
         ${drawerField(loc, 'Date début', 'date')}
         ${drawerField(loc, 'Date fin prévue', 'date')}
+        ${drawerField(loc, 'Date dépôt retour', 'date')}
         ${drawerField(loc, 'Date retour effective', 'date')}
         ${drawerField(loc, 'N° suivi aller')}
         ${drawerField(loc, 'N° suivi retour')}
@@ -679,6 +680,9 @@ function openDrawer(locId) {
         <textarea data-lf="Notes">${esc(loc['Notes'] || '')}</textarea></div>
       <div style="margin-top:10px" class="drawer-actions"><button class="btn primary" id="save-loc">Enregistrer</button>
         ${loc['Étape'] === '3. Préparation' ? `<button class="btn" id="btn-expedier">Confirmer l'expédition</button>` : ''}
+        ${loc['Étape'] === '4. Expédié' ? `<button class="btn" id="btn-reception">Confirmer la réception</button>` : ''}
+        ${['5. En location', '6. Rappel J-24h envoyé'].includes(loc['Étape']) ? `<button class="btn" id="btn-depot">Confirmer le dépôt retour</button>` : ''}
+        ${loc['Étape'] === '7. Retour déposé' ? `<button class="btn" id="btn-recu">Retour reçu à Lumecav</button>` : ''}
         ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-cloturer">Clôturer, bon état</button>` : ''}
       </div>
     </section>
@@ -846,10 +850,40 @@ function openDrawer(locId) {
   issueSel.addEventListener('change', syncRachat);
   syncRachat();
 
-  /* Les deux boutons manuels du V11 (ligne Déclencheur du xlsx). Un clic a un moment
-   * physique remplace le choix d'une etape dans une liste. Chaque clic se journalise
-   * (regle 2). Le remboursement de caution et la facture restent hors du bouton :
+  /* Les boutons d'etape du V11 (ligne Déclencheur du xlsx). Un clic a un moment physique
+   * remplace le choix d'une etape dans une liste, et chaque clic se journalise (regle 2).
+   * Réception, dépôt et arrivée seront un jour déclenchés par Chronopost : le bouton
+   * fait le MEME geste en attendant le webhook, la donnée écrite est identique.
+   * Le remboursement de caution et la facture restent hors du bouton de clôture :
    * ecriture Shopify et generation de document, tous deux non construits et verrouilles. */
+  const actionEtape = (btn, message, patch, titre, contenu) => {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      if (!confirm(message)) return;
+      btn.disabled = true;
+      try {
+        await patchRecord('LOCATIONS', loc.id, patch);
+        await createRecord('COMMUNICATIONS', {
+          'Titre': titre, 'Canal': 'Action', 'Statut': 'Fait',
+          'Date': new Date().toISOString(), 'Contenu': contenu,
+          'Location': [loc.id], 'Client': client ? [client.id] : [],
+        });
+        toast(titre + '.');
+        renderAll(); openDrawer(loc.id);
+      } catch (e) { btn.disabled = false; toast(`Erreur : ${e.message}`); }
+    });
+  };
+
+  actionEtape($('#btn-reception'), 'Colis récupéré par le client au point relais ? La location passe à « 5. En location ».',
+    { 'Étape': '5. En location' },
+    'Réception confirmée', 'Bouton « Confirmer la réception » (V11 étape 5) — geste manuel en attendant le webhook Chronopost');
+  actionEtape($('#btn-depot'), 'Colis déposé au point relais par le client ? La date de dépôt est posée à aujourd\'hui et le compteur de retard s\'arrête.',
+    { 'Étape': '7. Retour déposé', 'Date dépôt retour': new Date().toISOString().slice(0, 10) },
+    'Dépôt retour confirmé', 'Bouton « Confirmer le dépôt retour » (V11 étape 7) — geste manuel en attendant le webhook Chronopost');
+  actionEtape($('#btn-recu'), 'Colis arrivé à Lumecav ? La date de retour effective est posée à aujourd\'hui, le contrôle peut commencer.',
+    { 'Étape': '8. Retour reçu / contrôle', 'Date retour effective': new Date().toISOString().slice(0, 10) },
+    'Retour reçu à Lumecav', 'Bouton « Retour reçu » (V11 étape 8) — geste manuel en attendant la notification Chronopost');
+
   const btnExp = $('#btn-expedier');
   if (btnExp) btnExp.addEventListener('click', async () => {
     if (!confirm('Carton scellé et photo prise ? La location passe à « 4. Expédié » et la date d\'envoi est posée à aujourd\'hui.')) return;
