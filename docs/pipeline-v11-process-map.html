@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline V11 — carte du processus et des automatisations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#307CF9;--blue-dark:#1a5fd4;--blue-light:#e8f0fe;--ok:#1F9D55;--okbg:#DDF3E6;
+--warn:#9a5b00;--warnbg:#fff4e0;--bad:#EA0606;--badbg:#FDE2E2;--violet:#7A3FF2;--violetbg:#efe8fd;
+--g100:#f4f5f7;--g200:#ebebeb;--g400:#8d8d8d;--g600:#555;--text:#1a1a1a;--mono:'Space Mono',monospace}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Instrument Sans',sans-serif;color:var(--text);background:#fff;padding:26px;max-width:1150px;margin:0 auto}
+h1{font-size:26px;margin-bottom:4px}
+.sub{color:var(--g600);font-size:14px;margin-bottom:18px}
+.but{background:var(--blue-light);border-left:4px solid var(--blue);padding:14px 18px;border-radius:8px;margin-bottom:18px;font-size:15px;line-height:1.55}
+.but strong{color:var(--blue-dark)}
+.compteur{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;font-size:13px;font-weight:700}
+.compteur span{padding:5px 14px;border-radius:999px}
+.c-fait{background:var(--okbg);color:var(--ok)}
+.c-partiel{background:var(--warnbg);color:var(--warn)}
+.c-manque{background:var(--badbg);color:var(--bad)}
+.legende{font-size:12.5px;color:var(--g600);margin-bottom:8px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.regles{background:var(--g100);border:1px solid var(--g200);border-radius:8px;padding:12px 16px;font-size:13px;color:var(--g600);margin-bottom:24px;line-height:1.6}
+.regles strong{color:var(--text)}
+.etape{margin-bottom:22px}
+.et-h{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--blue);padding-bottom:6px;margin-bottom:10px}
+.et-h h2{font-size:17px;text-transform:uppercase;letter-spacing:.04em}
+.et-h .qui{font-size:12px;color:var(--g400);font-family:var(--mono)}
+.taches{display:flex;gap:12px;flex-wrap:wrap}
+.tache{flex:1 1 320px;min-width:300px;max-width:560px;background:#fff;border:1px solid var(--g200);border-radius:8px;padding:12px 14px;border-left-width:4px}
+.tache.fait{border-left-color:var(--ok)}
+.tache.partiel{border-left-color:#e08c00}
+.tache.manque{border-left-color:var(--bad)}
+.t-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.t-nom{font-weight:700;font-size:14.5px}
+.etat{font-size:10px;font-weight:700;letter-spacing:.05em;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.etat.fait{background:var(--okbg);color:var(--ok)}
+.etat.partiel{background:var(--warnbg);color:var(--warn)}
+.etat.manque{background:var(--badbg);color:var(--bad)}
+.op{font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--g100);color:var(--g600);white-space:nowrap}
+.op.crm{background:var(--blue-light);color:var(--blue-dark)}
+.op.lukas{background:var(--violetbg);color:var(--violet)}
+.ligne{font-size:12.5px;color:var(--g600);margin-top:4px;line-height:1.5}
+.ligne b{color:var(--text);font-weight:600}
+.decl{font-family:var(--mono);font-size:11px}
+.badge{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:4px;margin-right:5px;vertical-align:1px}
+.b-webhook{background:var(--okbg);color:var(--ok)}
+.b-cron{background:var(--warnbg);color:var(--warn)}
+.b-auto{background:var(--blue-light);color:var(--blue-dark)}
+.b-manuel{background:var(--g100);color:var(--g600);border:1px solid var(--g200)}
+.manquant{color:var(--bad)}
+.client{font-style:italic;color:var(--g400);font-size:12px;margin-top:4px}
+.docs{background:var(--g100);border:1px solid var(--g200);border-radius:8px;padding:14px 18px;margin-top:26px}
+.docs h2{font-size:15px;margin-bottom:8px}
+.docs table{border-collapse:collapse;font-size:13px;width:100%}
+.docs td{padding:5px 10px 5px 0;vertical-align:top;border-bottom:1px solid var(--g200)}
+.ordre{margin-top:26px;background:#fff;border:2px solid var(--blue);border-radius:8px;padding:16px 20px}
+.ordre h2{font-size:15px;color:var(--blue-dark);margin-bottom:8px}
+.ordre ol{margin-left:20px;font-size:13.5px;line-height:1.8}
+.note-bareme{background:var(--okbg);color:var(--ok);border-radius:8px;padding:10px 16px;font-size:13px;font-weight:600;margin-bottom:22px}
+</style></head><body>
+
+<h1>Pipeline V11 — carte du processus et des automatisations</h1>
+<div class="sub">Construit depuis le Pipeline Global V11 (xlsx de Lukas), le build plan, et l'état réel du code au 26/08/2026. Une carte = une tâche du process. La couleur dit ce qui existe.</div>
+
+<div class="but"><strong>Le but du système, en une phrase :</strong> une location se déroule toute seule.
+L'humain touche quatre boutons (réception d'un appareil, carton scellé, clôture bon état, validation d'une retenue) ;
+tout le reste — messages au client, documents, avancement des étapes, relances, escalades — est déclenché par
+Shopify, Chronopost ou l'horloge, exécuté par le CRM, et <strong>visible sur la carte de chaque location</strong>.
+Le pipeline n'est pas un tableau qu'on remplit : c'est la fenêtre sur cette machine.</div>
+
+<div class="compteur">
+  <span class="c-fait">FAIT : 1 / 20</span>
+  <span class="c-partiel">PARTIEL : 10 / 20</span>
+  <span class="c-manque">À CONSTRUIRE : 9 / 20</span>
+  <span style="background:var(--g100);color:var(--g600)">Partiel = les données existent, l'automatisation manque</span>
+</div>
+
+<div class="legende">
+  <span><span class="badge b-webhook">WEBHOOK</span> événement externe (Shopify, Chronopost)</span>
+  <span><span class="badge b-cron">CRON</span> l'horloge déclenche</span>
+  <span><span class="badge b-auto">AUTO</span> enchaîné sur la tâche précédente</span>
+  <span><span class="badge b-manuel">MANUEL</span> un humain clique</span>
+</div>
+
+<div class="regles"><strong>Règles transverses (les 4 du V11) :</strong>
+(1) tout contact client entrant passe par mail, jamais SMS : accusé auto + notification opérateur + clic-to-call ·
+(2) <strong>chaque email/SMS se logue automatiquement</strong> (template, canal, horodatage, statut) ·
+(3) toute photo est prise via l'app CRM, ordre photo-puis-question, archivée avec libellé appareil + n° location ·
+(4) le contrat non signé ne bloque rien tant que le paiement est reçu.</div>
+
+<div class="note-bareme">Débloqué le 26/08 : Lukas a envoyé la Fiche d'état des lieux, qui contient le barème de dommages (Art. 12 : rayure 60 €, sangle/tissu 100 €, mécanique 180 €, structure 400 €, câble/chargeur 10 €, batterie 140 €). Le calcul de retenue n'attend plus de contenu, seulement du code.</div>
+
+<div class="etape"><div class="et-h"><h2>0. Nouvel appareil</h2><span class="qui">onglet Parc — hors pipeline location</span></div>
+<div class="taches">
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Réception nouvel appareil <span class="op">Lumecav</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-manuel">MANUEL</span>Bouton « Nouvel appareil » à la réception physique</div>
+    <div class="ligne"><b>Fait :</b> questionnaire 13 points dans l'onglet Parc, statut auto-proposé.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> capture photo guidée question par question (aujourd'hui : un lien photos), incident auto si anomalie (Q11), et ce contrôle doit servir de check aller de la 1ère location.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>1. Commande</h2></div>
+<div class="taches">
+  <div class="tache fait"><div class="t-h"><span class="t-nom">Création commande <span class="op crm">CRM</span></span><span class="etat fait">FAIT</span></div>
+    <div class="ligne decl"><span class="badge b-webhook">WEBHOOK</span>Shopify « order paid »</div>
+    <div class="ligne"><b>Fait :</b> fiche client + fiche location créées, idempotent sur le n° de commande, aucune saisie.</div>
+    <div class="ligne"><b class="manquant">Reste :</b> les 6 champs d'éligibilité (âge, mensurations…) restent vides tant que n8n n'écrit pas dans Airtable.</div>
+    <div class="client">Le client : commande, remplit l'éligibilité, paye.</div></div>
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Confirmation client <span class="op crm">CRM</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Juste après la création</div>
+    <div class="ligne"><b>Sort :</b> MAIL 1 (récap commande) + SMS de bienvenue.</div>
+    <div class="ligne"><b>Fait :</b> les deux messages sont écrits, en file au planificateur.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> l'ENVOI. Aucun fournisseur email/SMS branché, rien n'est jamais parti.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>2. Contrat</h2><span class="qui">axe parallèle : ne bloque jamais la logistique (règle 4)</span></div>
+<div class="taches">
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Signature contrat <span class="op crm">CRM</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Juste après la confirmation</div>
+    <div class="ligne"><b>Sort :</b> MAIL 2 avec lien de signature. Page maison : défilement, cases à cocher, clic « Signer », PDF archivé + hash + IP + horodatage.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> tout — modèle de contrat, page de signature, PDF, archivage. Seuls les champs de statut existent dans Airtable.</div>
+    <div class="client">Le client : reçoit, lit, coche, signe.</div></div>
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Relance signature J+1 / J+3 <span class="op crm">CRM</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-cron">CRON</span>J+1 et J+3 après envoi, si non signé</div>
+    <div class="ligne"><b>Sort :</b> MAIL 2bis puis 2ter, sans conséquence sur la location.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> l'envoi ; la relance J+1 (le planificateur ne connaît que J+3) ; et sans page de signature, le lien n'existe pas.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>3. Préparation</h2></div>
+<div class="taches">
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Étiquette <span class="op">Jay</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Notification à Jay dès la signature confirmée</div>
+    <div class="ligne"><b>Sort :</b> étiquette via API Chronopost + choix du point relais, enregistrés dans le CRM.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> l'API Chronopost et la notification. N° de suivi et point relais ne sont que des champs manuels.</div></div>
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Préparation du carton <span class="op">Lumecav</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Notification « Expédition à préparer » dès l'étiquette créée</div>
+    <div class="ligne"><b>Sort :</b> checklist guidée 9 étapes, une à la fois, photo finale obligatoire, <b>fiche d'état des lieux ALLER générée automatiquement</b> et mise dans le carton.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> tout le guide, la photo, la génération de la fiche (le modèle PDF est arrivé le 26/08).</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>4. Expédition</h2></div>
+<div class="taches">
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Confirmation expédition <span class="op">Lumecav</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-manuel">MANUEL</span>Dès le carton scellé et la photo prise</div>
+    <div class="ligne"><b>Fait :</b> le passage manuel à « Expédié » fonctionne.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> le statut Parc auto à la prise en charge Chronopost — et le spec crée là deux écrivains sur le même champ (correction 2 du build plan : le statut doit être calculé, pas écrit deux fois).</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>5. Réception</h2></div>
+<div class="taches">
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Relance signature SMS <span class="op crm">CRM</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-webhook">WEBHOOK</span>Chronopost « livré au point relais » ET contrat non signé</div>
+    <div class="ligne"><b>Sort :</b> un seul SMS de courtoisie, jamais bloquant.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> le webhook Chronopost et l'envoi.</div></div>
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Confirmation réception <span class="op crm">CRM</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-webhook">WEBHOOK</span>Chronopost « livré au point relais »</div>
+    <div class="ligne"><b>Sort :</b> SMS d'arrivée + MAIL 3 avec 4 PJ (guide d'utilisation, démarrage, retour, fiche état des lieux). Étape → 5. Réception. Timer 72h d'accord tacite.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> webhook, mail, PJ, timer — en entier.</div>
+    <div class="client">Le client : récupère le colis, confirme ou signale par mail.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>6. Pendant la location</h2></div>
+<div class="taches">
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Rappel J-24h <span class="op crm">CRM</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-cron">CRON</span>date_fin − 24h</div>
+    <div class="ligne"><b>Sort :</b> MAIL 4 (plaquette retour en PJ) + SMS, avec lien de prolongation.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> l'envoi, la plaquette, et le lien d'extension (dépend de la décision libre-service, correction 3).</div></div>
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Contact client <span class="op">Jay</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-webhook">WEBHOOK</span>Mail entrant du client, à tout moment</div>
+    <div class="ligne"><b>Sort :</b> accusé de réception auto + notification à Jay + clic-to-call + décision au cas par cas, consignée aux incidents.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> la boîte mail entrante, l'accusé, la notification. L'onglet Incidents et le clic-to-call existent.</div></div>
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Prolongation <span class="op">Jay ?</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-manuel">MANUEL</span>Demande du client (opérateur à confirmer)</div>
+    <div class="ligne"><b>Sort :</b> 2e commande Shopify, MAIL 4.1 à paiement, nouveau rappel 4.2 à J-24h de la nouvelle fin.</div>
+    <div class="ligne"><b>Fait :</b> le modèle « une rallonge est une autre location » est construit et verrouillé par les tests.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> la création de la commande Shopify et les deux mails.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>7. Retour</h2></div>
+<div class="taches">
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Confirmation dépôt <span class="op crm">CRM</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-webhook">WEBHOOK</span>Chronopost « colis scanné en dépôt »</div>
+    <div class="ligne"><b>Sort :</b> mail « dépôt confirmé », arrêt automatique du compteur de retard.</div>
+    <div class="ligne"><b>Fait :</b> les dates de dépôt et de retour effectif existent et arrêtent les relances.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> le déclencheur Chronopost et le mail.</div></div>
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Escalade retard <span class="op crm">CRM</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-cron">CRON</span>20h le jour J, puis chaque jour à 10h tant que pas déposé</div>
+    <div class="ligne"><b>Sort :</b> paliers — 20h SMS 6bis (rallonge dispo), J+1 à J+4 mail 4bis + SMS 6ter (débit du jour supplémentaire), J+5 mise en demeure (valeur de remplacement).</div>
+    <div class="ligne"><b>Fait :</b> jours de retard calculés et écrits, paliers J+1 à J+4 en file au planificateur, valeurs de remplacement remplies depuis Shopify.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> l'envoi, le palier 20h, la mise en demeure J+5, et le débit réel (retenue sur caution + lien de paiement, jamais un débit carte : Shopify ne garde pas la carte).</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>8. Contrôle retour</h2></div>
+<div class="taches">
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Contrôle &amp; Entretien <span class="op">Lumecav</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-webhook">WEBHOOK</span>Notification « arrivé à Lumecav » (Chronopost)</div>
+    <div class="ligne"><b>Sort :</b> vidéo d'ouverture archivée AVANT de sortir l'appareil, questionnaire 13 points photo-puis-question, incident créé automatiquement si un point est mauvais, batterie en charge obligatoire pour clôturer.</div>
+    <div class="ligne"><b>Fait :</b> le questionnaire complet avec photos et opérateur existe dans l'onglet Entretien.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> la notification d'arrivée, la vidéo d'ouverture, la ligne d'incident automatique, la liaison au prochain départ du même modèle.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>9. Clôture</h2></div>
+<div class="taches">
+  <div class="tache partiel"><div class="t-h"><span class="t-nom">Clôture bon état <span class="op crm">CRM</span></span><span class="etat partiel">PARTIEL</span></div>
+    <div class="ligne decl"><span class="badge b-manuel">MANUEL</span>Bouton « Clôturer, bon état »</div>
+    <div class="ligne"><b>Sort :</b> remboursement caution via API + facture + séquence MAIL 5.1 à 5.4 (caution, facture, remboursement confirmé, demande d'avis) + SMS + <b>fiche état des lieux aller-retour générée et envoyée</b>.</div>
+    <div class="ligne"><b>Fait :</b> étape, caution remboursée (Oui/Non/Partielle), loyer final.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> le remboursement API, la facture, la fiche, les 4 mails.</div></div>
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Calcul retenue proposé <span class="op crm">CRM</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Dommages constatés au contrôle (étape 8)</div>
+    <div class="ligne"><b>Sort :</b> montant de retenue proposé depuis le barème, ne part nulle part sans l'étape 10.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> le code — mais le barème est arrivé le 26/08 (fiche état des lieux, Art. 12). Plus rien n'attend Lukas ici.</div></div>
+</div></div>
+
+<div class="etape"><div class="et-h"><h2>10. Facturation finale (si retenue)</h2></div>
+<div class="taches">
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Validation retenue <span class="op lukas">Lukas</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Notification dès qu'un montant est proposé</div>
+    <div class="ligne"><b>Sort :</b> Lukas approuve ou ajuste, ce qui débloque la facture.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> il n'y a pas de comptes utilisateurs (un seul mot de passe partagé), donc rien ne peut être adressé à une personne. Montants proposé et validé = deux champs distincts, à créer.</div></div>
+  <div class="tache manque"><div class="t-h"><span class="t-nom">Envoi facture et clôture litige <span class="op crm">CRM</span></span><span class="etat manque">À CONSTRUIRE</span></div>
+    <div class="ligne decl"><span class="badge b-auto">AUTO</span>Validation Lukas effectuée</div>
+    <div class="ligne"><b>Sort :</b> MAIL 5bis (liste des dommages au barème, photos, retenue, solde restitué), facture nette, remboursement du solde, fenêtre de contestation 72h.</div>
+    <div class="ligne"><b class="manquant">Manque :</b> tout.</div></div>
+</div></div>
+
+<div class="docs"><h2>Les documents que le pipeline produit — aucun n'est généré aujourd'hui</h2>
+<table>
+<tr><td><b>Contrat de location</b></td><td>signé en ligne (étape 2), archivé PDF + hash</td><td class="manquant">à construire, modèle de contrat à écrire</td></tr>
+<tr><td><b>Fiche d'état des lieux</b></td><td>ALLER générée à la préparation (dans le carton + PJ mail 3), ALLER-RETOUR à la clôture</td><td style="color:var(--ok)"><b>modèle reçu le 26/08</b> — génération à coder</td></tr>
+<tr><td><b>Barème de dommages</b></td><td>alimente le calcul de retenue (Art. 12)</td><td style="color:var(--ok)"><b>reçu le 26/08</b> — à intégrer</td></tr>
+<tr><td><b>Facture</b></td><td>clôture propre (5.2) et clôture avec retenue (5bis)</td><td class="manquant">à construire</td></tr>
+<tr><td><b>Guides (utilisation, démarrage, retour, plaquette)</b></td><td>PJ des mails 3 et 4</td><td class="manquant">contenu à demander à Lukas</td></tr>
+</table></div>
+
+<div class="ordre"><h2>Ordre de construction proposé — chaque palier rend le pipeline visiblement plus vivant</h2>
+<ol>
+<li><b>Envoi email + journal</b> (règle 2) : un fournisseur branché, la file existante part vraiment, chaque envoi se logue. C'est ce qui fait apparaître de la vie sur les cartes du pipeline.</li>
+<li><b>Contrat en ligne</b> : modèle + page de signature + PDF archivé. Débloque 4 messages et l'étiquette (étape 3 se déclenche sur la signature).</li>
+<li><b>Chronopost</b> : étiquette API + webhooks livraison / dépôt / arrivée. Débloque 6 tâches et l'avancement automatique des étapes.</li>
+<li><b>Étapes V11 auto-avancées</b> : renommage des colonnes + le step bouge sur les déclencheurs, plus à la main.</li>
+<li><b>Documents et argent</b> : fiche état des lieux générée, facture, remboursement caution API, retenue avec validation.</li>
+</ol></div>
+
+</body></html>
