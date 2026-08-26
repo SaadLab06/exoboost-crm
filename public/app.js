@@ -1335,7 +1335,14 @@ function parcIntake(slot) {
   const achat = el('input', { type: 'date', value: new Date().toISOString().slice(0, 10) });
   const fournisseur = el('input', { type: 'text' });
   const photos = el('input', { type: 'url', placeholder: 'Lien dossier photos (châssis, sangles, électronique, batterie, emballage)' });
-  const remarques = el('textarea', { placeholder: 'Connectivité vérifiée ? Batterie chargée ? Câble et chargeur inclus ?' });
+  /* Q9 et Q10 du questionnaire V11 en cases structurees : une verification laissee a un
+   * texte libre est une verification qui saute. Serialisees dans Remarques, la table
+   * FLOTTE n'a pas de champs dedies — un « NON » reste visible dans la fiche. */
+  const caseOpt = t => { const c = el('input', { type: 'checkbox' }); return { c, row: el('label', { class: 'intake-check' }, c, el('span', { text: t })) }; };
+  const vConnect = caseOpt("Connectivité : appareil appairé à l'application");
+  const vCharge = caseOpt('Batterie pleinement chargée');
+  const vCable = caseOpt('Emballage vérifié : câble + chargeur inclus');
+  const remarques = el('textarea', { placeholder: 'Remarques libres' });
   const anomalie = el('textarea', { placeholder: 'Anomalie constatée — laisser vide si rien. Remplie, elle ouvre un incident et bloque l appareil.' });
   const par = el('input', { type: 'text', list: 'journal-operateurs-parc', placeholder: 'Qui' });
   const dl = el('datalist', { id: 'journal-operateurs-parc' }, ['Lucho', 'Benoit', 'Clémente'].map(o => el('option', { value: o })));
@@ -1352,7 +1359,10 @@ function parcIntake(slot) {
         'Nom': nom.value.trim(), 'Type': 'Exosquelette', 'Modèle': modele.value,
         'N° série': serie.value.trim(), 'Statut': 'Disponible',
         'Date achat': achat.value || undefined, 'Fournisseur': fournisseur.value.trim() || undefined,
-        'Lien photos': photos.value.trim() || undefined, 'Remarques': remarques.value.trim() || undefined,
+        'Lien photos': photos.value.trim() || undefined,
+        'Remarques': [[vConnect, 'Connectivité app'], [vCharge, 'Batterie chargée à 100%'], [vCable, 'Câble et chargeur inclus']]
+          .map(([o, t]) => `${t} : ${o.c.checked ? 'oui' : 'NON'}`).join(' · ')
+          + (remarques.value.trim() ? '\n' + remarques.value.trim() : ''),
       });
       if (anomalie.value.trim()) {
         await createRecord('CONTROLES', {
@@ -1377,7 +1387,9 @@ function parcIntake(slot) {
       champ('Libellé', nom), champ('N° série', serie), champ('Modèle', modele),
       champ("Date d'acquisition", achat), champ('Fournisseur', fournisseur), champ('Réalisé par', par)),
     champ('Photos', photos), dl,
-    champ('Vérifications', remarques),
+    el('div', { class: 'field', style: 'margin-top:6px' }, el('label', { text: 'Vérifications (Q9-Q10 du questionnaire V11)' }),
+      vConnect.row, vCharge.row, vCable.row),
+    champ('Remarques libres', remarques),
     champ('Anomalie constatée', anomalie),
     el('div', { style: 'margin-top:10px;display:flex;gap:8px' }, btn, fermer)));
 }

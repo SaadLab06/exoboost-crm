@@ -322,3 +322,7 @@ button, input, select, textarea { font-family: inherit; }
 .kb-jl.absent .kb-jl-d { color: var(--danger); opacity: .75; }
 .kb-next { margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #9a5b00; background: #fff4e0; border-radius: 6px; padding: 4px 8px; }
 .kanban.compact .kb-parcours { display: none; }
+
+/* Cases de verification du questionnaire Nouvel appareil (Q9-Q10 V11, 26/08) */
+.intake-check { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.intake-check input { width: 15px; height: 15px; }
