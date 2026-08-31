@@ -1,8 +1,9 @@
 /* Maquette statique de l'onglet Pipeline restructure selon le Pipeline Global V11
- * de Lukas (docs/sources/pipeline-v11.md). A valider avant de migrer Airtable et le CRM.
+ * de Lukas, version des fiches PDF du 26/08/2026 (lukas-process). A valider avant de
+ * migrer Airtable et le CRM.
  * Les colonnes sont les etapes V11 (1 a 10), chaque en-tete liste ses taches V11.
  * Les locations reelles sont posees dans leur colonne V11 via la table de passage
- * VERS_V11 ci-dessous — les donnees Airtable portent encore les anciens noms.
+ * VERS_V11 ci-dessous, les donnees Airtable portent encore les anciens noms.
  * L'etape 0 (Nouvel appareil) vit dans l'onglet Parc, pas ici. Annulée reste un etat
  * de sortie hors spec V11 (la synchro Shopify l'ecrit), colonne omise si vide.
  * Le design de carte (bande de statut, chronologie) est celui valide le 25/08.
@@ -55,7 +56,7 @@ function carte(loc) {
   const rendu = loc['Date retour effective'] || etape.startsWith('8') || etape === '9. Clôturée';
   const cautionDue = etape !== 'Annulée' && rendu && !['Oui', 'Partielle'].includes(loc['Caution remboursée'] || '');
   const signee = !!loc['Signature signée le'] || loc['Contrat signé'];
-  /* Contrat : rouge seulement a partir de la preparation — non signe a l'etape commande
+  /* Contrat : rouge seulement a partir de la preparation : non signe a l'etape commande
    * est l'etat normal de chaque dossier neuf, le colorer partout tuerait le balayage. */
   const contratAlerte = !signee && /^[3-8]/.test(etape);
 
@@ -90,7 +91,7 @@ function carte(loc) {
   const parcours = `<div class="parcours">` + jl.map(x =>
     `<div class="jl ${x.s}"><span class="jl-dot"></span><span class="jl-t">${esc(x.t)}</span>` +
     (x.d ? `<span class="jl-d">${esc(x.d)}</span>` : '') + `</div>`).join('') + `</div>` +
-    (prochaine ? `<div class="next">→ Prochaine action : ${esc(prochaine.t)}${prochaine.d ? ' — ' + esc(prochaine.d) : ''}</div>` : '');
+    (prochaine ? `<div class="next">→ Prochaine action : ${esc(prochaine.t)}${prochaine.d ? ', ' + esc(prochaine.d) : ''}</div>` : '');
 
   return `<div class="card">
     <div class="l1"><span class="ref">${esc(loc['Référence'] || '')}</span>
@@ -114,7 +115,7 @@ const colonnes = V11
 
 const html = `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pipeline V11 — proposition de restructuration</title>
+<title>Pipeline V11 : proposition de restructuration</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -181,9 +182,9 @@ body.compact .strip{margin-top:5px}
 .legende{margin-top:14px;font-size:12px;color:var(--g600);display:flex;gap:16px;flex-wrap:wrap}
 .legende .chip{font-size:10px}
 </style></head><body>
-<div class="note">Proposition — pipeline restructuré selon le Pipeline Global V11. Maquette figée sur les données réelles du ${file.replace('airtable-full-', '').replace('.json', '')}. Rien n'est cliquable, rien n'est écrit nulle part.</div>
-<h1>Pipeline des locations — étapes V11</h1>
-<div class="sub">Les colonnes sont les 10 étapes du Pipeline Global V11, leurs tâches sous chaque en-tête. Nouveau, la réponse à « I want it visible for all actions » : chaque carte porte le <strong>parcours complet</strong> de la location, un jalon par ligne — vert fait, orange attend quelqu'un ou un envoi, <span style="color:var(--danger)">rouge : le système qui produirait cet événement n'existe pas encore</span> (signature, Chronopost, facture), gris à venir. Puis la prochaine action attendue, puis l'historique des messages. Tout est calculé depuis les données réelles, rien n'est inventé.</div>
+<div class="note">Proposition : pipeline restructuré selon les fiches process du 26/08/2026 (une fiche par phase). Maquette figée sur les données réelles du ${file.replace('airtable-full-', '').replace('.json', '')}. Rien n'est cliquable, rien n'est écrit nulle part.</div>
+<h1>Pipeline des locations : étapes V11</h1>
+<div class="sub">Les colonnes sont les 10 étapes du Pipeline Global V11, leurs tâches sous chaque en-tête. Nouveau, la réponse à « I want it visible for all actions » : chaque carte porte le <strong>parcours complet</strong> de la location, un jalon par ligne : vert fait, orange attend quelqu'un ou un envoi, <span style="color:var(--danger)">rouge : le système qui produirait cet événement n'existe pas encore</span> (signature, Chronopost, facture), gris à venir. Puis la prochaine action attendue, puis l'historique des messages. Tout est calculé depuis les données réelles, rien n'est inventé.</div>
 <div class="toggle"><strong>Densité :</strong>
   <label><input type="radio" name="d" checked onchange="document.body.classList.remove('compact')"> Normale</label>
   <label><input type="radio" name="d" onchange="document.body.classList.add('compact')"> Compacte (une bande par carte)</label>
