@@ -238,7 +238,10 @@ réclamés à Lukas alors qu'ils étaient déjà écrits dans ces documents.
 
 | Fichier | Ce qu'il contient |
 |---|---|
-| `email-templates-v3.md` | 10 modèles email, objet + corps verbatim + déclencheur + variables |
+| `original/pipeline-locations-exoboost-v15.html` | **LA SPEC depuis le 30/08.** Pipeline 13 étapes, mockup + bloc « connexions à construire » par étape. Règle absolue de Lukas : ce que le HTML représente ne doit pas changer, implémenter étape par étape. Supersède `pipeline-v11.md` et les PDF `lukas-process/` là où ils divergent |
+| `questionnaire-etat-des-lieux-retour.md` | Questionnaire séquentiel état des lieux retour (détail de l'étape 10 du v15), verbatim du docx du 30/08 |
+| `contrat-location-v6.md` | Contrat V6, **obsolète (Lukas 30/08)**, gardé pour contexte. En bas du fichier : les arbitrages rendus par WhatsApp (retard = tarif 1j dérivé du 2j donc grille v15 ok, signature simple sans OTP, pas de retenue batterie, 25 € = location d'une batterie supplémentaire, dépôts = ceux du checkout). Nouveaux contrats par modèle à venir ; case rétractation : réponse Gauthier attendue |
+| `email-templates-v3.md` | 10 modèles email, objet + corps verbatim + déclencheur + variables. Les textes inline du v15 priment en cas d'écart |
 | `whatsapp-templates-v2.md` | 13 messages WhatsApp, corps verbatim + déclencheur, plus les contraintes Meta |
 | `automation-proposal-v1.md` | Le mapping déclencheur par déclencheur, les 3 points à trancher, le travail côté Shopify |
 
@@ -347,7 +350,39 @@ aussi, `scheduler.js` le lit au lieu d'en garder une copie.
 
 ---
 
-## 9. Attentes de l'utilisateur
+## 8sexies. Le 30/08 : le pipeline v15 devient la spec, premiers cablages
+
+**Spec of record** : `docs/sources/original/pipeline-locations-exoboost-v15.html` (13 etapes) +
+`docs/sources/questionnaire-etat-des-lieux-retour.md`. Regle absolue de Lukas : ce que le HTML
+represente ne change pas, on implemente etape par etape. Redesign de forme autorise
+(« for design purposes, but the content must be the same »).
+
+**Fait ce jour, tout en LOCAL, rien n'est deploye :**
+- Onglet Pipeline : 13 colonnes v15 (`ETAPES_V15` + `versV15`, mapping d'affichage, le champ
+  Étape garde les anciens noms), cartes au format du bloc v15 (pastilles + horodatages +
+  MAIL/SMS depliables sur `Contenu`), puces de phase avec point rouge « bloquants »,
+  colonnes vides amincies, legende sous le board.
+- Audit /impeccable : contrastes (grey-400 -> #646a80, encres ok/danger), focus clavier
+  partout, roles ARIA onglets + drawer, tokens d'etat dans styles.css.
+- **Argent, arbitrage Lukas 30/08** : jour de retard = tarif 1j derive du 2j, soit la grille
+  v15 etape 8 (Go 65 · Pro 85 · Carbon 120 · Ultra 170). `TARIFS.jour` mis a jour partout
+  (rental.js + copie-tripwire de test-extensions). Plus de retenue batterie non chargee ;
+  25 € = prix de LOCATION d'une batterie supplementaire (offre a part, pas encore dans le CRM).
+- Mise en demeure J+5 REACTIVEE (v15 etape 8) : regle `demeure J+5` dans scheduler.js avec
+  `valeur_remplacement` + `jours_retard` ; modeles Email 4ter et Email 9BIS ajoutes a
+  seed-modeles.js. **Le seed --apply n'a PAS ete lance : accord requis avant d'ecrire en base.**
+- `VALEURS_REMPLACEMENT` (grille v15 : 720/832/1279/1500) et `BAREME_ART12` charges dans
+  rental.js. **Ecart signale : FLOTTE porte 799/999/1399/1899 (prix Shopify 25/08), a trancher.**
+- Contrat V6 obsolete (Lukas). Signature = la plus simple possible, sans OTP, page CRM.
+  Nouveaux contrats par modele : en attente de relecture Lukas.
+- Maquette partageable : `node build-share-crm.js` -> `crm-pipilinefix.html` (gitignore).
+  Presentation de la spec : `docs/pipeline-locations-v15-redesign.html` (contenu v15 verbatim,
+  verifie par script, 704 segments).
+
+**En attente de reponses (ne pas re-demander, deja pose) :** les 10 questions du message
+WhatsApp (drive, chronopost, sms, avis, eligibilite, rallonge...), la case de renonciation
+aux 14 jours (Gauthier), les nouveaux contrats, les textes MAIL 2bis/2ter. `test-location.js`
+casse AVANT les travaux du jour (rental.js non commite du 27/08 ou fixture perimee), a reparer.
 
 ### Décision de Lukas, 24/08 : aucun SMS automatique
 

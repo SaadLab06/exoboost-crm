@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline des locations · ExoBoost</title>
+<style>
+  :root{
+    --bg:#F4F5F8; --card:#FFFFFF; --line:#E6E8EE;
+    --ink:#161A22; --gray:#6E7585; --soft:#A3A9B7;
+    --green:#15803D; --red:#DC2626; --purple:#7C3AED;
+    --msg-bg:#FCF7EE; --msg-line:#EAD9B8; --msg-ink:#54350B;
+    --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+       background:var(--bg); color:var(--ink); padding:24px 0 32px}
+  header{padding:0 28px 16px}
+  h1{font-size:25px; letter-spacing:-.5px}
+  .sub{color:var(--gray); font-size:12.5px; margin-top:3px}
+
+  .board{display:flex; gap:14px; overflow-x:auto; padding:0 28px 20px; align-items:flex-start}
+  .group{flex:0 0 auto}
+  .group-label{font-size:16px; font-weight:800; letter-spacing:.6px; text-transform:uppercase;
+    color:var(--ink); padding:0 2px 10px}
+  .group-cols{display:flex; gap:14px}
+  .col{width:264px; flex:0 0 auto}
+  .col-head{display:flex; justify-content:space-between; align-items:baseline; padding:0 2px 8px}
+  .col-head b{font-size:13.5px; font-weight:700}
+  .col-head b i{font-style:normal; font-family:var(--mono); color:#1D4ED8; margin-right:5px}
+  .col-head span{font-family:var(--mono); font-size:11px; color:var(--soft)}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:11px;
+    padding:12px 13px 10px; box-shadow:0 1px 2px rgba(22,26,34,.04)}
+  .card.alert{border-left:3px solid var(--red)}
+  .card.purple{border-left:3px solid var(--purple)}
+  .head{display:flex; justify-content:space-between; align-items:baseline; gap:8px;
+    padding-bottom:8px; border-bottom:1px solid var(--line); margin-bottom:8px}
+  .head b{font-size:13.5px; font-weight:680; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .head b small{font-weight:500; color:var(--gray); font-size:12px}
+  .dates{font-family:var(--mono); font-size:10.5px; color:var(--soft); white-space:nowrap}
+
+  ul.tl{list-style:none}
+  ul.tl>li{display:flex; gap:8px; font-size:12px; line-height:1.45; padding:3px 0}
+  .dot{width:9px; height:9px; border-radius:50%; flex:0 0 9px; margin-top:4px; background:var(--green)}
+  .dot.g{background:#CDD1DA}
+  .dot.r{background:var(--card); border:2.5px solid var(--red); width:8px; height:8px; flex-basis:8px}
+  .dot.p{background:var(--purple)}
+  .t{font-family:var(--mono); font-size:10px; color:var(--soft)}
+  .t.ph{color:#93A6E8}
+  li.fut{color:var(--gray)}
+  li .red{color:var(--red); font-weight:600}
+  li .pur{color:var(--purple); font-weight:600}
+
+  details{width:100%}
+  details summary{list-style:none; cursor:pointer; display:flex; gap:8px; font-size:12px;
+    line-height:1.45; padding:3px 0; border-radius:6px}
+  details summary::-webkit-details-marker{display:none}
+  details summary:hover .lbl{text-decoration:underline}
+  .lbl{color:#1D4ED8}
+  .lbl::after{content:" ›"; color:#93A6E8}
+  details[open] .lbl::after{content:" ⌄"}
+  .msg{background:var(--msg-bg); border:1px solid var(--msg-line); border-radius:8px;
+    padding:9px 11px; margin:4px 0 6px 17px; font-size:11.5px; color:var(--msg-ink); line-height:1.55; white-space:pre-line}
+  .msg b{display:block; margin-bottom:3px; font-size:11px}
+  .sub-tl{margin:4px 0 6px 17px; list-style:none}
+  .sub-tl>li{display:flex; gap:7px; font-size:11.5px; line-height:1.5; padding:2px 0; color:var(--ink)}
+  footer{padding:14px 28px 0; font-size:11px; color:var(--gray)}
+
+  .spec{padding:26px 28px 0}
+  .spec h2{font-size:20px; letter-spacing:-.3px; margin-bottom:4px}
+  .spec .intro{color:var(--gray); font-size:12.5px; margin-bottom:16px}
+  .spec-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:12px}
+  .blk{background:var(--card); border:1px solid var(--line); border-radius:11px; padding:13px 15px 11px}
+  .blk.wide{grid-column:1 / -1; border-left:3px solid #1D4ED8}
+  .blk h3{font-size:13px; margin-bottom:7px}
+  .blk h3 i{font-style:normal; font-family:var(--mono); color:#1D4ED8; margin-right:5px}
+  .blk ul{list-style:none}
+  .blk li{font-size:11.5px; line-height:1.55; padding:2.5px 0; color:var(--ink)}
+  .blk li b{font-weight:650}
+  .blk li .src{color:var(--gray)}
+  .blk li .todo{color:#B45309; font-weight:600}
+  .legend{padding:0 28px 14px; font-size:11px; color:var(--gray); display:flex; gap:18px; align-items:center}
+  .legend span{display:inline-flex; align-items:center; gap:5px}
+  .legend .dot{margin-top:0}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pipeline des locations · ExoBoost</h1>
+  <div class="sub">Version consolidée — pipeline métier et connexions techniques, étapes 1 à 13</div>
+</header>
+
+<div class="legend">
+  <span><span class="dot"></span> action réalisée → horodatage réel</span>
+  <span><span class="dot g"></span> action pas encore réalisée → <span class="t ph">{{horodatage}}</span></span>
+  <span><span class="dot r"></span> bloquant / alerte</span>
+  <span>MAIL / SMS bis et ter : n’apparaissent dans le pipeline que s’ils ont réellement été envoyés.</span>
+</div>
+
+<section class="board">
+
+  <div class="group">
+    <div class="group-label">Commande</div>
+    <div class="group-cols">
+
+      <div class="col">
+        <div class="col-head"><b><i>1</i>Payée</b></div>
+        <div class="card">
+          <div class="head"><b>1024 · Dupont · X Pro</b><span class="dates">02 → 04/09</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Modèle : <b>X Pro 2</b> <span class="t">26/08 14:02</span></li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 1 · confirmation</span><span class="t">26/08 14:03</span></summary>
+                <div class="msg"><b>Objet : Commande achat, location « {{modele}} »</b>Bonjour {{prenom}},
+
+Votre {{modele}} est réservé, on est ravis de vous compter parmi nous !
+
+Voici le récap de votre commande :
+📍 Livraison : {{adresse_client}}
+📅 Location : du {{date_debut}} au {{date_fin}} (départ et retour à 18h)
+💳 Prix : {{loyer_total_ttc}} €
+
+Votre contrat arrive juste après dans un autre email, il ne vous restera plus qu'à signer pour tout boucler.
+
+À très vite,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">SMS 1 · confirmation</span><span class="t">26/08 14:03</span></summary>
+                <div class="msg">Votre {{modele}} est bien réservé ! Le contrat à signer vous attend dans votre boîte mail. À très vite, l'équipe Exoboost</div>
+              </details>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>2</i>Contrat</b></div>
+        <div class="card">
+          <div class="head"><b>1018 · Bensadoun · X Ultra</b><span class="dates">30/08 → 06/09</span></div>
+          <ul class="tl">
+            <li><span class="dot r"></span>Signature client : <b class="red">en attente</b></li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 2 · contrat à signer</span><span class="t">26/08 09:12</span></summary>
+                <div class="msg"><b>Objet : Votre contrat de location est prêt à signer</b>Bonjour {{prenom}},
+
+Votre paiement est bien passé, merci ! Il ne reste plus qu'une étape avant l'aventure : signer votre contrat de location.
+
+👉 {{lien_signature}}
+
+Ça prend à peine 2 minutes, promis.
+
+À très vite,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+            <li class="fut">
+              <details><summary><span class="dot g"></span><span class="lbl">MAIL 2.1 · Confirmation signature</span><span class="t ph">{{horodatage}}</span></summary>
+                <div class="msg"><b>Objet : Votre contrat est signé, merci {{prenom}} !</b>Bonjour {{prenom}},
+
+Tout est en ordre : votre contrat de location pour le {{modele}} est bien signé.
+
+Vous le retrouverez en pièce jointe.
+
+À très vite pour le début de votre aventure !
+
+L'équipe Exoboost</div>
+              </details>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">Préparation</div>
+    <div class="group-cols">
+
+      <div class="col">
+        <div class="col-head"><b><i>3</i>Étiquette à créer</b></div>
+        <div class="card">
+          <div class="head"><b>1021 · Mercier · X Go</b><span class="dates">01 → 03/09</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Notification Jay <span class="t">26/08 16:40</span></li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">Étiquette présente</span><span class="t">26/08 16:52</span></summary>
+                <div class="msg">Lien étiquette aller · Lien étiquette retour</div>
+              </details>
+            </li>
+            <li><span class="dot"></span>Point relais : <b>{{point_relais}}</b></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>4</i>Carton à préparer</b></div>
+        <div class="card">
+          <div class="head"><b>1017 · Collardey · X Ultra</b><span class="dates">29/08 → 02/09</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Lumecav notifié : préparation <span class="t">26/08 10:06</span></li>
+            <li class="fut">
+              <details><summary><span class="dot g"></span><span class="lbl">Carton prêt</span><span class="t ph">{{horodatage}}</span></summary>
+                <ul class="sub-tl">
+                  <li><span class="dot g"></span>Batterie chargée à 100 % <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Appareil fonctionnel (voyant bleu fixe) <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Exosquelette dans le carton <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Chargeur + câble ajoutés <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>État des lieux papier ajouté <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Étiquette retour prépayée dans le carton <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Carton fermé <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Étiquette d'envoi collée <span class="t ph">{{horodatage}}</span></li>
+                  <li><span class="dot g"></span>Photo du carton fermé, étiquette lisible <span class="t ph">{{horodatage}}</span></li>
+                </ul>
+              </details>
+            </li>
+            <li class="fut"><span class="dot g"></span>Lumecav notifié : envoi <span class="t ph">{{horodatage}}</span></li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">Location</div>
+    <div class="group-cols">
+
+      <div class="col">
+        <div class="col-head"><b><i>5</i>Livraison</b></div>
+        <div class="card">
+          <div class="head"><b>1022 · Morel · X Pro</b><span class="dates">30/08 → 03/09</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Pris en charge Chronopost <span class="t">26/08 11:41</span></li>
+            <li class="fut"><span class="dot g"></span>Livraison au point relais <span class="t ph">{{horodatage}}</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>6</i>En location</b></div>
+        <div class="card">
+          <div class="head"><b>1008 · Rousseau · X Carbon</b><span class="dates">22/08 → 01/09</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Colis récupéré <span class="t">23/08 10:44</span></li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 3 · exo arrivé + guides</span><span class="t">23/08 09:59</span></summary>
+                <div class="msg"><b>Objet : Votre {{modele}} est arrivé</b>Bonjour {{prenom}},
+
+Votre {{modele}} vient d'arriver à votre point relais : {{adresse_point_relais}}. Vous pouvez aller le récupérer dès que vous voulez !
+
+On a glissé en pièce jointe tout ce qu'il vous faut pour bien démarrer : guide d'utilisation, guide de démarrage, guide de retour, et votre fiche d'état des lieux.
+
+Profitez bien de l'aventure,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">SMS 4 · arrivée</span><span class="t">23/08 09:59</span></summary>
+                <div class="msg">Bonne nouvelle ! Votre {{modele}} est à votre point relais : {{adresse_point_relais}}. Les guides sont dans votre boîte mail ! Profitez de l'aventure !</div>
+              </details>
+            </li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">SMS 4 bis · arrivée</span><span class="t">{{horodatage}}</span></summary>
+                <div class="msg">{{prenom}}, votre {{modele}} est arrivé ! Pensez à signer votre contrat pour en profiter dès maintenant ! : {{lien_signature}}</div>
+              </details>
+            </li>
+            <li><span class="dot"></span>Accord tacite sur l'état <span class="t">29/08 09:58</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>7</i>Fin demain</b></div>
+        <div class="card">
+          <div class="head"><b>1009 · Lefèvre · X Go</b><span class="dates">fin 27/08 18h</span></div>
+          <ul class="tl">
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 4 · rappel</span><span class="t">26/08 18:00</span></summary>
+                <div class="msg"><b>Objet : Votre location se termine demain</b>Bonjour {{prenom}},
+
+Et voilà, votre location de {{modele}} touche à sa fin, elle se termine demain à 18h !
+
+Vous trouverez ci-joint la plaquette de retour avec toute la procédure, pour que tout se passe bien.
+
+Si vous voulez en profiter un peu plus, vous pouvez prolonger votre location directement ici : {{lien_extension}}
+
+On espère que vous avez profité à fond,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">SMS 5 · rappel</span><span class="t">26/08 18:00</span></summary>
+                <div class="msg">Votre location se termine demain à 18h, vous voulez en profiter plus longtemps ? {{lien_extension}}</div>
+              </details>
+            </li>
+            <li class="fut"><span class="dot g"></span>Dépôt attendu avant <b>27/08 18:00</b></li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">Retour</div>
+    <div class="group-cols">
+
+      <div class="col">
+        <div class="col-head"><b><i>8</i>En retard</b></div>
+        <div class="card alert">
+          <div class="head"><b>1013 · Tazibt · X Pro</b><span class="dates">fin 24/08</span></div>
+          <ul class="tl">
+            <li><span class="dot r"></span>Colis non déposé · <b class="red">retard J+2</b></li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">SMS 6bis</span><span class="t">24/08 20:00</span></summary>
+                <div class="msg">Vous n'avez pas déposé l'exosquelette à 18h, vous avez besoin de plus de temps ? Prolongez la location jusqu'à demain 10h : {{lien_rallonge}}</div>
+              </details>
+            </li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 4bis + SMS 6ter</span><span class="t">J+1 à J+4 · 10:00</span></summary>
+                <div class="msg"><b>MAIL 4bis — Objet : Un jour supplémentaire sera facturé sauf régularisation</b>Bonjour {{prenom}},
+
+Nous n'avons pas reçu confirmation du dépôt de votre {{modele}}. Pas d'inquiétude : l'option rallonge est disponible ({{prix_rallonge}} €), ou vous pouvez prolonger votre location si besoin.
+
+Sans régularisation sous 24h, {{montant_jour}} € seront débités au titre d'un jour de location supplémentaire (jour {{numero_jour}}).
+
+L'équipe Exoboost
+
+<b>SMS 6ter</b>
+{{modele}} n'a toujours pas été déposé. Des frais de retard s'appliquent à chaque jour ({{montant_jour}} €/jour).</div>
+              </details>
+            </li>
+            <li><span class="dot r"></span><b class="red">2 jours retenus sur la caution</b></li>
+            <li class="fut">
+              <details><summary><span class="dot g"></span><span class="lbl">MAIL 4ter · mise en demeure J+5</span><span class="t">29/08 10:00</span></summary>
+                <div class="msg"><b>MAIL 4ter — Objet : Mise en demeure, non-restitution de votre exosquelette</b>Bonjour {{prenom}},
+
+Votre exosquelette {{modele}} n'a toujours pas été restitué, {{jours_retard}} jours après la date de fin de votre location.
+
+Sans restitution sous 48h, nous nous réservons le droit de débiter la valeur de remplacement de l'appareil ({{valeur_remplacement}} €) et d'engager les démarches prévues à l'article 14bis de votre contrat.
+
+L'équipe Exoboost</div>
+              </details>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>9</i>Retour en transit</b></div>
+        <div class="card">
+          <div class="head"><b>1007 · Dubois · X Ultra</b><span class="dates">déposé 25/08</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Colis déposé, scan Chronopost <span class="t">25/08 14:12</span></li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL · dépôt confirmé</span><span class="t">25/08 14:13</span></summary>
+                <div class="msg"><b>Objet : On a bien reçu la confirmation de votre dépôt</b>Bonjour {{prenom}},
+
+Votre {{modele}} nous a bien été confirmé comme déposé, merci beaucoup !
+
+Il est en route vers nous. Une fois réceptionné et vérifié, votre caution vous sera restituée sous 7 jours ouvrés.
+
+Merci pour cette location,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+            <li class="fut"><span class="dot g"></span>Arrivée Lumecav estimée <span class="t ph">{{date_chronopost}} {{heure_chronopost}}</span></li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">Contrôle</div>
+    <div class="group-cols">
+
+      <div class="col">
+        <div class="col-head"><b><i>10</i>Réception</b></div>
+        <div class="card purple">
+          <div class="head"><b>1007 · Dubois · X Ultra</b><span class="dates">arrivé 27/08 08:15</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Arrivé chez Lumecav <span class="t">27/08 08:15</span></li>
+            <li class="fut">
+              <details><summary><span class="dot g"></span><span class="lbl">Contrôlé</span><span class="t ph">{{horodatage}}</span></summary>
+                <div class="msg">{{lien_etat_des_lieux_pdf}}</div>
+              </details>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">Clôture</div>
+    <div class="group-cols">
+
+      <div class="col">
+        <div class="col-head"><b><i>11</i>Caution à rembourser</b></div>
+        <div class="card purple">
+          <div class="head"><b>1011 · Arnaud · X Go</b><span class="dates">09 → 16/08</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span><b>Clôturé « bon état » par Lumecav</b> <span class="t">25/08 16:30</span></li>
+            <li><span class="dot"></span>Facture + état des lieux générés</li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 5.1 · tout est en ordre</span><span class="t">25/08 16:31</span></summary>
+                <div class="msg"><b>Objet : Tout est en ordre, merci pour cette location !</b>Bonjour {{prenom}},
+
+Bonne nouvelle : votre {{modele}} est bien rentré, et tout est nickel ! Votre caution va vous être restituée sous 7 jours ouvrés.
+
+Merci pour le soin apporté à l'appareil, à très bientôt on l'espère,
+L'équipe Exoboost
+
+PJ : état des lieux</div>
+              </details>
+            </li>
+            <li>
+              <details><summary><span class="dot"></span><span class="lbl">MAIL 5.2 · facture</span><span class="t">25/08 16:31</span></summary>
+                <div class="msg"><b>Objet : Votre facture, location {{modele}}</b>Bonjour {{prenom}},
+
+Voici votre facture pour la location de {{modele}}, en pièce jointe.
+
+Merci encore pour votre confiance,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+            <li><span class="dot r"></span><span class="red">Caution à rembourser via Shopify (Lukasz) <span class="t ph">{{horodatage_api_shopify}}</span></span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>12</i>Retenue à valider</b></div>
+        <div class="card alert">
+          <div class="head"><b>1010 · Herman · X Carbon</b><span class="dates">02 → 09/08</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span>Incidents pendant l'état des lieux : <b>2</b></li>
+            <li><span class="dot"></span>Retenue calculée : sangle 100 € + rayure 60 € = <b>160 €</b></li>
+            <li><span class="dot r"></span><span class="red">En attente de validation Lukasz</span></li>
+            <li class="fut"><span class="dot g"></span>MAIL récapitulatif + facture nette</li>
+            <li class="fut"><span class="dot g"></span>Remboursement du solde · 72 h de contestation</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><b><i>13</i>Clôturée</b></div>
+        <div class="card">
+          <div class="head"><b>1005 · Garnier · X Pro</b><span class="dates">09 → 16/08</span></div>
+          <ul class="tl">
+            <li><span class="dot"></span><b>Caution remboursée</b> <span class="t">{{date_remboursement}} {{heure_remboursement}}</span></li>
+            <li class="fut">
+              <details><summary><span class="dot g"></span><span class="lbl">MAIL 5.4 · avis, prévu</span><span class="t ph">{{date_avis}} {{heure_avis}}</span></summary>
+                <div class="msg"><b>Objet : Votre avis compte pour nous</b>Bonjour {{prenom}},
+
+On espère que votre aventure avec {{modele}} vous a plu ! Si vous avez deux minutes, votre avis nous aide énormément.
+
+Merci pour votre confiance,
+L'équipe Exoboost</div>
+              </details>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</section>
+
+<footer>
+  13 étapes composées, de la commande payée à la clôture. Chaque ligne « au clic » se déplie pour lire le contenu réel.
+</footer>
+
+<section class="spec">
+  <h2>Pour Saad · les connexions à construire, étape par étape</h2>
+  <div class="intro">Pour chaque état : le déclencheur, d'où viennent les données, où elles vont, et ce qui se passe au clic dans le bloc pipeline.</div>
+
+  <div class="spec-grid">
+
+    <div class="blk">
+      <h3><i>1</i>Payée</h3>
+      <ul>
+        <li><b>Déclencheur :</b> webhook Shopify « order paid » → endpoint du CRM.</li>
+        <li><b>Création / rattachement de la Fiche Client :</b>
+          <ul>
+            <li><b>Champs à remplir — Fiche Client ← Shopify :</b> nom, téléphone, email, adresse.</li>
+            <li><b>Champs à remplir — Fiche Client ← formulaire d’éligibilité :</b> âge, mensurations, contre-indications, conditions d’usage.</li>
+            <li><b>Règle de dédoublonnage :</b> si le client existe déjà (email déjà connu), rattacher la nouvelle Location à sa Fiche Client existante au lieu d’en créer une nouvelle.</li>
+            <li><span class="todo"><b>À prévoir dans un second temps — Saad, ne pas développer maintenant :</b> si l’adresse, l’email ou le téléphone reçu est différent de celui déjà enregistré, afficher une ligne de vérification en orange dans le bloc pipeline pour signaler la différence.</span></li>
+          </ul>
+        </li>
+        <li><b>Création de la Fiche Location :</b>
+          <ul>
+            <li><b>Champs à remplir — Fiche Location ← Shopify :</b> modèle, dates, loyer initial, caution, Option Sérénité.</li>
+            <li><b>Autres champs :</b> N° commande avec lien Shopify, unité attribuée.</li>
+            <li>Une fois la Fiche Location créée, créer automatiquement la barre correspondante dans le Planning.</li>
+          </ul>
+        </li>
+        <li><b>Règle de la ligne « Modèle » dans le bloc pipeline :</b>
+          <ol>
+            <li>Chercher une unité du modèle commandé disponible pendant toute la période <code>[date_début - 7 jours ; date_fin + 7 jours]</code>.</li>
+            <li><b>Si une unité est disponible :</b> attribuer cette unité à la Location et afficher son libellé en vert.</li>
+            <li><b>Si aucune unité n’est disponible :</b> ne pas envoyer le contrat, afficher l’erreur en rouge et attendre une validation manuelle.</li>
+            <li><b>Après validation manuelle :</b> attribuer l’unité à la Location puis reprendre normalement le pipeline.</li>
+          </ol>
+        </li>
+        <li><b>MAIL 1 :</b> template rempli avec les variables de la Fiche Location → envoi email → ligne dans Communications (template, canal, horodatage, statut).</li>
+        <li><b>SMS :</b> même mécanique. <span class="todo">Passerelle SMS à choisir et brancher.</span></li>
+      </ul>
+    </div>
+
+    <div class="blk wide">
+      <h3><i>2</i>Contrat</h3>
+      <ul>
+        <li><b>Déclencheur :</b> unité attribuée à la Location à l’étape 1.</li>
+        <li><b>Composition du contrat :</b> dès l’attribution de l’unité, sélectionner le bon template selon le modèle — un contrat distinct par modèle (Go, Pro, Carbon, Ultra). Remplissage automatique à partir des fiches existantes, sans ressaisie.</li>
+        <li><b>Balises à remplir dans le contrat :</b>
+          <code>{{nom_prenom_locataire}}</code> ← Fiche Client ·
+          <code>{{date_naissance}}</code> ← Fiche Client ·
+          <code>{{adresse_locataire}}</code> ← Fiche Client ·
+          <code>{{email_locataire}}</code> ← Fiche Client ·
+          <code>{{telephone_locataire}}</code> ← Fiche Client ·
+          <code>{{modele}}</code> ← Fiche Location ·
+          <code>{{numero_serie_appareil}}</code> ← Fiche Parc (unité attribuée) ·
+          <code>{{numero_serie_batterie}}</code> ← Fiche Parc (unité attribuée) ·
+          <code>{{date_debut}}</code> / <code>{{date_fin}}</code> ← Fiche Location ·
+          <code>{{loyer_total_ttc}}</code> ← Fiche Location ·
+          <code>{{depot_garantie}}</code> ← Fiche Location ·
+          <code>{{option_serenite_souscrite}}</code> ← Fiche Location ·
+          <code>{{date_signature_loueur}}</code> ← automatique à la génération.</li>
+        <li><b>Contrat en PDF envoyé dans MAIL 2 :</b> il contient un <b>lien de signature unique</b> avec un token propre à la Location vers la page de signature hébergée par le CRM.</li>
+        <li><b>Ligne « Signature client » dans le bloc pipeline :</b> <b class="red">en attente</b> tant que <code>statut_signature ≠ signé</code> → <b>validée</b> dès <code>statut_signature = signé</code>. Le clic ouvre le détail de la preuve : horodatages, IP, user-agent, hash et lien vers le PDF archivé.</li>
+        <li><b>Processus de signature — preuve capturée à chaque étape :</b> email envoyé → horodatage serveur + Message-ID · défilement complet des pages → horodatage · 2 cases cochées → horodatage + IP + user-agent · clic « Signer » → horodatage serveur + IP + user-agent + hash SHA-256 du PDF signé.</li>
+        <li><b>Archivage du PDF signé :</b> stockage fichiers. <span class="todo"><b>Emplacement à trancher :</b> même espace/bucket que les photos Drive, ou espace documents contractuels séparé.</span></li>
+        <li><b>Relances :</b> si <code>statut_signature ≠ signé</code> :
+          <ul>
+            <li>MAIL 2bis est envoyé à J+1 après l’envoi de MAIL 2.</li>
+            <li>MAIL 2ter est envoyé à J+3 après l’envoi de MAIL 2.</li>
+            <li>Le compteur <code>nb_relances</code> est mis à jour sur la Fiche Location.</li>
+            <li>MAIL 2bis et MAIL 2ter <b>ne doivent pas apparaître dans le bloc pipeline avant leur envoi</b>.</li>
+            <li>Une fois le mail envoyé, afficher la ligne correspondante dans le bloc pipeline avec <b>la date et l’heure réelles d’envoi</b>.</li>
+          </ul>
+        </li>
+        <li><b>MAIL 2.1 :</b> contrat signé renvoyé au client en PDF joint. La ligne « Signature client » passe à <b>validée</b> en vert.</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>3</i>Étiquette à créer</h3>
+      <ul>
+        <li><b>Déclencheur :</b> commande validée (dispo OK auto, ou validation manuelle) → notification à Jay dans le CRM.</li>
+        <li><b>Ce que fait Jay :</b>
+          <ol>
+            <li>Ouvre l’espace Chronopost avec les accès existants.</li>
+            <li>Génère l’étiquette aller ET l’étiquette retour.</li>
+            <li>Choisit le point relais le plus proche.</li>
+            <li>Revient sur la Fiche Location dans le CRM.</li>
+            <li>Uploade les 2 PDF d’étiquettes.</li>
+            <li>Saisit les 2 N° de suivi et le point relais.</li>
+          </ol>
+        </li>
+        <li><b>Ligne « Étiquette présente » dans le bloc pipeline :</b> le clic déroule les deux liens d’étiquettes : aller + retour.</li>
+        <li><b>Suite :</b> l’upload notifie Lumecav et fait apparaître la Location dans « Expéditions à préparer ».</li>
+        <li><b>Côté Saad :</b> créer sur la Fiche Location :
+          <ul>
+            <li>une zone d’upload pour 2 fichiers ;</li>
+            <li>un champ N° suivi aller ;</li>
+            <li>un champ N° suivi retour ;</li>
+            <li>un champ point relais ;</li>
+            <li>un déclencheur à l’enregistrement de ces informations.</li>
+          </ul>
+          Pas d’intégration API pour générer les étiquettes.
+        </li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>4</i>Carton à préparer</h3>
+      <ul>
+        <li><b>Déclencheur :</b>
+          <ul>
+            <li>les étiquettes aller + retour doivent avoir été uploadées par Jay ;</li>
+            <li>à J-3 avant le début de la location, la Location apparaît dans « Expéditions à préparer » ;</li>
+            <li>une notification « préparation » est envoyée à Lumecav.</li>
+          </ul>
+        </li>
+        <li><b>Notification Lumecav à J-2 :</b> envoyer une notification indiquant : <b>« Envoyer {{libelle_modele}} au point relais {{point_relais}}. »</b></li>
+        <li><b>Ligne « Carton prêt » dans le bloc pipeline :</b>
+          <ul>
+            <li>le clic ouvre le questionnaire <b>« Préparation du carton »</b> ;</li>
+            <li>le questionnaire affiche les étapes une par une ;</li>
+            <li>chaque étape validée passe de gris à vert dans le bloc pipeline ;</li>
+            <li>chaque validation affiche sa date et son heure réelles.</li>
+          </ul>
+        </li>
+        <li><b>Ouverture du questionnaire « Préparation du carton » :</b>
+          <ol>
+            <li>QR code unique affiché au poste Lumecav.</li>
+            <li>Le scan ouvre la liste des expéditions à préparer.</li>
+            <li>Un clic sur la Location ouvre le questionnaire pré-rempli avec : <code>{{client}}</code>, <code>{{contrat}}</code>, <code>{{modele}}</code>, <code>{{numero_serie}}</code>, <code>{{type_mouvement}}</code>, <code>{{numero_suivi_attendu}}</code>, <code>{{point_relais}}</code>.</li>
+            <li><code>{{date_effective}}</code> est pré-remplie avec la date du jour et reste modifiable.</li>
+          </ol>
+        </li>
+        <li><b>État de référence de l’exosquelette :</b>
+          <ul>
+            <li>rechercher le dernier état des lieux RETOUR validé pour le même <code>{{numero_serie}}</code> ;</li>
+            <li>récupérer les réponses et les photos de ce dernier état des lieux ;</li>
+            <li>utiliser ces données comme état de référence pour la nouvelle section ALLER ;</li>
+            <li>pré-remplir la section ALLER avec ces informations.</li>
+          </ul>
+        </li>
+        <li><b>Photos de référence :</b>
+          <ul>
+            <li>dans le dossier du contrat, créer le sous-dossier <code>Départ</code> s’il n’existe pas ;</li>
+            <li>créer dans <code>Départ</code> un dossier de session nommé <code>[contrat]-[série]-[type]-[date]</code> ;</li>
+            <li>copier dans ce dossier les photos de référence issues du dernier état des lieux RETOUR ;</li>
+            <li>ajouter ensuite dans ce même dossier la nouvelle photo du carton fermé.</li>
+          </ul>
+        </li>
+        <li><b>Questionnaire « Préparation du carton » :</b>
+          <ol>
+            <li>Batterie chargée à 100 % — saisie manuelle → <b>Valider</b>.</li>
+            <li>Appareil fonctionnel — allumer l’appareil, le connecter à l’application et vérifier le voyant bleu fixe → <b>Valider</b>.</li>
+            <li>Mettre l’exosquelette dans le carton → <b>Valider</b>.</li>
+            <li>Ajouter le chargeur et le câble → <b>Valider</b>.</li>
+            <li>Ajouter l’état des lieux papier → <b>Valider</b>.</li>
+            <li>Ajouter l’étiquette retour prépayée dans le carton → <b>Valider</b>.</li>
+            <li>Fermer le carton → <b>Valider</b>.</li>
+            <li>Coller l’étiquette d’envoi → <b>Valider</b>.</li>
+            <li>Prendre une photo du carton fermé avec l’étiquette d’envoi clairement lisible → <b>« Prendre une photo »</b>.</li>
+          </ol>
+        </li>
+        <li><b>Étape photo 9 :</b>
+          <ol>
+            <li>ouvrir directement l’appareil photo ;</li>
+            <li>galerie et upload manuel désactivés ;</li>
+            <li>prendre la photo ;</li>
+            <li>valider automatiquement la photo ;</li>
+            <li>enregistrer la photo dans le dossier de session ;</li>
+            <li>renommer le fichier <code>[contrat]-[série]-[type]-depart-carton-[date]-[heure]</code> ;</li>
+            <li>uploader via l’API Google Drive ;</li>
+            <li>récupérer le lien de partage ;</li>
+            <li>enregistrer ce lien dans le champ CRM correspondant.</li>
+          </ol>
+        </li>
+        <li><b>Verrou :</b> impossible de terminer le questionnaire tant que la photo de l’étape 9 n’a pas été prise et enregistrée.</li>
+        <li><b>Sortie :</b> générer automatiquement la fiche d’état des lieux ALLER à partir de l’état de référence et des réponses du questionnaire. Archiver le PDF sur la Fiche Location. Ce PDF sera ensuite joint au MAIL 3.</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>5</i>Livraison</h3>
+      <ul>
+        <li><b>Déclencheur :</b> suivi Chronopost du N° aller → scan de <b>prise en charge</b> reçu via l’API Chronopost.</li>
+        <li><b>Ligne « Livraison au point relais » dans le bloc pipeline :</b> passe en vert lorsque le scan <b>« livré au point relais »</b> est reçu via l’API Chronopost.</li>
+        <li><b>Effets au scan de prise en charge :</b> statut de l'unité dans le Parc → <b>« En location »</b> (statut calculé, jamais éditable) · barre correspondante dans le Planning → bleu plein.</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>6</i>En location</h3>
+      <ul>
+        <li><b>Déclencheur :</b> webhook Chronopost « livré au point relais ».</li>
+        <li><b>MAIL 3 :</b> template + 4 PJ : guide d'utilisation, guide de démarrage, guide de retour (PDF statiques) + la fiche état des lieux aller générée à l'étape 4.</li>
+        <li><b>SMS d'arrivée :</b> le CRM lit le statut signature au moment de l'envoi → version normale (SMS 4), ou version avec mention contrat (SMS 4 bis) si toujours pas signé.</li>
+        <li><b>Timer 72h :</b> champ date de livraison + cron → passé 72h sans mail du client, accord tacite (Art. 7).</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>7</i>Fin demain</h3>
+      <ul>
+        <li><b>Déclencheur :</b> cron quotidien à 18:00, la veille de la date de fin.</li>
+        <li><b>Envois :</b> MAIL 4 (PJ : plaquette de retour) + SMS de rappel → Communications.</li>
+        <li><b>Dépôt attendu :</b> le CRM suit ensuite simplement le N° retour via Chronopost jusqu'au dépôt effectif ou au passage en retard.</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>8</i>En retard</h3>
+      <ul>
+        <li><b>Déclencheur :</b> cron 20:00 le jour de fin de loc + aucun scan API de dépôt sur le N° retour → SMS 6bis.</li>
+        <li><b>Paliers :</b> cron 10:00 de J+1 à J+4 → SMS 6ter + MAIL 4bis, compteur <code>jours_retard</code> +1, montant du jour ajouté au champ <code>retenue_retard</code>.</li>
+        <li><b>Ligne « X jours retenus sur la caution » (carte) :</b> toujours affichée en rouge tant qu'elle est présente.</li>
+        <li><b>J+5 :</b> MAIL 4ter, mise en demeure, avec la valeur de remplacement de l'appareil.</li>
+        <li><b>Arrêt :</b> tout scan de dépôt stoppe l'escalade, la <code>retenue_retard</code> cumulée reste sur la fiche.</li>
+        <li><b>Grilles à charger dans le CRM</b> — retard/jour : Go 65 € · Pro 85 € · Carbon 120 € · Ultra 170 €. Valeur de remplacement par unité : Go 720 € · Pro 832 € · Carbon 1 279 € · Ultra 1 500 €.</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>9</i>Retour en transit</h3>
+      <ul>
+        <li><b>Déclencheur :</b> scan de dépôt Chronopost sur le N° retour.</li>
+        <li><b>Effets :</b> date retour effective écrite sur la fiche · MAIL dépôt confirmé → Communications.</li>
+        <li><b>Suite :</b> arrivée estimée chez Lumecav calculée depuis Chronopost, la fiche attend le scan de livraison pour passer à l'étape 10 — Réception / Contrôle Lumecav.</li>
+      </ul>
+    </div>
+
+    <div class="blk wide">
+      <h3><i>10</i>Réception / Contrôle Lumecav</h3>
+      <ul>
+        <li><b>Avant la réception du colis — Panneau Lumecav :</b> à partir des informations Chronopost, afficher dans « Colis à recevoir aujourd’hui » les Locations dont le colis retour est prévu chez Lumecav dans la journée.</li>
+        <li><b>Déclencheur de l’étape 10 :</b> réception via Chronopost du statut <b>« livré » à l’adresse Lumecav</b> pour le N° de suivi retour → la Location passe dans l’étape <b>10 — Réception / Contrôle Lumecav</b>.</li>
+        <li><b>Ouverture de l’état des lieux retour :</b>
+          <ol>
+            <li>QR code unique affiché au poste Lumecav.</li>
+            <li>Le scan du QR code ouvre la liste mobile des colis à contrôler.</li>
+            <li>Un clic sur une Location ouvre le questionnaire <b>« État des lieux retour »</b> correspondant.</li>
+          </ol>
+        </li>
+        <li><b>Données de la Location :</b> reprendre les informations déjà enregistrées lors des étapes précédentes. Ne pas les ressaisir.</li>
+        <li><b>Données du retour :</b>
+          <ul>
+            <li><code>{{date_retour_effective}}</code> ← reprendre la date et l’heure enregistrées à l’étape 9 lors du premier scan Chronopost confirmant le dépôt retour ;</li>
+            <li><code>{{duree_jours}}</code> ← calcul automatique entre la date de départ effective et la date de retour effective.</li>
+          </ul>
+        </li>
+        <li><b>Si la Location est passée par l’étape 8 — En retard :</b>
+          <ul>
+            <li>reprendre automatiquement <code>{{jours_retard}}</code> depuis la Fiche Location ;</li>
+            <li>reprendre automatiquement <code>{{retenue_retard}}</code> depuis la Fiche Location ;</li>
+            <li>conserver ces données pour le calcul final de la caution aux étapes 11 ou 12 ;</li>
+            <li>ne demander aucune nouvelle saisie de retard pendant l’état des lieux retour.</li>
+          </ul>
+        </li>
+        <li><b>Si la Location n’a pas eu de retard :</b> <code>{{jours_retard}} = 0</code> et <code>{{retenue_retard}} = 0 €</code>.</li>
+        <li><b>Contrôleur retour :</b> <code>{{controle_par_retour}}</code> ← renseigné au début de l’état des lieux retour avec la personne qui réalise le contrôle.</li>
+        <li><b>Questionnaire « État des lieux retour » :</b> fond blanc, une étape affichée à la fois ; chaque bouton <b>« Valider »</b> enregistre la date et l’heure de validation.
+          <ol start="0">
+            <li>Filmer l’ouverture du carton.</li>
+            <li>Vérifier la structure et la mécanique → <b>Valider</b>.</li>
+            <li>Vérifier les sangles, textiles et éléments de confort → <b>Valider</b>.</li>
+            <li>Vérifier la batterie et le fonctionnement → <b>Valider</b>.</li>
+            <li>Vérifier les accessoires et l’emballage → <b>Valider</b>.</li>
+            <li>Vérifier la propreté → <b>Valider</b>.</li>
+            <li>Prendre les <b>11 photos générales obligatoires</b> de l’exosquelette.</li>
+            <li>Vérifier si le matériel est prêt pour la prochaine location → <b>Valider</b>.</li>
+          </ol>
+        </li>
+        <li><b>Détail du questionnaire :</b> voir le document séparé <b>« Questionnaire séquentiel état des lieux »</b>. Ce document contient les questions et les règles détaillées de chaque étape.</li>
+        <li><b>Photos et vidéo du retour :</b> enregistrer les 11 photos générales, les éventuelles photos d’anomalies et la vidéo d’ouverture dans la partie <code>Retour</code> du dossier de cette Location / de ce <code>{{numero_serie}}</code> créé à l’étape 4. Enregistrer les liens Google Drive sur la Fiche Location.</li>
+        <li><b>Incidents :</b> pour chaque point sélectionné <b>« À signaler »</b>, créer automatiquement <b>1 nouvel Incident</b> avec le statut <b>OUVERT</b>, lié à la Location et au <code>{{numero_serie}}</code>. Enregistrer le point concerné, la date et l’heure et <b>1 photo obligatoire</b>. Aucun texte libre n’est demandé.</li>
+        <li><b>Fin du contrôle :</b> enregistrer toutes les réponses comme état des lieux RETOUR ; générer et archiver le PDF de l’état des lieux ; passer l’unité au statut calculé <b>« En reconditionnement »</b>.</li>
+        <li><b>Référence pour la prochaine location :</b> après validation du contrôle, cet état des lieux RETOUR et ses photos deviennent automatiquement l’état de référence du même <code>{{numero_serie}}</code> pour le prochain départ.</li>
+        <li><b>Ligne « Contrôlé » dans le bloc pipeline :</b> elle passe en vert lorsque l’état des lieux retour est entièrement terminé ; afficher la date et l’heure réelles de validation ; un clic sur <b>« Contrôlé »</b> ouvre le PDF de l’état des lieux.</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>11</i>Caution à rembourser</h3>
+      <ul>
+        <li><b>Déclencheur :</b> conclusion <b>« Matériel conforme — aucun nouveau dommage »</b> cochée dans le questionnaire séquentiel d'état des lieux de retour.</li>
+        <li><b>Génération :</b> facture numérotée + PDF état des lieux aller-retour → MAIL 5.1 puis MAIL 5.2 → Communications.</li>
+        <li><b>Montant :</b> caution à rembourser = caution − <code>retenue_retard</code>.</li>
+        <li><b>Remboursement :</b> manuel par Lukasz dans Shopify en V1. <span class="todo">Vérification API : le remboursement peut être automatisé via l’Admin GraphQL API Shopify (<code>refundCreate</code>) et son statut suivi via les transactions ; Chronopost n’intervient pas dans ce remboursement. À valider avec les accès Shopify / EB-30.</span></li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>12</i>Retenue à valider</h3>
+      <ul>
+        <li><b>Déclencheur :</b> au moins un incident ouvert à la fin du contrôle.</li>
+        <li><b>Carte :</b> affiche le nombre d'incidents enregistrés pendant l'état des lieux.</li>
+        <li><b>Calcul :</b> somme des dommages selon la table barème art. 12 stockée dans le CRM (rayure 60 € · sangle/tissu 100 € · mécanique 180 € · structure/articulation 400 € · câble/chargeur manquant 10 € · perte batterie 140 €) + <code>retenue_retard</code>.</li>
+        <li><b>Validation :</b> écran dédié pour Lukasz (photos + calcul, approuver ou ajuster). Tant que non validé : aucun envoi client.</li>
+        <li><b>Après validation :</b> MAIL récapitulatif avec photos + facture nette + remboursement du solde · champ contestation 72 h · incidents fermés avec montant.</li>
+        <li><b>Règle à figer avant mise en production :</b> préciser si l'étape « Clôturée » est atteinte seulement après expiration des 72 h sans contestation, ou si une contestation rouvre automatiquement « Retenue à valider ».</li>
+      </ul>
+    </div>
+
+    <div class="blk">
+      <h3><i>13</i>Clôturée</h3>
+      <ul>
+        <li><b>Déclencheur :</b> caution remboursée / retenue validée et solde traité.</li>
+        <li><b>Cron :</b> 10 jours ouvrés après la date d'envoi de la caution → MAIL 5.4 demande d'avis. <span class="todo">Lien d'avis à fournir par Lukasz.</span></li>
+      </ul>
+    </div>
+
+    <div class="blk wide">
+      <h3>Briques transverses · à construire une seule fois</h3>
+      <ul>
+        <li><b>Shopify :</b> webhook <code>order paid</code> entrant à l'étape 1 · remboursement manuel par Lukasz en V1, puis API Admin Shopify lorsque le token sera disponible (EB-30).</li>
+        <li><b>Chronopost :</b> un seul connecteur de tracking pour les N° aller + retour : prise en charge, livré au point relais, dépôt retour et livré Lumecav. Ces événements alimentent principalement les étapes 5, 6, 8, 9 et 10.</li>
+        <li><b>Emails :</b> moteur unique de templates avec variables <code>{{...}}</code> lues depuis la fiche Location + envoi + journalisation dans Communications.</li>
+        <li><b>SMS :</b> même logique de templates et de journalisation. <span class="todo">Passerelle / fournisseur SMS à choisir et brancher.</span></li>
+        <li><b>Google Drive :</b> un dossier par contrat, sous-dossiers <code>Départ</code> / <code>Retour</code>, capture caméra directe pour les médias obligatoires, renommage automatique et sauvegarde des liens sur la fiche Location.</li>
+        <li><b>Incidents :</b> créés depuis les points « À signaler » du contrôle retour ; liés à la Location + N° de série + photo + horodatage ; utilisés par les étapes 11 / 12 pour décider remboursement intégral ou retenue.</li>
+        <li><b>Slack :</b> notifications pour anomalies / incidents, conclusions de contrôle et validations manuelles à effectuer.</li>
+        <li><b>Crons :</b> relances contrat (étape 2), accord tacite 72 h (6), rappel J-1 (7), escalade retard (8), demande d'avis J+10 jours ouvrés (13).</li>
+        <li><b>Statuts calculés :</b> le statut de l'unité au Parc et l'étape de la Location sont dérivés des événements ; ils ne doivent pas être édités manuellement hors actions de validation explicitement prévues.</li>
+      </ul>
+    </div>
+
+  </div>
+</section>
+
+</body>
+</html>
