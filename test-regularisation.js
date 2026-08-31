@@ -17,7 +17,7 @@ const { montantDu, plafond, planRecuperation } = require('./public/rental.js');
 let ok = 0;
 const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
 
-// #1011 - Tazibt - Pro 7j, valeurs reelles. Pro = 100 €/jour dans la grille du 22/08.
+// #1011 - Tazibt - Pro 7j, valeurs reelles. Pro = 85 €/jour dans la grille v15 du 30/08.
 const LOC = {
   id: 'recA',
   'Référence': '1011 - Tazibt - Pro 7j',
@@ -37,11 +37,11 @@ let m = montantDu({ ...LOC, 'Date retour effective': '2026-08-23' }, []);
 check('payee et rendue a temps : rien du', m.du === 0);
 check('la caution dans Prix total ne cree pas de trop-percu', m.lignesImpayees === 0 && m.retard === 0);
 
-// 2 jours de retard a 100 €/jour. Le loyer etait paye, la penalite ne l'est nulle part.
+// 2 jours de retard a 85 €/jour (grille v15). Le loyer etait paye, la penalite ne l'est nulle part.
 m = montantDu({ ...LOC, 'Date retour effective': '2026-08-25' }, []);
-check('deux jours de retard font 200 euros', m.du === 200);
+check('deux jours de retard font 170 euros', m.du === 170);
 check('et cela vient du retard, pas d une ligne impayee',
-  m.retard === 200 && m.lignesImpayees === 0);
+  m.retard === 170 && m.lignesImpayees === 0);
 check('le calcul est fiable, le tarif du modele est connu', m.fiable === true);
 
 // Une commande non payee est une ligne due, meme sans aucun retard.
@@ -73,7 +73,7 @@ check('une rallonge impayee est due', m.du === 150 && m.lignesImpayees === 150);
 
 // Rallonge impayee ET retard au-dela de la rallonge : les deux s'additionnent.
 m = montantDu({ ...LOC, 'Date retour effective': '2026-09-01' }, [LOC, rallongeImpayee]);
-check('rallonge impayee plus retard s additionnent', m.du === 350 && m.retard === 200);
+check('rallonge impayee plus retard s additionnent', m.du === 320 && m.retard === 170);
 
 console.log('');
 console.log('# le plafond');
@@ -95,16 +95,16 @@ check('deux etapes', p.etapes.length === 2);
 check('etape 1 = lien de paiement', p.etapes[0].action === 'lien-paiement' && p.etapes[0].ordre === 1);
 check('etape 2 = retenue sur caution', p.etapes[1].action === 'retenue-caution');
 check('la retenue est conditionnelle, pas automatique', p.etapes[1].conditionnel === true);
-check('le lien porte le montant entier', p.etapes[0].montant === 200);
+check('le lien porte le montant entier', p.etapes[0].montant === 170);
 
 console.log('');
 console.log('# au-dessus de la caution');
 
-// Caution reduite a 250 (Option Sérénité, cas de #1012) et 4 jours de retard = 400 €.
+// Caution reduite a 250 (Option Sérénité, cas de #1012) et 4 jours de retard = 340 € (85/j, grille v15).
 p = planRecuperation({ ...LOC, 'Caution': 250, 'Date retour effective': '2026-08-27' }, []);
-check('le du depasse la caution', p.montant === 400 && p.plafond === 250);
+check('le du depasse la caution', p.montant === 340 && p.plafond === 250);
 check('la retenue est plafonnee a la caution', p.etapes[1].montant === 250);
-check('le decouvert est calcule', p.decouvert === 150);
+check('le decouvert est calcule', p.decouvert === 90);
 check('et il est dit explicitement', /aucun recours automatique/.test(p.note));
 
 p = planRecuperation({ ...LOC, 'Date retour effective': '2026-08-25' }, []);
@@ -128,10 +128,11 @@ check('une location en cours et payee ne reclame rien', planRecuperation(LOC, []
 console.log('');
 console.log('# les centimes');
 
-// Ultra a 182,5 €/jour : le seul tarif de la grille qui tombe sur un demi-euro.
+// Grille v15 du 30/08 : plus aucun tarif fractionnaire (Ultra est passe de 182,5 a 170).
+// Le cas centimes n a plus de tarif pour l exercer, on epingle le taux Ultra du jour.
 p = planRecuperation({ ...LOC, 'Modèle commandé': 'Hypershell X Ultra',
   'Date retour effective': '2026-08-24' }, []);
-check('182,5 €/jour donne un montant arrondi au centime', p.montant === 182.5);
+check('un jour de retard Ultra = 170, le tarif v15', p.montant === 170);
 
 console.log('');
 console.log(ok + ' verifications OK.');

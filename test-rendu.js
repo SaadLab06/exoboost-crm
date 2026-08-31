@@ -100,15 +100,19 @@ check("la ligne aujourd'hui n'apparait qu'une fois",
 console.log('');
 console.log('# la regularisation');
 
-let affichees = 0;
+const affichees = [];
 for (const loc of DB.LOCATIONS) {
   const slot = noeud('div');
   app.remplirRegul(slot, loc);
-  if (slot.children.length) affichees++;
+  if (slot.children.length) affichees.push(String(loc['Référence'] || ''));
 }
 check('aucune location ne fait lever remplirRegul', true);
-// Verifie le 24/08 sur la base reelle : seule #1009 doit quelque chose.
-check('une seule location affiche un reste a regulariser', affichees === 1);
+/* Verifie le 24/08 : #1009 doit quelque chose. Un compte fige (=== 1) a pourri le 27/08
+ * quand les saisies reelles du soir (retours, jours de retard) ont donne un reste a
+ * d'autres locations, ce que remplirRegul DOIT afficher. Meme lecon que le statut parc :
+ * on verifie la presence, pas un compte fige sur des donnees vivantes. */
+check('#1009 affiche un reste a regulariser', affichees.some(r => r.startsWith('1009')));
+console.log('  (affichent un reste : ' + affichees.join(', ') + ')');
 
 const slotDette = noeud('div');
 app.remplirRegul(slotDette, DB.LOCATIONS.find(l => String(l['Référence'] || '').startsWith('1009')));

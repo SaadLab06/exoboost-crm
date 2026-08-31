@@ -60,15 +60,20 @@ check('J+1 a 10h01, le palier 1 sort',
 check('J+3 a froid : seul le palier 3 sort, sans les rappels perimes',
   codes(messagesDus([loc({})], [], j(3, '11'))).join(',') === 'J+3');
 
-/* Lukas a coupe la mise en demeure J+5 le 23/08 : elle ne doit jamais apparaitre,
- * meme tres en retard. */
-check('J+9, rien au-dela du palier 4 : pas de mise en demeure',
-  !messagesDus([loc({})], [], j(9, '12')).some(m => m.code === 'J+5' || /demeure/i.test(m.modele)));
+/* Coupee le 23/08 (valeur de remplacement inconnue), la mise en demeure J+5 est
+ * reactivee le 30/08 par le pipeline v15 (etape 8, MAIL 4ter) avec la grille v15. */
+check('J+5 a 10h01, la mise en demeure sort avec la valeur de remplacement',
+  (() => {
+    const m = messagesDus([loc({})], [], j(5, '11')).find(x => /demeure/i.test(x.modele));
+    return !!m && m.variables.valeur_remplacement === 832 && m.variables.jours_retard >= 5;
+  })());
+check('J+9, aucun palier au-dela du 4e',
+  !codes(messagesDus([loc({})], [], j(9, '12'))).some(c => /^J\+[5-9]/.test(c)));
 
 check('le palier porte le montant du jour et le numero',
   (() => {
     const m = messagesDus([loc({})], [], j(2, '11')).find(x => x.code === 'J+2');
-    return m.variables.numero_jour === 2 && m.variables.montant_jour === 100;
+    return m.variables.numero_jour === 2 && m.variables.montant_jour === 85;
   })());
 
 console.log('');

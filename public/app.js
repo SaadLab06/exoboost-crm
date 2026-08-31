@@ -131,7 +131,10 @@ function renderPlanning() {
   const today = startOfDay(new Date());
   $('#range-label').textContent = `${fmtDay(days[0])} - ${fmtDay(days[days.length - 1])}`;
 
-  const machines = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && statutCalcule(m) !== 'Vendu');
+  /* Les vendues restent au planning, barrees : « il faut pas que ce soit supprimé du
+   * planning mais ca peut être barré » (Lukas 26/08). Leur sortie du stock, elle, est
+   * deja automatique (statut Vendu : onglet Ventes, selects et dispo les excluent). */
+  const machines = DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette');
   const MODEL_RANK = { go: 0, pro: 1, carbon: 2, ultra: 3 };
   const rankOf = m => { const t = ((m['Modèle'] || '') + ' ' + (m['Nom'] || '')).toLowerCase(); for (const k in MODEL_RANK) if (t.includes(k)) return MODEL_RANK[k]; return 9; };
   machines.sort((a, b) => rankOf(a) - rankOf(b) || (a['Nom'] || '').localeCompare(b['Nom'] || '', 'fr', { numeric: true }));
@@ -177,7 +180,8 @@ function renderPlanning() {
   }
   for (const row of rows) {
     const rowStyle = ` style="min-height:${row.height}px"`;
-    html += `<div class="g-cell g-machine"${rowStyle}><span class="m-name">${esc(row.label)}</span><span class="m-status">${esc(row.sub)}</span></div>`;
+    const vendu = row.sub === 'Vendu' ? ' g-vendu' : '';
+    html += `<div class="g-cell g-machine${vendu}"${rowStyle}><span class="m-name">${esc(row.label)}</span><span class="m-status">${esc(row.sub)}</span></div>`;
     for (let i = 0; i < RANGE_DAYS; i++) {
       const d = days[i];
       const wk = [0, 6].includes(d.getDay()) ? ' weekend' : '';
@@ -222,7 +226,7 @@ function renderPlanning() {
             // Le nom reste DANS la barre : sur une barre étroite il finit en points de
             // suspension et l'info-bulle donne tout. L'afficher à côté a été tenté le 22/08
             // et retiré aussitôt : un nom posé sur des jours vides se lit comme une résa.
-            inner += `<span class="g-bar${done}${coupe}${sig ? ' unsigned' : ''}" data-loc="${loc.id}" title="${bulle}" ` +
+            inner += `<span class="g-bar${done}${coupe}${sig ? ' unsigned' : ''}" data-loc="${loc.id}" title="${bulle}" role="button" tabindex="0" ` +
               `style="left:${posX(startIdx)}; width:${largeur(span)}; top:${top}px; background:${color}">` +
               `<span class="g-bar-txt">${esc(nom)}</span></span>`;
           }
@@ -343,32 +347,242 @@ function cardParcours(loc) {
     }) : null);
 }
 
+/* ---- Carte pipeline v15 (spec 30/08) ----
+ * La carte reprend la representation du bloc de la maquette Lukas : pastille verte
+ * pour une action faite avec son horodatage reel, grise pour une action a venir,
+ * cercle rouge pour un bloquant. Une ligne MAIL / SMS dont le contenu existe dans
+ * Communications se deplie dessus. Les lignes bis / ter n'apparaissent que si le
+ * message a reellement ete mis en file ou envoye (regle de la legende v15). */
+function dtCourt(iso) {
+  if (!iso) return '';
+  const s = String(iso);
+  if (s.length <= 10) return `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+  const d = new Date(s);
+  if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function ymdLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function commPour(loc, re) {
+  const list = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id) && re.test(m['Titre'] || ''));
+  return list.find(m => m['Statut'] === 'Envoyé') || list[0] || null;
+}
+function ligne15(etat, label, quand, contenu) { return { etat, label, quand: quand || '', contenu: contenu || '' }; }
+function ligneComm(loc, label, re) {
+  const m = commPour(loc, re);
+  if (!m) return null;
+  const envoye = m['Statut'] === 'Envoyé';
+  return ligne15(envoye ? 'ok' : 'fut', label + (envoye ? '' : ' · en file'), dtCourt(m['Date']), m['Contenu'] || '');
+}
+function lignes15(loc, step) {
+  const machine = locMachine(loc);
+  const fin = finEffective(loc) || loc['Date fin prévue'] || '';
+  const l = [];
+  const add = x => { if (x) l.push(x); };
+  switch (step) {
+    case '1. Payée':
+      add(machine ? ligne15('ok', `Modèle : ${machine['Nom']}`, dtCourt((loc.createdTime || '').slice(0, 10)))
+                  : ligne15('alerte', 'Aucune unité attribuée : validation manuelle attendue'));
+      add(ligneComm(loc, 'MAIL 1 · confirmation', /confirmation de commande|bienvenue/i) || ligne15('fut', 'MAIL 1 · confirmation'));
+      add(ligneComm(loc, 'SMS 1 · confirmation', /sms.*(commande|confirmation)/i) || ligne15('fut', 'SMS 1 · confirmation'));
+      break;
+    case '2. Contrat':
+      add(signatureEtat(loc) === 'Signé'
+        ? ligne15('ok', 'Signature client : validée', dtCourt(loc['Signature signée le']))
+        : ligne15('alerte', 'Signature client : en attente'));
+      add(ligneComm(loc, 'MAIL 2 · contrat à signer', /contrat.*(signer|prêt)|yousign/i) || ligne15('fut', 'MAIL 2 · contrat à signer'));
+      /* Regle de la legende v15 : les relances bis / ter n'apparaissent que si elles
+       * sont reellement parties (ou en file). Pas de ligne grise par defaut. */
+      add(ligneComm(loc, 'MAIL 2bis · relance J+1', /2bis.*contrat|relance.*contrat|contrat non signé j\+1/i));
+      add(ligneComm(loc, 'MAIL 2ter · relance J+3', /2ter|contrat non signé j\+3/i));
+      add(ligneComm(loc, 'MAIL 2.1 · confirmation signature', /contrat.*sign(é|ée)/i) || ligne15('fut', 'MAIL 2.1 · confirmation signature'));
+      break;
+    case '3. Étiquette à créer':
+      add(ligne15('fut', 'Notification Jay'));
+      add(loc['N° suivi aller']
+        ? ligne15('ok', 'Étiquette présente', '', `Suivi aller : ${loc['N° suivi aller']}` + (loc['N° suivi retour'] ? `\nSuivi retour : ${loc['N° suivi retour']}` : ''))
+        : ligne15('fut', 'Étiquette aller + retour'));
+      add(loc['Point relais'] ? ligne15('ok', `Point relais : ${loc['Point relais']}`) : ligne15('fut', 'Point relais'));
+      break;
+    case '4. Carton à préparer':
+      add(ligne15('fut', 'Lumecav notifié : préparation'));
+      add(ligne15('fut', 'Carton prêt · questionnaire 9 étapes', '',
+        ['Batterie chargée à 100 %', 'Appareil fonctionnel (voyant bleu fixe)', 'Exosquelette dans le carton',
+         'Chargeur + câble ajoutés', 'État des lieux papier ajouté', 'Étiquette retour prépayée dans le carton',
+         'Carton fermé', "Étiquette d'envoi collée", 'Photo du carton fermé, étiquette lisible'].map(s => '· ' + s).join('\n')));
+      add(ligne15('fut', 'Lumecav notifié : envoi'));
+      break;
+    case '5. Livraison':
+      add(loc['Date envoi colis']
+        ? ligne15('ok', 'Pris en charge Chronopost', dtCourt(loc['Date envoi colis']))
+        : ligne15('fut', 'Prise en charge Chronopost'));
+      add(ligne15('fut', 'Livraison au point relais'));
+      break;
+    case '6. En location':
+      add(ligne15('fut', 'Colis récupéré'));
+      add(ligneComm(loc, 'MAIL 3 · exo arrivé + guides', /arriv/i) || ligne15('fut', 'MAIL 3 · exo arrivé + guides'));
+      add(ligneComm(loc, 'SMS 4 · arrivée', /sms.*arriv/i)
+        || ligne15('fut', signatureEtat(loc) === 'Signé' ? 'SMS 4 · arrivée' : 'SMS 4 bis · arrivée + rappel signature'));
+      add(ligne15('fut', "Accord tacite sur l'état (72h)"));
+      break;
+    case '7. Fin demain':
+      add(ligneComm(loc, 'MAIL 4 · rappel', /termine demain|rappel fin/i) || ligne15('fut', 'MAIL 4 · rappel fin de location'));
+      add(ligneComm(loc, 'SMS 5 · rappel', /sms.*(rappel|termine)/i) || ligne15('fut', 'SMS 5 · rappel'));
+      add(ligne15('fut', `Dépôt attendu avant ${fmtDate(fin)} 18:00`));
+      break;
+    case '8. En retard': {
+      const jr = fin ? Math.max(0, Math.round((new Date(ymdLocal() + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000)) : 0;
+      add(ligne15('alerte', `Colis non déposé · retard J+${jr}`));
+      add(ligneComm(loc, 'SMS 6bis · rallonge', /6bis|pas déposé|rallonge/i));
+      add(ligneComm(loc, 'MAIL 4bis + SMS 6ter · palier', /jour supplémentaire|4bis|6ter|frais de retard/i));
+      if (jr > 0) add(ligne15('alerte', `${jr} jour${jr > 1 ? 's' : ''} retenu${jr > 1 ? 's' : ''} sur la caution`));
+      add(ligneComm(loc, 'MAIL 4ter · mise en demeure J+5', /mise en demeure/i)
+        || (jr >= 5 ? ligne15('fut', 'MAIL 4ter · mise en demeure J+5') : null));
+      break;
+    }
+    case '9. Retour en transit':
+      add(loc['Date retour effective']
+        ? ligne15('ok', 'Colis déposé, scan retour', dtCourt(loc['Date retour effective']))
+        : ligne15('fut', 'Dépôt retour'));
+      add(ligneComm(loc, 'MAIL · dépôt confirmé', /d[ée]p[oô]t/i) || ligne15('fut', 'MAIL · dépôt confirmé'));
+      add(ligne15('fut', 'Arrivée Lumecav estimée'));
+      break;
+    case '10. Réception': {
+      add(ligne15('ok', 'Arrivé chez Lumecav', dtCourt(loc['Date retour effective'])));
+      const ctrl = DB.CONTROLES.find(k => (k['Location'] || []).includes(loc.id) && k['Type'] !== 'Incident');
+      add(ctrl ? ligne15('ok', 'Contrôlé', dtCourt(ctrl['Date'])) : ligne15('fut', 'Contrôlé · état des lieux retour'));
+      break;
+    }
+    case '11. Caution à rembourser':
+      add(ligne15('ok', 'Clôturé « bon état »'));
+      add(ligne15('fut', 'Facture + état des lieux générés'));
+      add(ligneComm(loc, 'MAIL 5.1 · tout est en ordre', /tout est en ordre/i) || ligne15('fut', 'MAIL 5.1 · tout est en ordre'));
+      add(ligneComm(loc, 'MAIL 5.2 · facture', /facture/i) || ligne15('fut', 'MAIL 5.2 · facture'));
+      add(ligne15('alerte', 'Caution à rembourser via Shopify (Lukasz)'));
+      break;
+    case '12. Retenue à valider': {
+      const incs = DB.CONTROLES.filter(k => (k['Location'] || []).includes(loc.id) && k['Type'] === 'Incident');
+      add(ligne15('ok', `Incidents pendant l'état des lieux : ${incs.length}`));
+      add(ligne15('fut', 'Retenue calculée (barème art. 12)'));
+      add(ligne15('alerte', 'En attente de validation Lukasz'));
+      add(ligne15('fut', 'MAIL récapitulatif + facture nette'));
+      add(ligne15('fut', 'Remboursement du solde · 72 h de contestation'));
+      break;
+    }
+    case '13. Clôturée':
+      add(ligne15('ok', 'Caution remboursée'));
+      add(ligneComm(loc, "MAIL 5.4 · demande d'avis", /avis/i) || ligne15('fut', "MAIL 5.4 · demande d'avis"));
+      break;
+    default:
+      add(ligne15('fut', 'Annulée (synchro Shopify)'));
+  }
+  return l;
+}
+/* Groupes de phases du v15 (les group-labels de la maquette). Filtre d'affichage
+ * seulement : un clic ne montre que les colonnes de la phase, et en vue Toutes une
+ * colonne vide se replie en bandeau mince pour couper le defilement horizontal. */
+const PHASES_V15 = [
+  ['Commande', ['1. Payée', '2. Contrat']],
+  ['Préparation', ['3. Étiquette à créer', '4. Carton à préparer']],
+  ['Location', ['5. Livraison', '6. En location', '7. Fin demain']],
+  ['Retour', ['8. En retard', '9. Retour en transit']],
+  ['Contrôle', ['10. Réception']],
+  ['Clôture', ['11. Caution à rembourser', '12. Retenue à valider', '13. Clôturée', 'Annulée']],
+];
+let phasePipeline = '';
+
+function carte15(loc, step) {
+  const client = locClient(loc);
+  const machine = locMachine(loc);
+  const modele = String(loc['Modèle commandé'] || (machine ? machine['Modèle'] : '') || '').replace('Hypershell ', '');
+  const tete = [loc['Référence'] || '', client ? client['Nom'] : '', modele].filter(Boolean).join(' · ');
+  const items = lignes15(loc, step).map(x => {
+    const dot = el('span', { class: 'kb15-dot' + (x.etat === 'fut' ? ' g' : x.etat === 'alerte' ? ' r' : '') });
+    const lab = el('span', { class: 'kb15-l' + (x.etat === 'alerte' ? ' bad' : ''), text: x.label });
+    const t = x.quand ? el('span', { class: 'kb15-t', text: x.quand }) : null;
+    if (x.contenu) {
+      return el('details', { class: 'kb15-fold', onclick: e => e.stopPropagation() },
+        el('summary', {}, dot, lab, t),
+        el('div', { class: 'kb15-msg', text: x.contenu }));
+    }
+    return el('div', { class: 'kb15-li' + (x.etat === 'fut' ? ' fut' : '') }, dot, lab, t);
+  });
+  return el('div', { class: 'kb-card', role: 'button', tabindex: '0', onclick: () => openDrawer(loc.id) },
+    el('div', { class: 'kb-l1' },
+      el('span', { class: 'ref', text: tete }),
+      el('span', { class: 'kb-dates', text: `${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` })),
+    el('div', { class: 'kb15' }, items));
+}
+
 function renderPipeline() {
   const hideClosed = $('#hide-closed').checked;
   const kanban = $('#kanban');
-  /* Colonnes = les 10 etapes V11 (affichage seulement : le champ Étape garde les anciens
-   * noms, VERS_V11 fait le passage). Toutes les colonnes s'affichent, meme vides : la
+  /* Colonnes = les 13 etapes du pipeline v15 (spec du 30/08, affichage seulement : le
+   * champ Étape garde les anciens noms, versV15 fait le passage a partir de l'etape,
+   * des dates et de la signature). Toutes les colonnes s'affichent, meme vides : la
    * structure du process EST l'information. Annulée seulement si occupee. */
   const cols = [];
-  for (const [step, taches] of Rental.ETAPES_V11) {
-    if (hideClosed && Rental.CLOSED_V11.includes(step)) continue;
-    const locs = DB.LOCATIONS.filter(l => Rental.VERS_V11[l['Étape'] || ''] === step);
+  const aujYmd = ymdLocal();
+  const parStep = {};
+  for (const l of DB.LOCATIONS) {
+    const s = Rental.versV15(l, DB.LOCATIONS, aujYmd);
+    (parStep[s] = parStep[s] || []).push(l);
+  }
+  const phaseDe = {};
+  for (const [ph, steps] of PHASES_V15) for (const s of steps) phaseDe[s] = ph;
+
+  /* Une location est « en alerte » si sa carte v15 porte au moins une ligne rouge.
+   * Sert au badge rouge des puces de phase et au tri des cartes : le bloquant d'abord. */
+  const alerteDe = {};
+  for (const [s, ls] of Object.entries(parStep)) {
+    for (const l of ls) alerteDe[l.id] = lignes15(l, s).some(x => x.etat === 'alerte');
+  }
+
+  const chips = [el('button', {
+    class: 'kb-phase' + (phasePipeline ? '' : ' on'), text: `Toutes (${DB.LOCATIONS.length})`,
+    onclick: () => { phasePipeline = ''; renderPipeline(); },
+  })];
+  for (const [ph, steps] of PHASES_V15) {
+    const dedans = steps.flatMap(x => parStep[x] || []);
+    const nAl = dedans.filter(l => alerteDe[l.id]).length;
+    chips.push(el('button', {
+      class: 'kb-phase' + (phasePipeline === ph ? ' on' : '') + (dedans.length ? '' : ' quiet'),
+      onclick: () => { phasePipeline = phasePipeline === ph ? '' : ph; renderPipeline(); },
+    },
+      el('span', { text: `${ph} (${dedans.length})` }),
+      nAl ? el('span', { class: 'al', title: `${nAl} bloquant${nAl > 1 ? 's' : ''}` }) : null));
+  }
+  $('#kb-phases').replaceChildren(...chips);
+
+  for (const [step, taches] of Rental.ETAPES_V15) {
+    if (phasePipeline && phaseDe[step] !== phasePipeline) continue;
+    const locs = (parStep[step] || []).slice().sort((a, b) =>
+      (alerteDe[b.id] ? 1 : 0) - (alerteDe[a.id] ? 1 : 0)
+      || String(a['Date début'] || '').localeCompare(String(b['Date début'] || '')));
     if (!locs.length && step === 'Annulée') continue;
-    const cards = locs.map(loc => {
-      const client = locClient(loc);
-      const machine = locMachine(loc);
-      /* Redesign valide sur maquette le 25/08 : la bande de statut remplace la ligne
-       * machine, les drapeaux d'attente et le drapeau note — tout est chip, meme ordre
-       * sur chaque carte. Les libelles longs d'enAttente restent dans le panneau. */
-      return el('div', { class: 'kb-card', onclick: () => openDrawer(loc.id) },
-        el('div', { class: 'kb-l1' },
-          el('span', { class: 'ref', text: loc['Référence'] || '' }),
-          el('span', { class: 'kb-dates', text: `${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` })),
-        el('div', { class: 'meta', text: client ? client['Nom'] : '' }),
-        cardStrip(loc, machine),
-        cardParcours(loc),
-        cardChrono(loc));
-    });
+    /* Les 13 etapes du v15 restent TOUJOURS visibles : la structure du process est
+     * l'information. « Masquer les clôturées » ne supprime plus la colonne 13, il la
+     * replie en bandeau mince (avec son compte), comme une colonne vide. Une phase
+     * choisie explicitement montre toujours ses colonnes en entier. */
+    const replie = !phasePipeline && (!locs.length || (hideClosed && Rental.CLOSED_V15.includes(step)));
+    if (replie) {
+      cols.push(el('div', {
+        class: 'kb-col-mince', role: 'button', tabindex: '0',
+        title: `${step} · ${locs.length ? locs.length + ' location(s) masquée(s)' : 'aucune location'} · clic : voir la phase ${phaseDe[step] || ''}`,
+        onclick: () => { phasePipeline = phaseDe[step] || ''; renderPipeline(); },
+      },
+        el('span', { class: 'mince-n', text: (step.match(/^\d+/) || ['·'])[0] }),
+        locs.length ? el('span', { class: 'mince-c', text: String(locs.length) }) : null,
+        el('span', { class: 'mince-t', text: step.replace(/^\d+\.\s*/, '') })));
+      continue;
+    }
+    /* Carte v15 (30/08) : la representation du bloc de la maquette Lukas remplace
+     * l'empilement bande de statut + parcours V11 + chronologie, juge illisible.
+     * Le detail complet reste dans le panneau au clic sur la carte. */
+    const cards = locs.map(loc => carte15(loc, step));
     cols.push(el('div', { class: 'kb-col' },
       el('div', { class: 'kb-col-head' },
         el('span', { text: step }),
@@ -393,6 +607,7 @@ function renderClients() {
     const li = document.createElement('li');
     li.className = c.id === currentClientId ? 'active' : '';
     li.innerHTML = `${esc(c['Nom'])}<span class="sub">${nb} location${nb > 1 ? 's' : ''}</span>`;
+    li.tabIndex = 0;
     li.addEventListener('click', () => { currentClientId = c.id; renderClients(); renderClientDetail(); });
     ul.appendChild(li);
   }
@@ -448,7 +663,7 @@ function renderClientDetail() {
     <div class="card">
       <h2>Locations (${locs.length})</h2>
       ${locs.map(l => `
-        <div class="row-line" data-loc="${l.id}">
+        <div class="row-line" data-loc="${l.id}" role="button" tabindex="0">
           <span class="r-main">${esc(l['Référence'])}</span>
           <span class="r-sub">${fmtDate(l['Date début'])} → ${fmtDate(l['Date fin prévue'])}</span>
           <span class="badge ${badgeClass(l['Étape'])}">${esc(l['Étape'] || '')}</span>
@@ -614,6 +829,15 @@ function fillTemplate(text, loc) {
     // vendable : si la machine est réservée ensuite, la variable le dit au lieu d'un prix.
     prix_rallonge: t ? eur(t.rallonge) : '(rallonge)',
     montant_jour: t ? eur(t.jour) : '(prix jour)',
+    // Mise en demeure J+5 (v15 etape 8) : la fiche machine prime, sinon la grille v15.
+    valeur_remplacement: (machine && machine['Valeur remplacement'])
+      || Rental.VALEURS_REMPLACEMENT[loc['Modèle commandé']] || '(valeur remplacement)',
+    jours_retard: (() => {
+      const fin = finEffective(loc);
+      if (!fin || !Rental.encoreDehors(loc)) return '(jours de retard)';
+      const j = Math.round((new Date(ymdLocal() + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000);
+      return j > 0 ? j : '(jours de retard)';
+    })(),
     extensions_dispo: !t || dispo === null ? '(extensions)'
       : dispo.length ? dispo.map(n => `+${n} jour${n > 1 ? 's' : ''} ${eur(t.ext[n])}`).join(', ')
       : 'aucune extension disponible',
@@ -989,6 +1213,7 @@ function openDrawer(locId) {
   $('#drawer-close').addEventListener('click', closeDrawer);
   $('#drawer-backdrop').hidden = false;
   drawer.hidden = false;
+  drawer.focus();
 }
 
 function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
@@ -1346,7 +1571,7 @@ function renderVentes() {
   if (!table) return;
   const lignes = venteLignes(DB.LOCATIONS, DB.FLOTTE, DB.CLIENTS);
   const head = el('tr', {}, ['Machine', 'N° série', 'Modèle', 'Acheteur', 'Date', 'Montant'].map(c => el('th', { text: c })));
-  const rows = lignes.map(v => el('tr', v.locId ? { class: 'clickable', onclick: () => openDrawer(v.locId) } : {},
+  const rows = lignes.map(v => el('tr', v.locId ? { class: 'clickable', tabindex: '0', onclick: () => openDrawer(v.locId) } : {},
     el('td', { text: v.machine }), el('td', { text: v.serie }), el('td', { text: v.modele }),
     el('td', { text: v.acheteur }), el('td', { text: fmtDate(v.date) || '' }),
     el('td', { text: v.montant != null ? `${v.montant} €` : '' })));
@@ -1444,7 +1669,7 @@ function renderParc() {
     const last = machineLastLoc(m);
     const ent = machineLastEntretien(m);
     const calc = statutCalcule(m);
-    return el('tr', { class: 'clickable', onclick: () => openMachineDrawer(m.id) },
+    return el('tr', { class: 'clickable', tabindex: '0', onclick: () => openMachineDrawer(m.id) },
       el('td', { class: 'strong', text: m['Nom'] || '' }),
       el('td', { class: 'mono', text: m['N° série'] || '—' }),
       el('td', { text: m['Modèle'] || '' }),
@@ -1573,7 +1798,7 @@ function openMachineDrawer(mid) {
 
   const locSection = el('section', {},
     el('h3', { text: `Locations (${locs.length})` }),
-    locs.length ? locs.map(l => el('div', { class: 'row-line', onclick: () => openDrawer(l.id) },
+    locs.length ? locs.map(l => el('div', { class: 'row-line', role: 'button', tabindex: '0', onclick: () => openDrawer(l.id) },
       el('span', { class: 'r-main', text: l['Référence'] || '' }),
       el('span', { class: 'r-sub', text: `${fmtDate(l['Date début'])} → ${fmtDate(l['Date fin prévue'])}` }),
       el('span', { class: `badge ${badgeClass(l['Étape'])}`, text: l['Étape'] || '' })))
@@ -1597,6 +1822,7 @@ function openMachineDrawer(mid) {
 
   $('#drawer-backdrop').hidden = false;
   drawer.hidden = false;
+  drawer.focus();
 }
 
 /* ------------------ ENTRETIEN ------------------ */
@@ -1775,7 +2001,11 @@ function renderAll() {
 }
 
 function showView(name) {
-  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === name));
+  $$('.tab').forEach(t => {
+    const on = t.dataset.view === name;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
   $$('.view').forEach(v => { v.hidden = v.id !== `view-${name}`; });
 }
 
@@ -1801,15 +2031,78 @@ if ($('#parc-nouvel-appareil')) $('#parc-nouvel-appareil').addEventListener('cli
   $('#range-prev').addEventListener('click', () => { rangeStart = addDays(rangeStart, -7); renderPlanning(); });
   $('#range-next').addEventListener('click', () => { rangeStart = addDays(rangeStart, 7); renderPlanning(); });
   $('#range-today').addEventListener('click', () => { rangeStart = addDays(startOfDay(new Date()), -7); renderPlanning(); });
+  /* Glisser le calendrier a la souris ou au trackpad (retour Karol 26/08), comme le
+   * board pipeline qui defile. Le pas est la colonne-jour : les pixels se convertissent
+   * en jours et decalent rangeStart, le rendu suit. Un vrai deplacement avale le clic
+   * qui le termine, sans quoi lacher la souris sur une barre ouvrirait son volet. */
+  const gantt = $('#gantt');
+  const largeurJour = () => Math.max(20, (gantt.clientWidth - 220) / RANGE_DAYS);
+  let dragX = null, dragReste = 0, dragBouge = false;
+  gantt.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    dragX = e.clientX; dragReste = 0; dragBouge = false;
+  });
+  window.addEventListener('pointermove', e => {
+    if (dragX === null) return;
+    dragReste += e.clientX - dragX; dragX = e.clientX;
+    const jours = Math.trunc(dragReste / largeurJour());
+    if (!jours) return;
+    dragReste -= jours * largeurJour(); dragBouge = true;
+    rangeStart = addDays(rangeStart, -jours); renderPlanning();
+  });
+  window.addEventListener('pointerup', () => { dragX = null; });
+  gantt.addEventListener('click', e => {
+    if (!dragBouge) return;
+    dragBouge = false; e.stopPropagation(); e.preventDefault();
+  }, true);
+  /* Meme geste au trackpad et a la molette horizontale. deltaX positif = defiler vers
+   * la droite = voir les jours suivants. */
+  gantt.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    dragReste -= e.deltaX;
+    const jours = Math.trunc(dragReste / largeurJour());
+    if (!jours) return;
+    dragReste -= jours * largeurJour();
+    rangeStart = addDays(rangeStart, -jours); renderPlanning();
+  }, { passive: false });
+  /* Board pipeline : defilement au glisser, sans fleches (retour Saad 27/08). Le
+   * conteneur defile deja en overflow-x, le glisser tire simplement scrollLeft.
+   * Seuil de 4px : un clic normal sur une carte reste un clic, un vrai deplacement
+   * avale le clic qui le termine pour ne pas ouvrir le volet en lachant la souris. */
+  const board = $('#kanban');
+  let kbX = null, kbBouge = false;
+  board.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    kbX = e.clientX; kbBouge = false;
+  });
+  window.addEventListener('pointermove', e => {
+    if (kbX === null) return;
+    const dx = e.clientX - kbX;
+    if (!kbBouge && Math.abs(dx) < 4) return;
+    kbBouge = true; board.scrollLeft -= dx; kbX = e.clientX;
+  });
+  window.addEventListener('pointerup', () => { kbX = null; });
+  board.addEventListener('click', e => {
+    if (!kbBouge) return;
+    kbBouge = false; e.stopPropagation(); e.preventDefault();
+  }, true);
   $('#drawer-backdrop').addEventListener('click', closeDrawer);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  // Clavier : Entree ou Espace vaut clic sur les elements rendus focusables par l'audit du 30/08.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = e.target;
+    if (!t || !t.matches) return;
+    if (t.matches('.g-bar, .kb-card, .kb-col-mince, .row-line, tr.clickable, #client-ul li')) { e.preventDefault(); t.click(); }
+  });
   showView('planning');
   load();
 });
 
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DB, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
+  module.exports = { DB, carte15, lignes15, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
     remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake, venteLignes, cardStrip };

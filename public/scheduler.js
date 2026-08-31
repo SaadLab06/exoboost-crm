@@ -9,9 +9,10 @@
  * attend qu'un humain le libere : demande de Lukas, voir le bloc message du CRM. C'est
  * aussi ce qui protege des faux positifs tant que le suivi transporteur n'existe pas.
  *
- * Branches volontairement absentes, Lukas les a repoussees le 23/08 :
- *   - mise en demeure J+5
- *   - cloture mauvais etat
+ * Mise en demeure J+5 : coupee le 23/08 (valeur de remplacement inconnue), reactivee
+ * le 30/08 par le pipeline v15 (etape 8, MAIL 4ter) avec la grille par modele.
+ * Branche toujours absente : cloture mauvais etat, elle attend l'ecran de validation
+ * de retenue (v15 etape 12, rien ne part sans le clic de Lukasz).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(
@@ -20,7 +21,7 @@
 }(typeof self !== 'undefined' ? self : this, function (Rental) {
   'use strict';
 
-  const { finEffective, encoreDehors, TARIFS, shiftYmd } = Rental;
+  const { finEffective, encoreDehors, TARIFS, VALEURS_REMPLACEMENT, shiftYmd } = Rental;
 
   /* Une location n'est relancee que si elle a ete payee. Meme regle que le statut parc :
    * ce qui rend une location valide, c'est le paiement accepte sur Shopify.
@@ -137,6 +138,15 @@
           ['Email 6bis - Palier retard', 'WhatsApp 6ter - Palier retard'],
           at(shiftYmd(fin, palier), 10), `Jour de retard n°${palier}`,
           { numero_jour: palier, montant_jour: tarif ? tarif.jour : null, prix_rallonge: tarif ? tarif.rallonge : null });
+      }
+
+      /* Mise en demeure J+5 (v15 etape 8, MAIL 4ter). Reactivee le 30/08 : la valeur
+       * de remplacement par modele existe desormais, le blocage du 23/08 est leve.
+       * Le modele Email 4ter doit exister dans MODELES MESSAGES (seed-modeles.js). */
+      if (retard >= 5 && at(shiftYmd(fin, 5), 10) <= now) {
+        pousser(dus, deja, loc, 'demeure J+5', ['Email 4ter - Mise en demeure'],
+          at(shiftYmd(fin, 5), 10), 'Mise en demeure J+5',
+          { jours_retard: retard, valeur_remplacement: VALEURS_REMPLACEMENT[loc['Modèle commandé']] || null });
       }
     }
     return dus;

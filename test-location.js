@@ -36,10 +36,14 @@ check('1005 rendue le 18/08 avant l echeance rallongee -> 0 jour de retard',
 const naif = Math.round((new Date('2026-08-18T12:00:00') - new Date('2026-08-10T12:00:00')) / 86400000);
 check(`sans la rallonge le calcul naif donnait ${naif} jours (piege evite)`, naif === 8);
 
-/* --- une location rallongee mais pas encore rendue --- */
+/* --- une location rallongee (etat REEL, il bouge : retour saisi le 27/08) --- */
 const tazibt = ref('1007');
 check('echeance de 1007 = fin de sa rallonge (2026-08-23)', app.finEffective(tazibt) === '2026-08-23');
-check('1007 pas encore rendue -> retard null (et non 0)', app.joursRetard(tazibt) === null);
+if (tazibt['Date retour effective']) {
+  check('1007 rendue avant l echeance rallongee -> 0 jour de retard', app.joursRetard(tazibt) === 0);
+} else {
+  check('1007 pas encore rendue -> retard null (et non 0)', app.joursRetard(tazibt) === null);
+}
 
 /* --- cas synthetiques --- */
 const base = { id: 'recA', 'Date fin prévue': '2026-08-10' };

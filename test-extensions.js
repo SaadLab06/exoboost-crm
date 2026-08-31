@@ -6,11 +6,14 @@
 
 const CLOSED = ['9. Clôturée', 'Annulée'];
 const EXT_JOURS = [1, 2, 3, 7];
+/* Copie volontairement dupliquee de la grille : le test echoue si rental.js change
+ * en silence. `jour` mis a jour le 30/08 : arbitrage Lukas, jour de retard = tarif 1j
+ * derive du 2j, grille de l'etape 8 du pipeline v15. */
 const TARIFS = {
-  'Hypershell X Go':     { jour: 80,    rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
-  'Hypershell X Pro':    { jour: 100,   rallonge: 25, ext: { 1: 70,  2: 140, 3: 180, 7: 210 } },
-  'Hypershell X Carbon': { jour: 140,   rallonge: 35, ext: { 1: 95,  2: 190, 3: 220, 7: 280 } },
-  'Hypershell X Ultra':  { jour: 182.5, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
+  'Hypershell X Go':     { jour: 65,  rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
+  'Hypershell X Pro':    { jour: 85,  rallonge: 25, ext: { 1: 70,  2: 140, 3: 180, 7: 210 } },
+  'Hypershell X Carbon': { jour: 120, rallonge: 35, ext: { 1: 95,  2: 190, 3: 220, 7: 280 } },
+  'Hypershell X Ultra':  { jour: 170, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
 };
 
 let DB = { LOCATIONS: [] };
@@ -127,11 +130,11 @@ check('rendu a l heure : 160', loyerFinal(DB.LOCATIONS[0]).total, 160);
 
 DB.LOCATIONS = [L({ id: 'a', 'Modèle commandé': 'Hypershell X Go', 'Prix location': 160,
   'Date début': '2026-09-01', 'Date fin prévue': '2026-09-03', 'Date retour effective': '2026-09-05' })];
-check('2 jours de retard sur un Go : 160 + 2x80 = 320', loyerFinal(DB.LOCATIONS[0]).total, 320);
+check('2 jours de retard sur un Go : 160 + 2x65 = 290', loyerFinal(DB.LOCATIONS[0]).total, 290);
 
 DB.LOCATIONS = [L({ id: 'a', 'Modèle commandé': 'Hypershell X Pro', 'Prix location': 200,
   'Date début': '2026-09-01', 'Date fin prévue': '2026-09-03', 'Date retour effective': '2026-09-04' })];
-check('1 jour de retard sur un Pro : 200 + 100 = 300', loyerFinal(DB.LOCATIONS[0]).total, 300);
+check('1 jour de retard sur un Pro : 200 + 85 = 285', loyerFinal(DB.LOCATIONS[0]).total, 285);
 
 // Le piege documente dans HANDOFF section 4 : le retard se compte sur la fin de la rallonge.
 DB.LOCATIONS = [
@@ -148,8 +151,9 @@ check('modele hors grille : pas de penalite inventee', loyerFinal(DB.LOCATIONS[0
 check('modele hors grille : on garde au moins le loyer', loyerFinal(DB.LOCATIONS[0]).total, 100);
 
 console.log('\nGrille tarifaire conforme au doc valide le 22/08');
-check('Go  : jour 80, rallonge 20, +1j 50', [TARIFS['Hypershell X Go'].jour, TARIFS['Hypershell X Go'].rallonge, TARIFS['Hypershell X Go'].ext[1]], [80, 20, 50]);
-check('Ultra : jour 182.5, rallonge 45, +7j 370', [TARIFS['Hypershell X Ultra'].jour, TARIFS['Hypershell X Ultra'].rallonge, TARIFS['Hypershell X Ultra'].ext[7]], [182.5, 45, 370]);
+/* Jour de retard : grille v15 etape 8 (arbitrage Lukas 30/08, tarif 1j derive du 2j). */
+check('Go  : jour 65, rallonge 20, +1j 50', [TARIFS['Hypershell X Go'].jour, TARIFS['Hypershell X Go'].rallonge, TARIFS['Hypershell X Go'].ext[1]], [65, 20, 50]);
+check('Ultra : jour 170, rallonge 45, +7j 370', [TARIFS['Hypershell X Ultra'].jour, TARIFS['Hypershell X Ultra'].rallonge, TARIFS['Hypershell X Ultra'].ext[7]], [170, 45, 370]);
 for (const [m, t] of Object.entries(TARIFS)) {
   check(`${m} : rallonge < extension 1j < jour de retard`, t.rallonge < t.ext[1] && t.ext[1] < t.jour, true);
 }

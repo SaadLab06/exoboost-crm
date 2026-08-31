@@ -31,21 +31,25 @@
    * est ouvert. Les relances de retard doivent s'arreter au depot, pas a la cloture. */
   const RENDUES = ['7. Retour déposé', '8. Retour reçu / contrôle', '9. Clôturée', 'Annulée'];
 
-  /* Les 10 etapes du Pipeline Global V11 de Lukas (feuille « Pipeline Global », ligne 3)
-   * et leurs taches (ligne 4). Le champ Étape d'Airtable porte encore les ANCIENS noms :
-   * VERS_V11 est la table de passage, purement affichage. STEPS reste la verite du champ
-   * tant que la migration Airtable n'est pas deployee avec le code qui l'accompagne. */
+  /* Les 10 etapes du Pipeline Global V11 de Lukas, version des fiches du 26/08/2026
+   * (PDF lukas-process, une fiche par phase). Changements vs le xlsx d'origine :
+   * la preparation part au PAIEMENT (la signature ne bloque jamais), le contact client
+   * revient a Lukasz, la prolongation devient self-serve payee en ligne, la mise en
+   * demeure J+5 est reactivee, le timer 72h art. 7 demarre a la reception.
+   * Le champ Étape d'Airtable porte encore les ANCIENS noms : VERS_V11 est la table
+   * de passage, purement affichage. STEPS reste la verite du champ tant que la
+   * migration Airtable n'est pas deployee avec le code qui l'accompagne. */
   const ETAPES_V11 = [
-    ['1. Commande', 'Création commande (CRM) · Confirmation client (CRM)'],
-    ['2. Contrat', 'Signature contrat (CRM) · Relance signature mail J+1 / J+3 (CRM)'],
-    ['3. Préparation', 'Étiquette (Jay) · Préparation du carton (Lumecav)'],
-    ['4. Expédition', 'Confirmation expédition (Lumecav)'],
-    ['5. Réception', 'Relance signature SMS à réception (CRM) · Confirmation réception (CRM)'],
-    ['6. Pendant la location', 'Rappel J-24h (CRM) · Contact client (Jay) · Prolongation (Jay ?)'],
-    ['7. Retour', 'Confirmation dépôt (CRM) · Escalade retard (CRM)'],
-    ['8. Contrôle retour', 'Contrôle & Entretien (Lumecav)'],
-    ['9. Clôture', 'Clôture bon état (CRM) · Calcul retenue proposé (CRM)'],
-    ['10. Facturation finale (si retenue)', 'Validation retenue caution (Lukasz) · Envoi facture et clôture litige (CRM)'],
+    ['1. Commande', 'Fiches Client + Location (CRM) · Mail 1 + SMS confirmation (CRM)'],
+    ['2. Contrat', 'Envoi contrat (CRM) · Signature sans OTP (Client) · Relances J+1 / J+3 (CRM) · jamais bloquant'],
+    ['3. Préparation', 'Déclenchée au paiement · Étiquettes aller + retour (Jay) · Carton, checklist 9 points + photo (Lumecav)'],
+    ['4. Expédition', 'Dépôt colis (Lumecav) · Scan prise en charge → Parc « En location » (Chronopost)'],
+    ['5. Réception', 'Webhook livraison (Chronopost) · Mail 3 + SMS arrivée (CRM) · Timer 72h art. 7 (CRM)'],
+    ['6. Pendant la location', 'Rappel J-24h + check dispo (CRM) · Contact client (Lukasz) · Prolongation self-serve (Client)'],
+    ['7. Retour', 'Dépôt scanné (Chronopost) · Escalade 20h puis J+1 à J+4 (CRM) · Mise en demeure J+5 (CRM)'],
+    ['8. Contrôle retour', 'QR + vidéo d\'ouverture + questionnaire 13 points (Lumecav) · Fiches dommage auto (CRM)'],
+    ['9. Clôture', 'Clôturer bon état (Lumecav) · Caution + facture + mails 5.1 / 5.2 / 5.4 (CRM)'],
+    ['10. Facturation finale (si retenue)', 'Calcul retenue barème art. 12 (CRM) · Validation (Lukasz) · Mail 5bis, contestation 72h (Client)'],
     ['Annulée', 'État de sortie (hors spec V11, écrit par la synchro Shopify)'],
   ];
   const VERS_V11 = {
@@ -60,13 +64,89 @@
   };
   const CLOSED_V11 = ['9. Clôture', 'Annulée'];
 
-  /* Grille validee par Lukas et Gauthier le 22/08/2026 (doc Pricing_Scenarios_V1). */
+  /* ---- Pipeline v15 (spec du 30/08 : docs/sources/original/pipeline-locations-exoboost-v15.html).
+   * 13 colonnes, affichage seulement, meme principe que VERS_V11 : le champ Étape d'Airtable
+   * garde les anciens noms, versV15 place chaque location dans sa colonne v15 a partir de
+   * l'etape, des dates et de la signature. Les vrais declencheurs (webhooks Chronopost,
+   * crons, questionnaires) arrivent avec l'implementation etape par etape. */
+  const ETAPES_V15 = [
+    ['1. Payée', 'Webhook order paid → Fiches Client + Location · attribution d\'unité · MAIL 1 + SMS 1'],
+    ['2. Contrat', 'Contrat par modèle rempli auto · page de signature CRM · relances J+1 / J+3 · MAIL 2.1'],
+    ['3. Étiquette à créer', 'Notification Jay · étiquettes aller + retour + point relais uploadés sur la Fiche Location'],
+    ['4. Carton à préparer', 'J-3 « Expéditions à préparer » · questionnaire 9 étapes + photo (Lumecav) · état des lieux ALLER'],
+    ['5. Livraison', 'Scan prise en charge Chronopost → Parc « En location » · barre Planning bleu plein'],
+    ['6. En location', 'Livré au point relais → MAIL 3 + 4 PJ · SMS 4 ou 4 bis selon signature · accord tacite 72h (art. 7)'],
+    ['7. Fin demain', 'Cron 18h la veille de la fin → MAIL 4 + SMS 5 · dépôt attendu avant 18h'],
+    ['8. En retard', 'Cron 20h puis J+1 à J+4 à 10h → SMS 6bis / 6ter + MAIL 4bis · retenue par jour · mise en demeure J+5'],
+    ['9. Retour en transit', 'Scan dépôt retour → date retour effective · MAIL dépôt confirmé · arrivée Lumecav estimée'],
+    ['10. Réception', 'Livré chez Lumecav → QR + questionnaire état des lieux retour · incidents auto · PDF archivé'],
+    ['11. Caution à rembourser', 'Conforme → facture + MAIL 5.1 / 5.2 · remboursement = caution − retenue retard (Lukasz)'],
+    ['12. Retenue à valider', 'Incident(s) ouvert(s) → barème art. 12 + retenue retard · validation Lukasz · MAIL récap + 72h'],
+    ['13. Clôturée', 'Caution remboursée · cron J+10 ouvrés → MAIL 5.4 demande d\'avis'],
+    ['Annulée', 'État de sortie (écrit par la synchro Shopify)'],
+  ];
+  const CLOSED_V15 = ['13. Clôturée', 'Annulée'];
+
+  function versV15(loc, locs, aujourdHui) {
+    const etape = loc['Étape'] || '';
+    if (etape === 'Annulée') return 'Annulée';
+    const v11 = VERS_V11[etape] || '';
+    const fin = finEffective(loc, locs);
+    switch (v11) {
+      case '1. Commande':
+      case '2. Contrat':
+        if (!(loc['Machine envoyée'] || []).length) return '1. Payée';
+        if (signatureEtat(loc) !== 'Signé') return '2. Contrat';
+        return loc['N° suivi aller'] ? '4. Carton à préparer' : '3. Étiquette à créer';
+      case '3. Préparation':
+        return loc['N° suivi aller'] ? '4. Carton à préparer' : '3. Étiquette à créer';
+      case '4. Expédition':
+        return '5. Livraison';
+      case '6. Pendant la location':
+        if (fin && fin < aujourdHui && encoreDehors(loc)) return '8. En retard';
+        if (fin && (fin === aujourdHui || fin === shiftYmd(aujourdHui, 1))) return '7. Fin demain';
+        return '6. En location';
+      case '7. Retour':
+        return etape === 'Retard retour (7.1)' ? '8. En retard' : '9. Retour en transit';
+      case '8. Contrôle retour':
+        return '10. Réception';
+      case '9. Clôture':
+        return ['Oui', 'Partielle'].includes(loc['Caution remboursée'] || '') ? '13. Clôturée' : '11. Caution à rembourser';
+      case '10. Facturation finale (si retenue)':
+        return '12. Retenue à valider';
+      default:
+        return '1. Payée';
+    }
+  }
+
+  /* Grille du 22/08 (doc Pricing_Scenarios_V1) pour rallonge et extensions.
+   * `jour` (le jour de retard) : arbitrage Lukas 30/08, l'ancienne majoration est morte
+   * avec le contrat V6 ; un jour de retard = le tarif 1 jour derive du tarif 2 jours,
+   * soit la grille de l'etape 8 du pipeline v15 : Go 65, Pro 85, Carbon 120, Ultra 170. */
   const TARIFS = {
-    'Hypershell X Go':     { jour: 80,    rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
-    'Hypershell X Pro':    { jour: 100,   rallonge: 25, ext: { 1: 70,  2: 140, 3: 180, 7: 210 } },
-    'Hypershell X Carbon': { jour: 140,   rallonge: 35, ext: { 1: 95,  2: 190, 3: 220, 7: 280 } },
-    'Hypershell X Ultra':  { jour: 182.5, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
+    'Hypershell X Go':     { jour: 65,  rallonge: 20, ext: { 1: 50,  2: 100, 3: 130, 7: 170 } },
+    'Hypershell X Pro':    { jour: 85,  rallonge: 25, ext: { 1: 70,  2: 140, 3: 180, 7: 210 } },
+    'Hypershell X Carbon': { jour: 120, rallonge: 35, ext: { 1: 95,  2: 190, 3: 220, 7: 280 } },
+    'Hypershell X Ultra':  { jour: 170, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
   };
+
+  /* Valeur de remplacement par modele : grille de l'etape 8 du pipeline v15 (30/08).
+   * Les fiches FLOTTE portent encore 799/999/1399/1899 (prix de vente Shopify, 25/08) :
+   * ecart signale, la fiche machine prime tant que Lukas n'a pas tranche. */
+  const VALEURS_REMPLACEMENT = {
+    'Hypershell X Go': 720, 'Hypershell X Pro': 832,
+    'Hypershell X Carbon': 1279, 'Hypershell X Ultra': 1500,
+  };
+
+  /* Bareme art. 12, « stocke dans le CRM » (v15 etape 12). Sert au calcul de retenue. */
+  const BAREME_ART12 = [
+    ["Rayure superficielle / marque d'usage", 60],
+    ['Dommage sangle ou textile', 100],
+    ['Dommage mécanique', 180],
+    ['Dommage structure / articulation', 400],
+    ['Câble ou chargeur manquant', 10],
+    ['Perte de la batterie', 140],
+  ];
 
   // Decalage d'une date YYYY-MM-DD de n jours. Midi local pour eviter qu'un changement
   // d'heure ne fasse basculer la date d'un jour.
@@ -200,7 +280,7 @@
       /* Une ligne Canal=Action est un geste d'operateur (etiquette creee, carton
        * prepare...), pas un message : type a part pour l'affichage, et « par qui »
        * en detail. C'est la regle 2 du pipeline V11 : template, canal, horodatage,
-       * statut — et le contenu emporte pour le voir en un clic. */
+       * statut, et le contenu emporte pour le voir en un clic. */
       const action = m['Canal'] === 'Action';
       push(m['Date'], m['Titre'] || m['Canal'] || 'Message',
         action ? [m['Statut'], m['Par'] ? 'par ' + m['Par'] : ''].filter(Boolean).join(' · ')
@@ -396,7 +476,7 @@
    * visible for all actions... so we know for every rent where we are and what happen ».
    * Etats : ok (fait) / file (attend quelqu'un ou un envoi) / absent (le systeme qui
    * produirait cet evenement n'existe pas encore) / futur (pas encore atteint).
-   * Fonction pure : ctx = { locs, comms, controles, aujourdHui } — testable sans DOM. */
+   * Fonction pure : ctx = { locs, comms, controles, aujourdHui }, testable sans DOM. */
   function jalons(loc, ctx) {
     const j = [];
     const jjmm = s => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
@@ -417,17 +497,17 @@
     else push('Confirmation client', 'absent', 'jamais mise en file');
 
     if (signatureEtat(loc) === 'Signé') push('Contrat signé', 'ok', jjmm(loc['Signature signée le']));
-    else push('Contrat', 'absent', 'jamais envoyé — système de signature à construire');
+    else push('Contrat', 'absent', 'jamais envoyé, système de signature à construire');
 
     if (loc['N° suivi aller']) push('Étiquette Chronopost', 'ok', 'suivi ' + loc['N° suivi aller']);
-    else if (num >= 3) push('Étiquette Chronopost', 'absent', 'aucune — API Chronopost à construire');
+    else if (num >= 3) push('Étiquette Chronopost', 'absent', 'aucune, API Chronopost à construire');
     else if (num >= 0) push('Étiquette Chronopost', 'futur');
 
     if (loc['Date envoi colis']) push('Expédition', 'ok', jjmm(loc['Date envoi colis']));
     else if (num >= 4) push('Expédition', 'ok', 'faite, date non tracée');
     else if (num >= 0) push('Expédition', 'futur');
 
-    if (num >= 5) push('Livraison au relais', 'absent', 'aucun signal — webhook Chronopost absent');
+    if (num >= 5) push('Livraison au relais', 'absent', 'aucun signal, webhook Chronopost absent');
     else if (num >= 0) push('Livraison au relais', 'futur');
 
     const rappel = (ctx.comms || []).find(m => /Rappel J-24h|Rappel fin/.test(m['Titre'] || ''));
@@ -449,8 +529,14 @@
     else if (num >= 8) push('Retour reçu', 'ok', loc['Issue'] === 'Rachat par le client'
       ? 'rachat par le client, pas de retour' : 'clôturée, date non tracée');
     else if (depose) push('Retour reçu', 'futur', 'en transit vers Lumecav');
-    else if (num >= 4 && depasse > 0) push('Retour', 'file', 'attendu le ' + jjmm(fin) + ' — dépassé J+' + depasse + ', escalade en file');
+    else if (num >= 4 && depasse > 0) push('Retour', 'file', 'attendu le ' + jjmm(fin) + ', dépassé J+' + depasse + ', escalade en file');
     else if (num >= 4) push('Retour', 'futur', fin ? 'attendu le ' + jjmm(fin) : '');
+
+    /* Fiches du 26/08 : au 5e jour de retard, mise en demeure (art. 14bis), 48h avant le
+     * debit de la valeur de remplacement. Le palier n'existe pas dans le scheduler
+     * (repousse le 23/08), les fiches le reactivent : rouge tant qu'il n'est pas construit. */
+    if (!depose && !rendu && num >= 4 && depasse >= 5)
+      push('Mise en demeure J+5', 'absent', 'palier à construire (art. 14bis, fiches du 26/08)');
 
     /* Une ligne CONTROLES datee avant l'echeance est une inspection de depart, pas le
      * controle retour (cas reel : 1013, inspection le jour de l'expedition). */
@@ -459,18 +545,24 @@
     if (ctrl && rendu) push('Contrôle retour', 'ok', jjmm(String(ctrl['Date'] || '').slice(0, 10)));
     else if (rendu && num !== -1) push('Contrôle retour', 'file', 'à saisir dans Entretien');
 
+    /* Phase 10 des fiches du 26/08 : calcul de retenue propose par le CRM (bareme art. 12
+     * + fiches dommage), valide par Lukasz seul, puis MAIL 5bis. Rien de tout cela n'existe. */
+    if (etapeV11.startsWith('10'))
+      push('Retenue caution', 'absent', 'calcul barème art. 12 + validation Lukasz à construire');
+
     if (['Oui', 'Partielle'].includes(loc['Caution remboursée'] || ''))
       push('Caution remboursée', 'ok', loc['Montant remboursé'] ? loc['Montant remboursé'] + ' €' : '');
     else if (rendu && num !== -1) push('Caution', 'file', 'à rembourser');
     else if (num >= 0) push('Caution', 'futur');
 
-    if (num === 9 || rendu) push('Facture', 'absent', 'aucune — génération à construire');
+    if (num === 9 || rendu) push('Facture', 'absent', 'aucune, génération à construire');
     return j;
   }
 
   return {
-    STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS,
+    STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS, VALEURS_REMPLACEMENT, BAREME_ART12,
     ETAPES_V11, VERS_V11, CLOSED_V11, jalons,
+    ETAPES_V15, CLOSED_V15, versV15,
     fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, dateFr, signatureEtat, auMoment, PAIEMENTS_VALIDES, estPaye,

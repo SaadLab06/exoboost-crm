@@ -4,9 +4,10 @@
  * d'emails V3 et chemin WhatsApp V2. Ils existaient depuis le debut, la table etait
  * vide parce que personne ne les avait saisis.
  *
- * Non repris, Lukas a repousse ces deux branches le 23/08 :
- *   - Email 7TER, mise en demeure J+5 (il manque la valeur de remplacement)
- *   - Email 9BIS, cloture mauvais etat (il manque le bareme de dommages)
+ * Debloquees le 30/08 par le pipeline v15 (valeur de remplacement + bareme fournis),
+ * donc reprises en fin de liste EMAILS : Email 4ter (mise en demeure J+5, texte v15,
+ * identique au 7TER de la chaine V3) et Email 9BIS (cloture mauvais etat, recap
+ * retenue). Relancer le seed avec --apply, APRES accord, pour les creer dans la base.
  *
  * Deux ajustements de schema, purement additifs :
  *   - Canal : ajout de WhatsApp et Appel. COMMUNICATIONS les a deja, MODELES non,
@@ -140,6 +141,35 @@ L'équipe Exoboost`,
 Vous avez apprécié votre location ? Deux minutes suffisent pour nous laisser un avis : {{lien_avis}}
 
 Et si l'expérience vous a convaincu, profitez d'un bon de réduction pour l'achat de votre {{modele}} : {{lien_achat}}
+
+L'équipe Exoboost`,
+  },
+  {
+    Nom: 'Email 4ter - Mise en demeure',
+    'Étape process': '7TER. Non-restitution',
+    'Déclencheur': 'J+5 calendaires après la fin contractuelle, appareil toujours pas restitué (v15 étape 8)',
+    Objet: 'Mise en demeure, non-restitution de votre exosquelette',
+    Texte: `Bonjour {{prenom}},
+
+Votre exosquelette {{modele}} n'a toujours pas été restitué, {{jours_retard}} jours après la date de fin de votre location.
+
+Sans restitution sous 48h, nous nous réservons le droit de débiter la valeur de remplacement de l'appareil ({{valeur_remplacement}} €) et d'engager les démarches prévues à l'article 14bis de votre contrat.
+
+L'équipe Exoboost`,
+  },
+  {
+    Nom: 'Email 9BIS - Récapitulatif retenue',
+    'Étape process': '9BIS. Clôture, mauvais état',
+    'Déclencheur': 'Contrôle retour effectué, dommages constatés, retenue validée par Lukasz (v15 étape 12)',
+    Objet: 'Récapitulatif de votre retour, retenue sur caution',
+    Texte: `Bonjour {{prenom}},
+
+Suite à la vérification de votre retour, nous avons constaté les éléments suivants :
+
+{{liste_dommages_bareme}} (photos jointes)
+
+Retenue sur caution : {{montant_retenu}} €
+Caution restituée : {{montant_restant}} €
 
 L'équipe Exoboost`,
   },

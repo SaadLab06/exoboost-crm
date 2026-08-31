@@ -2,9 +2,13 @@
 :root {
   --blue: #307CF9; --blue-dark: #1a5fd4; --blue-light: #e8f0fe;
   --black: #0d0d0d; --text: #232323; --white: #fff;
-  --bg: #f4f4f4; --grey-100: #f0f2f8; --grey-200: #dde1ec; --grey-400: #8f95aa; --grey-600: #555b72;
+  --bg: #f4f4f4; --grey-100: #f0f2f8; --grey-200: #dde1ec; --grey-400: #646a80; /* audit 30/08 : ex #8f95aa, 2.9:1, illisible en 10-12px */ --grey-600: #555b72;
   --ok: #1F9D55; --warn: #E8850C; --danger: #EA0606;
-  --bar-live: var(--blue); --bar-future: #b9d1fb; --bar-done: #cfd4df; --bar-late: var(--danger); --bar-caution: #7A3FF2;
+  /* Encres et fonds d'etat (audit 30/08) : les encres passent 4.5:1 sur leur fond teinte,
+     les couleurs vives restent pour les points, bordures et barres (graphiques, pas du texte). */
+  --ok-bg: #ddf3e6; --ok-ink: #157a41; --warn-bg: #fff4e0; --warn-ink: #9a5b00;
+  --danger-bg: #fde2e2; --danger-ink: #c11414; --violet: #7a3ff2; --violet-bg: #efe8fd;
+  --bar-live: var(--blue); --bar-future: #b9d1fb; --bar-done: #cfd4df; --bar-late: var(--danger); --bar-caution: var(--violet);
   --radius: 12px; --radius-md: 10px; --radius-sm: 8px;
   --shadow: 0 4px 24px rgba(48,124,249,.10); --shadow-lg: 0 12px 48px rgba(48,124,249,.16);
   --font: 'Instrument Sans', system-ui, sans-serif; --mono: 'Space Mono', ui-monospace, monospace;
@@ -37,10 +41,11 @@ button, input, select, textarea { font-family: inherit; }
 .today-label { font-family: var(--mono); font-size: 12px; color: var(--grey-400); text-transform: capitalize; }
 
 /* ---- generic ---- */
-.view { padding: 28px; max-width: 1500px; margin: 0 auto; }
+/* 1800 et plus 1500 : la page respire sur grand ecran (retour Saad 27/08). */
+.view { padding: 28px; max-width: 1800px; margin: 0 auto; }
 .view-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .center-msg { padding: 60px 20px; text-align: center; color: var(--grey-600); }
-.center-msg.error { color: var(--danger); }
+.center-msg.error { color: var(--danger-ink); }
 .btn {
   border: 1.5px solid var(--grey-200); background: var(--white); color: var(--text);
   border-radius: var(--radius-sm); padding: 8px 16px; cursor: pointer; font-size: 14px; font-weight: 600; line-height: 1.2;
@@ -55,6 +60,9 @@ button, input, select, textarea { font-family: inherit; }
   background: var(--black); color: var(--white); padding: 11px 18px; border-radius: var(--radius-sm); font-size: 14px; z-index: 100; box-shadow: var(--shadow-lg);
 }
 .check-label { color: var(--grey-600); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+/* Focus clavier visible partout (audit 30/08). Les champs gardent leur anneau bleu existant :
+   la regle .field input:focus, plus specifique, continue de neutraliser l'outline. */
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .check-label input { accent-color: var(--blue); width: 16px; height: 16px; }
 
 /* ---- planning / gantt ---- */
@@ -105,7 +113,7 @@ button, input, select, textarea { font-family: inherit; }
   display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--blue);
 }
 .kb-col-head .count { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--grey-400); text-transform: none; letter-spacing: 0; }
-.kb-col.alert .kb-col-head { color: var(--danger); border-bottom-color: var(--danger); }
+.kb-col.alert .kb-col-head { color: var(--danger-ink); border-bottom-color: var(--danger); }
 .kb-cards { padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 30px; }
 .kb-card { background: var(--white); border: 1px solid var(--grey-200); border-radius: var(--radius-md); padding: 12px 14px; cursor: pointer; }
 .kb-card:hover { border-color: var(--blue); box-shadow: var(--shadow); }
@@ -115,7 +123,7 @@ button, input, select, textarea { font-family: inherit; }
 .kb-card .flag { font-size: 12px; color: var(--warn); margin-top: 6px; font-weight: 600; }
 
 /* ---- clients ---- */
-.clients-layout { display: grid; grid-template-columns: 280px 1fr; gap: 18px; padding: 28px; max-width: 1500px; margin: 0 auto; }
+.clients-layout { display: grid; grid-template-columns: 280px 1fr; gap: 18px; padding: 28px; max-width: 1800px; margin: 0 auto; }
 .clients-list { background: var(--white); border: 1px solid var(--grey-200); border-radius: var(--radius); padding: 12px; align-self: start; box-shadow: var(--shadow); }
 #client-search { width: 100%; padding: 10px 12px; border: 1.5px solid var(--grey-200); border-radius: var(--radius-sm); font-size: 14px; margin-bottom: 10px; background: var(--bg); }
 #client-search:focus { outline: none; border-color: var(--blue); background: var(--white); }
@@ -141,8 +149,8 @@ button, input, select, textarea { font-family: inherit; }
 .row-line .r-sub { color: var(--grey-600); font-size: 13px; }
 .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--grey-100); color: var(--grey-600); white-space: nowrap; }
 .badge.b5 { background: var(--blue-light); color: var(--blue-dark); }
-.badge.b9 { background: #DDF3E6; color: var(--ok); }
-.badge.balert { background: #FDE2E2; color: var(--danger); }
+.badge.b9 { background: var(--ok-bg); color: var(--ok-ink); }
+.badge.balert { background: var(--danger-bg); color: var(--danger-ink); }
 
 /* ---- drawer ---- */
 .drawer-backdrop { position: fixed; inset: 0; background: rgba(13,13,13,.45); z-index: 40; }
@@ -186,7 +194,7 @@ button, input, select, textarea { font-family: inherit; }
 .legend .sw-unsigned { background: transparent; border: 1px solid var(--grey-400); box-shadow: inset 4px 0 0 var(--danger); }
 #machine-hint { margin-top: 6px; }
 #machine-hint .btn { font-size: 12px; padding: 4px 10px; }
-.hint-alert { color: var(--danger); font-size: 12px; font-weight: 600; }
+.hint-alert { color: var(--danger-ink); font-size: 12px; font-weight: 600; }
 
 /* ---- tableaux (Parc, Entretien, Incidents) ---- */
 .tbl-wrap { background: var(--white); border: 1px solid var(--grey-200); border-radius: var(--radius); overflow-x: auto; }
@@ -227,11 +235,11 @@ button, input, select, textarea { font-family: inherit; }
 .login-btn { width: 100%; margin-top: 20px; padding: 11px 16px; font-size: 15px; }
 .login-btn:disabled { opacity: .6; cursor: default; }
 .login-error {
-  color: var(--danger); font-size: 13px; margin: 14px 0 0;
-  background: #fdecec; border-radius: var(--radius-sm); padding: 9px 12px;
+  color: var(--danger-ink); font-size: 13px; margin: 14px 0 0;
+  background: var(--danger-bg); border-radius: var(--radius-sm); padding: 9px 12px;
 }
 .logout-btn { font-size: 13px; padding: 6px 12px; }
-.badge.bplan { background: #fff4e0; color: #9a5b00; }
+.badge.bplan { background: var(--warn-bg); color: var(--warn-ink); }
 .card-sep { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--grey-400); margin: 22px 0 12px; padding-top: 16px; border-top: 1px solid var(--grey-200); }
 .tbl a { color: var(--blue-dark); }
 
@@ -244,15 +252,15 @@ button, input, select, textarea { font-family: inherit; }
 .chrono-label { font-weight: 600; }
 .chrono-detail { color: var(--grey-600); font-size: 13px; }
 .chrono-ev.futur { opacity: .55; }
-.chrono-ev.incident .chrono-label { color: var(--danger); }
+.chrono-ev.incident .chrono-label { color: var(--danger-ink); }
 .chrono-now { font-family: var(--mono); font-size: 11px; color: var(--blue-dark); text-transform: uppercase; letter-spacing: .08em; margin: 4px 0; position: relative; }
 .chrono-now::before { content: ''; position: absolute; left: -19px; top: 50%; width: 10px; height: 2px; background: var(--blue); }
-.chrono-attente { background: #fff4e0; color: #9a5b00; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; margin-top: 10px; }
+.chrono-attente { background: var(--warn-bg); color: var(--warn-ink); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; margin-top: 10px; }
 .chrono-attente strong { display: block; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 
 /* Régularisation (panneau location) */
 .regul { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--grey-100); font-size: 14px; }
-.regul.danger { background: #fdecec; }
+.regul.danger { background: var(--danger-bg); }
 .regul strong { display: block; margin-bottom: 8px; }
 .regul-etape { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
 .regul-note { margin-top: 8px; font-size: 13px; color: var(--grey-600); }
@@ -265,19 +273,19 @@ button, input, select, textarea { font-family: inherit; }
 .kb-ev-date { font-family: var(--mono); font-size: 10px; flex: none; min-width: 72px; color: var(--grey-400); }
 .kb-chip { flex: none; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 999px; background: var(--grey-100); color: var(--grey-600); }
 .kb-ev-label { flex: 1; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
-.kb-ev.b-attente .kb-ev-label { color: #9a5b00; }
-.kb-ev.b-attente .kb-chip { background: #fff4e0; color: #9a5b00; }
-.kb-ev.b-ok .kb-ev-label { color: var(--ok); }
-.kb-ev.b-ok .kb-chip { background: #DDF3E6; color: var(--ok); }
+.kb-ev.b-attente .kb-ev-label { color: var(--warn-ink); }
+.kb-ev.b-attente .kb-chip { background: var(--warn-bg); color: var(--warn-ink); }
+.kb-ev.b-ok .kb-ev-label { color: var(--ok-ink); }
+.kb-ev.b-ok .kb-chip { background: var(--ok-bg); color: var(--ok-ink); }
 .kb-ev.b-fait .kb-ev-label { color: var(--blue-dark); }
 .kb-ev.b-fait .kb-chip { background: var(--blue-light); color: var(--blue-dark); }
-.kb-ev.b-incident .kb-ev-label { color: var(--danger); }
-.kb-ev.b-incident .kb-chip { background: #FDE2E2; color: var(--danger); }
+.kb-ev.b-incident .kb-ev-label { color: var(--danger-ink); }
+.kb-ev.b-incident .kb-chip { background: var(--danger-bg); color: var(--danger-ink); }
 
-.badge.b-attente { background: #fff4e0; color: #9a5b00; }
-.badge.b-ok { background: #DDF3E6; color: var(--ok); }
+.badge.b-attente { background: var(--warn-bg); color: var(--warn-ink); }
+.badge.b-ok { background: var(--ok-bg); color: var(--ok-ink); }
 .badge.b-fait { background: var(--blue-light); color: var(--blue-dark); }
-.badge.b-incident { background: #FDE2E2; color: var(--danger); }
+.badge.b-incident { background: var(--danger-bg); color: var(--danger-ink); }
 
 .chrono-pliable summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; }
 .chrono-pliable summary::before { content: '▸'; font-size: 11px; color: var(--grey-400); }
@@ -295,15 +303,62 @@ button, input, select, textarea { font-family: inherit; }
 .kb-tag { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--grey-100); color: var(--grey-600); }
 .kb-tag.t-ok { background: var(--blue-light); color: var(--blue-dark); font-family: var(--mono); font-weight: 400; }
 .kb-tag.t-quiet { background: var(--grey-100); color: var(--grey-400); }
-.kb-tag.t-warn { background: #fff4e0; color: #9a5b00; }
-.kb-tag.t-bad { background: #FDE2E2; color: var(--danger); }
-.kb-tag.t-violet { background: #efe8fd; color: #7A3FF2; }
+.kb-tag.t-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.kb-tag.t-bad { background: var(--danger-bg); color: var(--danger-ink); }
+.kb-tag.t-violet { background: var(--violet-bg); color: var(--violet); }
 .kb-plus summary { font-size: 11px; color: var(--grey-400); cursor: pointer; padding: 2px 0; list-style: none; }
 .kb-plus summary::before { content: '▸ '; }
 .kb-plus[open] summary::before { content: '▾ '; }
 .kanban.compact .kb-chrono, .kanban.compact .meta, .kanban.compact .kb-dates { display: none; }
 .kanban.compact .kb-card { padding: 8px 12px; }
 .kanban.compact .kb-strip { margin-top: 5px; }
+
+/* ---- Pipeline v15 : filtre par phase + colonnes vides amincies (30/08).
+   Reponse au « trop de scroll » : un clic sur une phase ne montre que ses colonnes,
+   et en vue Toutes, une colonne vide se replie en bandeau vertical de 44px.
+   La structure du process reste visible, la largeur morte disparait. ---- */
+.kb-phases { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.kb-phase { border: 1.5px solid var(--grey-200); background: var(--white); color: var(--grey-600);
+  border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.kb-phase:hover { border-color: var(--blue); color: var(--blue-dark); }
+.kb-phase.on { background: var(--black); color: var(--white); border-color: var(--black); }
+.kb-phase.quiet { color: var(--grey-400); }
+/* Pastille « contient des bloquants » : un point rouge, jamais un second nombre,
+   le compte de la phase est deja entre parentheses. */
+.kb-phase .al { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--danger); margin-left: 7px; vertical-align: 1px; }
+.kb-col-mince { flex: none; width: 44px; background: var(--grey-100); border: 1px solid var(--grey-200);
+  border-radius: var(--radius); padding: 12px 0; display: flex; flex-direction: column; align-items: center;
+  gap: 10px; min-height: 200px; cursor: pointer; }
+.kb-col-mince:hover { border-color: var(--blue); }
+.kb-col-mince:hover .mince-t { color: var(--blue-dark); }
+.kb-col-mince .mince-n { font-family: var(--mono); font-size: 11px; color: var(--grey-400); }
+.kb-col-mince .mince-c { font-family: var(--mono); font-size: 10px; color: var(--grey-600);
+  background: var(--grey-200); border-radius: 999px; padding: 1px 6px; }
+.kb-col-mince .mince-t { writing-mode: vertical-rl; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--grey-400); white-space: nowrap; }
+
+/* ---- Carte pipeline v15 (30/08) : la representation du bloc de la maquette Lukas.
+   Pastille verte = fait, horodatage reel · grise = pas encore fait · cercle rouge = bloquant.
+   Les lignes MAIL / SMS avec un contenu enregistre se deplient dessus. ---- */
+.kb15 { margin-top: 8px; display: flex; flex-direction: column; }
+.kb15-li, .kb15-fold summary { display: flex; align-items: baseline; gap: 7px; font-size: 12px; line-height: 1.45; padding: 2px 0; }
+.kb15-fold summary { cursor: pointer; list-style: none; }
+.kb15-fold summary::-webkit-details-marker { display: none; }
+/* inline-block : hors des cartes (legende), un span inline ignorerait width/height
+   et la version rouge degenerait en trait vertical. */
+.kb15-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--ok); align-self: center; vertical-align: -1px; }
+.kb15-dot.g { background: var(--grey-200); }
+.kb15-dot.r { background: var(--white); border: 2.5px solid var(--danger); width: 8px; height: 8px; }
+.kb15-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb15-li.fut .kb15-l { color: var(--grey-600); }
+.kb15-l.bad { color: var(--danger-ink); font-weight: 600; }
+.kb15-t { flex: none; margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--grey-400); }
+.kb15-fold summary .kb15-l { color: var(--blue-dark); }
+.kb15-fold summary:hover .kb15-l { text-decoration: underline; }
+.kb15-msg { background: var(--blue-light); border: 1px solid #cbdcfb; border-radius: var(--radius-sm); padding: 9px 11px; margin: 4px 0 6px 16px; font-size: 12px; white-space: pre-wrap; color: var(--text); }
+.kanban.compact .kb15 { display: none; }
 
 /* ---- Colonnes V11 + parcours par carte (26/08, alignement Pipeline Global V11) ---- */
 .kb-col-taches { padding: 6px 14px; font-size: 11px; color: var(--grey-400); border-bottom: 1px solid var(--grey-200); line-height: 1.5; }
@@ -315,14 +370,26 @@ button, input, select, textarea { font-family: inherit; }
 .kb-jl.file .kb-jl-dot { background: #e08c00; }
 .kb-jl.absent .kb-jl-dot { background: #fff; border: 2px solid var(--danger); }
 .kb-jl.ok .kb-jl-t { color: var(--text); }
-.kb-jl.file .kb-jl-t { color: #9a5b00; font-weight: 700; }
-.kb-jl.absent .kb-jl-t { color: var(--danger); }
+.kb-jl.file .kb-jl-t { color: var(--warn-ink); font-weight: 700; }
+.kb-jl.absent .kb-jl-t { color: var(--danger-ink); }
 .kb-jl.futur { opacity: .55; }
 .kb-jl-d { font-size: 10.5px; color: var(--grey-400); overflow: hidden; text-overflow: ellipsis; }
-.kb-jl.absent .kb-jl-d { color: var(--danger); opacity: .75; }
-.kb-next { margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #9a5b00; background: #fff4e0; border-radius: 6px; padding: 4px 8px; }
+.kb-jl.absent .kb-jl-d { color: var(--danger-ink); opacity: .85; }
+.kb-next { margin-top: 6px; font-size: 11.5px; font-weight: 700; color: var(--warn-ink); background: var(--warn-bg); border-radius: 6px; padding: 4px 8px; }
 .kanban.compact .kb-parcours { display: none; }
 
 /* Cases de verification du questionnaire Nouvel appareil (Q9-Q10 V11, 26/08) */
 .intake-check { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; cursor: pointer; }
 .intake-check input { width: 15px; height: 15px; }
+
+/* Machine vendue : la ligne reste au planning, barree (Lukas 26/08). */
+.g-machine.g-vendu { opacity: .55; }
+.g-machine.g-vendu .m-name { text-decoration: line-through; }
+
+/* Glisser le calendrier (retour Karol 26/08) : pas de selection de texte pendant le drag. */
+#gantt { user-select: none; cursor: grab; }
+#gantt:active { cursor: grabbing; }
+
+/* Board pipeline : defilement au glisser, sans fleches (retour Saad 27/08). */
+.kanban { cursor: grab; user-select: none; }
+.kanban:active { cursor: grabbing; }
