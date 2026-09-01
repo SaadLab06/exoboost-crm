@@ -767,7 +767,6 @@ function blocExtensions(loc) {
 /* Comment la location se termine. "Rachat" couvre le cas Collardey : appareil rendu
    très abîmé, le client propose de le racheter, la machine sort donc du parc. */
 const ISSUES = ['Retour normal', 'Rachat par le client', 'Perte / non-restitution'];
-const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 /* Etat de signature. La regle vit dans rental.js depuis le 24/08 : la chronologie en a
  * besoin cote serveur aussi, et deux copies de la meme regle finissent toujours par diverger.
@@ -845,11 +844,35 @@ function fillTemplate(text, loc) {
   return text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
 }
 
-function drawerField(loc, name, type = 'text') {
-  const val = loc[name] ?? '';
-  return `<div class="field"><label>${esc(name)}</label>
-    <input type="${type}" data-lf="${esc(name)}" value="${esc(val)}"></div>`;
+/* Un champ du volet. `opts.label` renomme l'etiquette sans toucher au nom du champ
+ * Airtable (maquette Gauthier du 01/09 : « Prix location » devient « Loyer initial »).
+ * `opts.readonly` grise le champ mais GARDE data-lf : les valeurs calculees (loyer final,
+ * jours de retard) doivent continuer a partir a l'enregistrement. */
+function drawerField(loc, name, type = 'text', opts = {}) {
+  const val = opts.value !== undefined ? opts.value : (loc[name] ?? '');
+  return `<div class="field"><label>${esc(opts.label || name)}</label>
+    <input type="${type}" data-lf="${esc(name)}" value="${esc(val)}"${opts.readonly ? ' readonly' : ''}></div>`;
 }
+
+/* Une ligne « Incidents : ... » ou « Entretiens : ... » de la maquette du 01/09.
+ * Chaque fiche devient un lien vers son onglet. Le statut passe entre parentheses
+ * plutot qu'en badge : la maquette ne montre plus de colonne de statut. */
+function ligneControles(titre, liste) {
+  if (!liste.length) return `<div class="r-sub">${titre} : aucun.</div>`;
+  const vue = titre === 'Incidents' ? 'incidents' : 'entretien';
+  return `<div class="ctrl-ligne">${titre} : ${liste.map(k => {
+    const quand = fmtDate(k['Date']);
+    const statut = titre === 'Incidents' ? (k['Statut incident'] || k['Statut global'] || '') : '';
+    const detail = [quand, statut].filter(Boolean).join(', ');
+    return `<span class="lien-fiche" data-goto="${vue}">${esc(k['Titre'] || k['Type'] || 'fiche')}${detail ? ` (${esc(detail)})` : ''}</span>`;
+  }).join(' · ')}</div>`;
+}
+
+/* Les blocs d'envoi sont ecrits en clair, un par canal, et NON generes par une fonction
+ * a prefixe. C'est volontaire : test-schema.js verifie que chaque selecteur d'id du code
+ * a bien un element correspondant, en lisant les id="..." litteraux. Un id construit par
+ * template (id="${pref}-preview") est invisible pour ce controle, et on perd le filet qui
+ * attrape les selecteurs mal tapes. Seul le CABLAGE est factorise, dans cablerEnvoi(). */
 
 function openDrawer(locId) {
   const loc = byId('LOCATIONS', locId);
@@ -871,77 +894,104 @@ function openDrawer(locId) {
     </div>
     ${loc['Notes'] ? `<div class="note-flag">${esc(loc['Notes'])}</div>` : ''}
     <section>
-      <h3>Suivi</h3>
+      <h3>Machine</h3>
       <div class="field-grid">
-        <div class="field"><label>Étape</label>
-          <select data-lf="Étape">${STEPS.map(s => `<option ${s === loc['Étape'] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-        </div>
-        <div class="field"><label>Machine envoyée</label>
+        <div class="field"><label>Modèle</label>
           <select data-machine>
             <option value="">(non attribuée)</option>
             ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && (statutCalcule(m) !== 'Vendu' || (machine && machine.id === m.id))).map(m => {
               const busy = machineBusy(m.id, loc) && !(machine && machine.id === m.id);
-              return `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(m['Nom'])}${busy ? ' — occupée' : ''}</option>`;
+              const serie = m['N° série'] ? `${m['N° série']} · ` : '';
+              return `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(serie + (m['Nom'] || ''))}${busy ? ' (occupée)' : ''}</option>`;
             }).join('')}
           </select>
           <div id="machine-hint"></div>
         </div>
+        <div class="field"><label>Étape</label>
+          <select data-lf="Étape">${STEPS.map(s => `<option ${s === loc['Étape'] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h3>Dates &amp; rallonge</h3>
+      <div class="field-grid">
         ${drawerField(loc, 'Date début', 'date')}
         ${drawerField(loc, 'Date fin prévue', 'date')}
+      </div>
+      ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')} · échéance réelle ${esc(fmtDate(finEffective(loc)) || '—')}</div>` : ''}
+      ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
+      ${blocExtensions(loc)}
+    </section>
+    <section>
+      <h3>Loyer &amp; caution</h3>
+      <div class="field-grid">
+        ${drawerField(loc, 'Prix location', 'number', { label: 'Loyer initial' })}
+        ${drawerField(loc, 'Loyer final', 'number', { label: 'Loyer final (clôture)', readonly: true })}
+        <div class="field"><label>Option caution</label>
+          <select data-lf-bool="Option Sérénité">
+            <option value="1"${loc['Option Sérénité'] ? ' selected' : ''}>Oui</option>
+            <option value="0"${loc['Option Sérénité'] ? '' : ' selected'}>Non</option>
+          </select></div>
+        ${drawerField(loc, 'Caution', 'number', { label: 'Montant caution', readonly: true })}
+      </div>
+      <div class="r-sub" id="loyer-calc" style="margin-top:10px"></div>
+      <div class="r-sub" id="caution-calc"></div>
+      <div id="regul-slot"></div>
+    </section>
+    <section>
+      <h3>Livraison</h3>
+      <div class="field-grid">
+        <div class="field"><label>Date de livraison</label>
+          <input type="text" value="" placeholder="à créer, scan Chronopost" readonly title="Champ demandé par la maquette du 01/09. Il n'existe pas encore dans Airtable : il sera écrit par le webhook Chronopost « livré au point relais » et fera partir le compteur 72h d'accord tacite." ></div>
+        ${drawerField(loc, 'Point relais')}
+      </div>
+    </section>
+    <section>
+      <h3>SMS à envoyer</h3>
+      <div class="field"><select id="sms-template"></select></div>
+      <textarea class="sms-preview" id="sms-preview" placeholder="Texte du message (modifiable)"></textarea>
+      <div class="cell-sub" id="sms-compteur"></div>
+      <div class="sms-actions">
+        <button class="btn" id="sms-copy">Copier</button>
+        <button class="btn primary" id="sms-sent">Marquer envoyé</button>
+      </div>
+    </section>
+    <section>
+      <h3>Mail à envoyer <span class="h3-note">2e temps</span></h3>
+      <div class="field"><select id="mail-template"></select></div>
+      <div class="field" style="margin-top:10px"><label>Objet</label>
+        <input type="text" id="mail-objet"></div>
+      <textarea class="sms-preview" id="mail-preview" placeholder="Corps du mail (modifiable)"></textarea>
+      <div class="cell-sub" id="mail-compteur"></div>
+      <div class="sms-actions">
+        <button class="btn" id="mail-preview-btn">Prévisualiser</button>
+        <button class="btn primary" id="mail-sent">Envoyer &amp; horodater</button>
+      </div>
+    </section>
+    <section id="comms-slot"></section>
+    <section>
+      <h3>Incidents &amp; entretiens liés</h3>
+      ${ligneControles('Incidents', controles.filter(k => k['Type'] === 'Incident'))}
+      ${ligneControles('Entretiens', controles.filter(k => k['Type'] !== 'Incident'))}
+    </section>
+    <details class="avance">
+      <summary>Suivi détaillé, clôture et autres canaux</summary>
+      <div class="field-grid">
         ${drawerField(loc, 'Date dépôt retour', 'date')}
         ${drawerField(loc, 'Date retour effective', 'date')}
         ${drawerField(loc, 'N° suivi aller')}
         ${drawerField(loc, 'N° suivi retour')}
-        ${drawerField(loc, 'Point relais')}
+        ${drawerField(loc, 'Montant Option Sérénité', 'number')}
+        <div class="field"><label>Type de caution</label>
+          <input type="text" value="${loc['Option Sérénité'] ? 'Réduite (Option caution)' : 'Complète'}" readonly></div>
+        <div class="field"><label>Jours de retard</label>
+          <input type="text" value="${joursRetard(loc) === null ? 'pas encore rendu' : joursRetard(loc)}" readonly></div>
         <div class="field"><label>Caution remboursée</label>
           <select data-lf="Caution remboursée">
             <option value=""></option>
             ${['Oui', 'Non', 'Partielle'].map(o => `<option ${o === loc['Caution remboursée'] ? 'selected' : ''}>${o}</option>`).join('')}
           </select>
         </div>
-      </div>
-      <div class="field" style="margin-top:10px"><label>Notes</label>
-        <textarea data-lf="Notes">${esc(loc['Notes'] || '')}</textarea></div>
-      <div style="margin-top:10px" class="drawer-actions"><button class="btn primary" id="save-loc">Enregistrer</button>
-        ${loc['Étape'] === '3. Préparation' ? `<button class="btn" id="btn-expedier">Confirmer l'expédition</button>` : ''}
-        ${loc['Étape'] === '4. Expédié' ? `<button class="btn" id="btn-reception">Confirmer la réception</button>` : ''}
-        ${['5. En location', '6. Rappel J-24h envoyé'].includes(loc['Étape']) ? `<button class="btn" id="btn-depot">Confirmer le dépôt retour</button>` : ''}
-        ${loc['Étape'] === '7. Retour déposé' ? `<button class="btn" id="btn-recu">Retour reçu à Lumecav</button>` : ''}
-        ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-cloturer">Clôturer, bon état</button>` : ''}
-      </div>
-    </section>
-    <section id="chrono-slot"></section>
-    <section id="journal-slot"></section>
-    <section>
-      <h3>Loyer &amp; caution</h3>
-      <div class="field-grid">
-        <div class="field"><label>N° de série</label>
-          <input type="text" value="${esc(machine && machine['N° série'] ? machine['N° série'] : '—')}" readonly></div>
-        ${drawerField(loc, 'Prix location', 'number')}
-        <div class="field"><label>Option Sérénité</label>
-          <select data-lf-bool="Option Sérénité">
-            <option value="0"${loc['Option Sérénité'] ? '' : ' selected'}>Non</option>
-            <option value="1"${loc['Option Sérénité'] ? ' selected' : ''}>Oui</option>
-          </select></div>
-        ${drawerField(loc, 'Montant Option Sérénité', 'number')}
-        ${drawerField(loc, 'Caution', 'number')}
-        <div class="field"><label>Type de caution</label>
-          <input type="text" value="${loc['Option Sérénité'] ? 'Réduite (Option Sérénité)' : 'Complète'}" readonly></div>
-        ${drawerField(loc, 'Loyer final', 'number')}
-        <div class="field"><label>Échéance réelle</label>
-          <input type="text" value="${esc(fmtDate(finEffective(loc)) || '—')}" readonly></div>
-        <div class="field"><label>Jours de retard</label>
-          <input type="text" value="${joursRetard(loc) === null ? 'pas encore rendu' : joursRetard(loc)}" readonly></div>
-      </div>
-      <div class="r-sub" id="loyer-calc" style="margin-top:10px"></div>
-      <div style="margin-top:8px"><button class="btn" type="button" id="calc-loyer">Calculer le loyer final</button></div>
-      <div id="regul-slot"></div>
-      ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')}</div>` : ''}
-      ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
-    </section>
-    <section>
-      <h3>Issue de la location</h3>
-      <div class="field-grid">
         <div class="field"><label>Issue</label>
           <select data-lf="Issue">
             <option value=""></option>
@@ -949,36 +999,34 @@ function openDrawer(locId) {
           </select></div>
         ${drawerField(loc, 'Montant rachat', 'number')}
       </div>
-      <div style="margin-top:10px" id="rachat-action"></div>
-    </section>
-    <section>
-      <h3>Message à envoyer</h3>
-      ${blocExtensions(loc)}
-      <div class="field-grid">
-        <div class="field"><label>Canal</label>
-          <select id="msg-canal">${['SMS', 'Email', 'WhatsApp', 'Appel'].map(c => `<option>${c}</option>`).join('')}</select></div>
-        <div class="field"><label>Modèle</label><select id="msg-template"></select></div>
+      <div id="rachat-action"></div>
+      <div class="field"><label>Notes</label>
+        <textarea data-lf="Notes">${esc(loc['Notes'] || '')}</textarea></div>
+      <div class="drawer-actions">
+        ${loc['Étape'] === '3. Préparation' ? `<button class="btn" id="btn-expedier">Confirmer l'expédition</button>` : ''}
+        ${loc['Étape'] === '4. Expédié' ? `<button class="btn" id="btn-reception">Confirmer la réception</button>` : ''}
+        ${['5. En location', '6. Rappel J-24h envoyé'].includes(loc['Étape']) ? `<button class="btn" id="btn-depot">Confirmer le dépôt retour</button>` : ''}
+        ${loc['Étape'] === '7. Retour déposé' ? `<button class="btn" id="btn-recu">Retour reçu à Lumecav</button>` : ''}
+        ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-cloturer">Clôturer, bon état</button>` : ''}
       </div>
-      <div class="field" style="margin-top:10px" id="msg-objet-wrap" hidden><label>Objet</label>
-        <input type="text" id="msg-objet"></div>
-      <textarea class="sms-preview" id="msg-preview" placeholder="Texte du message (modifiable)"></textarea>
-      <div class="cell-sub" id="msg-compteur"></div>
-      <div class="field" style="margin-top:10px"><label>Date d'envoi</label>
-        <input type="datetime-local" id="msg-date" value="${localNow()}"></div>
-      <div class="sms-actions">
-        <button class="btn" id="msg-copy">Copier le texte</button>
-        <button class="btn" id="msg-plan">Programmer</button>
-        <button class="btn primary" id="msg-sent">Marquer envoyé</button>
-      </div>
-    </section>
-    <section id="comms-slot"></section>
-    <section>
-      <h3>Contrôles liés (${controles.length})</h3>
-      ${controles.map(k => `
-        <div class="row-line"><span class="r-main">${esc(k['Titre'] || k['Type'] || '')}</span>
-          <span class="r-sub">${fmtDate(k['Date'])} · ${esc(k['Réalisé par'] || '')}</span>
-          <span class="badge">${esc(k['Statut global'] || '')}</span></div>`).join('') || '<div class="r-sub">Aucun contrôle saisi.</div>'}
-    </section>`;
+      <section>
+        <h3>Autre canal <span class="h3-note mut">WhatsApp, appel</span></h3>
+        <div class="field-grid">
+          <div class="field"><label>Canal</label>
+            <select id="autre-canal">${['WhatsApp', 'Appel'].map(c => `<option>${c}</option>`).join('')}</select></div>
+          <div class="field"><label>Modèle</label><select id="autre-template"></select></div>
+        </div>
+        <textarea class="sms-preview" id="autre-preview" placeholder="Texte du message (modifiable)"></textarea>
+        <div class="cell-sub" id="autre-compteur"></div>
+        <div class="sms-actions">
+          <button class="btn" id="autre-plan">Programmer</button>
+          <button class="btn primary" id="autre-sent">Marquer envoyé</button>
+        </div>
+      </section>
+      <section id="chrono-slot"></section>
+      <section id="journal-slot"></section>
+    </details>
+    <div class="drawer-save"><button class="btn primary" id="save-loc">Enregistrer</button></div>`;
 
   // La chronologie est construite en DOM, pas par template : elle affiche des titres de
   // messages et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
@@ -989,44 +1037,59 @@ function openDrawer(locId) {
 
   // Compteur SMS : seul ce canal est segmente et facture au segment. Email et WhatsApp
   // n'ont pas de limite comparable, afficher un compteur la-bas serait du bruit.
-  const majCompteur = () => {
-    const box = $('#msg-compteur');
-    if (!box) return;
-    if ($('#msg-canal').value !== 'SMS') { box.textContent = ''; return; }
-    const g = gsmInfo($('#msg-preview').value);
-    const base = `${g.longueur} caractères · ${g.encodage} · ${g.segments} segment${g.segments > 1 ? 's' : ''}`;
-    box.textContent = g.hors.length
-      ? `${base} — hors GSM : ${g.hors.join(' ')} (ces caractères font tomber le SMS à 70 par segment)`
-      : `${base}${g.segments > 1 ? ` — ${g.restant} caractères avant le segment suivant` : ''}`;
-    box.style.color = g.segments > 1 ? 'var(--alert, #a5382a)' : '';
+  /* Cablage d'un bloc d'envoi. Un bloc = un canal, il n'y a plus de select « Canal »
+   * dans le volet (maquette du 01/09). `canalDe()` existe pour le bloc « Autre », le seul
+   * qui garde un choix, entre WhatsApp et Appel. */
+  const cablerEnvoi = (pref, canalDe) => {
+    const sel = $(`#${pref}-template`), zone = $(`#${pref}-preview`);
+    if (!sel || !zone) return;
+    const objet = $(`#${pref}-objet`);
+
+    // Compteur GSM : seul le SMS est segmente et facture au segment. Ailleurs il mentirait.
+    const majCompteur = () => {
+      const box = $(`#${pref}-compteur`);
+      if (!box) return;
+      if (canalDe() !== 'SMS') { box.textContent = ''; return; }
+      const g = gsmInfo(zone.value);
+      const base = `${g.longueur} caractères · ${g.encodage} · ${g.segments} segment${g.segments > 1 ? 's' : ''}`;
+      box.textContent = g.hors.length
+        ? `${base} — hors GSM : ${g.hors.join(' ')} (ces caractères font tomber le SMS à 70 par segment)`
+        : `${base}${g.segments > 1 ? ` — ${g.restant} caractères avant le segment suivant` : ''}`;
+      box.style.color = g.segments > 1 ? 'var(--alert, #a5382a)' : '';
+    };
+
+    const updatePreview = () => {
+      const t = byId('MODELES', sel.value);
+      if (t) zone.value = fillTemplate(t['Texte'] || '', loc);
+      // L'objet vient du champ Objet, pas du nom du modele : le client recevrait sinon
+      // « Email 5 - Rappel fin de location » au lieu de « Votre location se termine demain ».
+      // Il passe par fillTemplate car les objets portent des variables ({{modele}}).
+      if (t && objet && !objet.value) objet.value = fillTemplate(t['Objet'] || t['Nom'] || '', loc);
+      majCompteur();
+    };
+
+    const fillTemplates = () => {
+      const canal = canalDe();
+      const list = DB.MODELES.filter(t => t['Canal'] === canal);
+      sel.replaceChildren(...(list.length
+        ? list.map(t => el('option', { value: t.id, text: t['Nom'] || '' }))
+        : [el('option', { value: '', text: `(aucun modèle ${canal} dans Airtable)` })]));
+      if (objet) objet.value = '';
+      updatePreview();
+    };
+
+    sel.addEventListener('change', updatePreview);
+    // Le texte est modifiable a la main : le compteur doit suivre la frappe, pas seulement
+    // le choix du modele, sinon il ment des la premiere correction.
+    zone.addEventListener('input', majCompteur);
+    fillTemplates();
+    return fillTemplates;
   };
 
-  const updatePreview = () => {
-    const t = byId('MODELES', $('#msg-template').value);
-    if (t) $('#msg-preview').value = fillTemplate(t['Texte'] || '', loc);
-    // L'objet vient du champ Objet, pas du nom du modele : le client recevrait sinon
-    // « Email 5 - Rappel fin de location » au lieu de « Votre location se termine demain ».
-    // Il passe par fillTemplate car les objets portent des variables ({{modele}}).
-    if (t && $('#msg-canal').value === 'Email' && !$('#msg-objet').value) {
-      $('#msg-objet').value = fillTemplate(t['Objet'] || t['Nom'] || '', loc);
-    }
-    majCompteur();
-  };
-  const fillTemplates = () => {
-    const canal = $('#msg-canal').value;
-    const list = DB.MODELES.filter(t => t['Canal'] === canal);
-    $('#msg-template').replaceChildren(...(list.length
-      ? list.map(t => el('option', { value: t.id, text: t['Nom'] || '' }))
-      : [el('option', { value: '', text: `(aucun modèle ${canal} dans Airtable)` })]));
-    $('#msg-objet-wrap').hidden = canal !== 'Email';
-    updatePreview();
-  };
-  $('#msg-canal').addEventListener('change', fillTemplates);
-  $('#msg-template').addEventListener('change', updatePreview);
-  // Le texte est modifiable a la main : le compteur doit suivre la frappe, pas seulement
-  // le choix du modele, sinon il ment des la premiere correction.
-  $('#msg-preview').addEventListener('input', majCompteur);
-  fillTemplates();
+  cablerEnvoi('sms', () => 'SMS');
+  cablerEnvoi('mail', () => 'Email');
+  const rechargerAutre = cablerEnvoi('autre', () => $('#autre-canal').value);
+  $('#autre-canal').addEventListener('change', rechargerAutre);
 
   const hintEl = $('#machine-hint');
   if (hintEl && !machine) {
@@ -1039,18 +1102,33 @@ function openDrawer(locId) {
     }
   }
 
-  // Loyer final : on affiche le détail du calcul, l'opérateur reste libre de corriger le champ.
+  /* Loyer final : calcule, plus saisi. Le bouton « Calculer » a disparu avec la maquette
+   * du 01/09, donc la valeur se pose ici a l'ouverture et part a l'enregistrement.
+   * Hors grille tarifaire on ne pose rien : ecrire un total faux serait pire que vide. */
   const lf = loyerFinal(loc);
   const jourTarif = (TARIFS[loc['Modèle commandé']] || {}).jour;
+  const champLF = $$('[data-lf]', drawer).find(x => x.dataset.lf === 'Loyer final');
+  if (champLF && lf.tarifConnu) champLF.value = lf.total;
   $('#loyer-calc').textContent = lf.tarifConnu
     ? `${eur(lf.base)} loyer initial + ${eur(lf.ext)} extensions + ${lf.jr} jour(s) de retard × ${eur(jourTarif)} = ${eur(lf.total)}`
     : `Modèle « ${loc['Modèle commandé'] || 'non renseigné'} » hors grille : le retard ne peut pas être chiffré.`;
-  $('#calc-loyer').addEventListener('click', () => {
-    const champ = $$('[data-lf]', drawer).find(x => x.dataset.lf === 'Loyer final');
-    if (!champ) return;
-    champ.value = lf.total;
-    toast('Loyer final calculé. Pense à enregistrer.');
-  });
+
+  /* Caution : la valeur vient de Shopify avec la commande, le CRM ne la recalcule pas.
+   * On compare seulement a la grille des CGV de septembre 2026 et on signale l'ecart.
+   * Ecraser effacerait ce qui a reellement ete debite au client. */
+  const cAttendue = Rental.cautionAttendue(loc);
+  const cReelle = Number(loc['Caution']);
+  const boxC = $('#caution-calc');
+  if (cAttendue === null) {
+    boxC.textContent = `Modèle hors grille : montant de caution non vérifiable.`;
+  } else if (!loc['Caution']) {
+    boxC.textContent = `Attendu ${eur(cAttendue)} (CGV art. 2.3, caution ${loc['Option Sérénité'] ? 'réduite' : 'pleine'}). Rien reçu de Shopify.`;
+  } else if (cReelle !== cAttendue) {
+    boxC.textContent = `Écart : ${eur(cReelle)} débité, ${eur(cAttendue)} attendu par les CGV art. 2.3. Vérifier la commande, ne pas corriger à l'aveugle.`;
+    boxC.classList.add('hint-alert');
+  } else {
+    boxC.textContent = `${eur(cReelle)} conforme aux CGV art. 2.3 (caution ${loc['Option Sérénité'] ? 'réduite' : 'pleine'}).`;
+  }
 
   // Rachat : la machine quitte le parc, sinon elle resterait proposée aux locations suivantes.
   // Plus de bouton depuis le 23/08 : le statut parc est calcule, et statutCalcule() renvoie
@@ -1160,36 +1238,56 @@ function openDrawer(locId) {
     } catch (e) { btnClo.disabled = false; toast(`Erreur : ${e.message}`); }
   });
 
-  $('#msg-copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('#msg-preview').value); toast('Texte copié.'); }
+  $('#sms-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#sms-preview').value); toast('Texte copié.'); }
     catch { toast('Copie impossible, sélectionne le texte à la main.'); }
   });
 
-  // "Programmer" enregistre le message avec sa date d'envoi prevue et le statut A envoyer :
-  // il apparait dans l'historique avant d'etre parti, ce que demandait le suivi des relances.
-  const saveComm = async (statut) => {
-    const t = byId('MODELES', $('#msg-template').value);
-    const texte = $('#msg-preview').value.trim();
+  /* Enregistre une ligne COMMUNICATIONS. « Envoyer & horodater » de la maquette horodate
+   * a l'instant du clic, c'est le sens de la mention « horodatage à l'envoi » du bloc
+   * Communications ; le champ « Date d'envoi » manuel a disparu avec elle.
+   * Rien ne part vers le client ici : l'envoi reel reste le bouton « Envoyer maintenant »
+   * de la liste Communications, verrouille tant que l'adaptateur est coupe. */
+  const saveComm = async (pref, canal, statut) => {
+    const t = byId('MODELES', $(`#${pref}-template`).value);
+    const texte = $(`#${pref}-preview`).value.trim();
     if (!texte) { toast('Le message est vide : choisis un modèle ou écris le texte.'); return; }
-    const canal = $('#msg-canal').value;
-    const quand = $('#msg-date').value;
-    const objet = canal === 'Email' ? $('#msg-objet').value.trim() : '';
+    const champObjet = $(`#${pref}-objet`);
+    const objet = champObjet ? champObjet.value.trim() : '';
     try {
       await createRecord('COMMUNICATIONS', {
         'Titre': objet || `${t ? t['Nom'] : canal} - ${loc['Référence'] || ''}`,
         'Canal': canal,
         'Statut': statut,
-        'Date': quand ? new Date(quand).toISOString() : new Date().toISOString(),
+        'Date': new Date().toISOString(),
         'Contenu': texte,
         'Location': [loc.id],
         'Client': client ? [client.id] : [],
       });
-      toast(statut === 'Envoyé' ? 'Message enregistré comme envoyé.' : 'Message programmé.');
+      toast(statut === 'Envoyé' ? 'Message enregistré comme envoyé.' : 'Message mis en file.');
       openDrawer(loc.id);
     } catch (e) { toast(`Erreur : ${e.message}`); }
   };
-  $('#msg-plan').addEventListener('click', () => saveComm('À envoyer'));
-  $('#msg-sent').addEventListener('click', () => saveComm('Envoyé'));
+  $('#sms-sent').addEventListener('click', () => saveComm('sms', 'SMS', 'Envoyé'));
+  $('#mail-sent').addEventListener('click', () => saveComm('mail', 'Email', 'Envoyé'));
+  $('#autre-plan').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'À envoyer'));
+  $('#autre-sent').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'Envoyé'));
+
+  // Previsualisation du mail : objet + corps tels que le client les recevra.
+  $('#mail-preview-btn').addEventListener('click', () => {
+    const objet = $('#mail-objet').value.trim();
+    const corps = $('#mail-preview').value.trim();
+    if (!corps) { toast('Rien à prévisualiser : choisis un modèle.'); return; }
+    const box = $('#mail-compteur');
+    box.replaceChildren(el('div', { class: 'mail-apercu' },
+      el('strong', { text: objet || '(objet vide)' }),
+      el('div', { class: 'mail-apercu-corps', text: corps })));
+  });
+
+  // Les fiches incident et entretien renvoient vers leur onglet.
+  $$('.lien-fiche', drawer).forEach(a => a.addEventListener('click', () => {
+    closeDrawer(); showView(a.dataset.goto);
+  }));
 
   $('#save-loc').addEventListener('click', async () => {
     const fields = {};
@@ -1289,20 +1387,31 @@ function remplirComms(slot, comms) {
         }
       });
     }
-    return el('div', { class: 'comm-item' },
-      el('div', { class: 'c-head' },
-        el('span', { class: 'badge', text: m['Canal'] || '' }),
-        el('span', { text: m['Date'] ? new Date(m['Date']).toLocaleString('fr-FR') : '' }),
-        el('span', { class: 'badge' + (enFile ? ' bplan' : ''), text: m['Statut'] || '' }),
-        bouton),
-      el('div', { text: m['Contenu'] || m['Titre'] || '' }));
+    /* Maquette du 01/09 : une ligne par message, pastille de canal a gauche, titre au
+     * milieu, horodatage a droite. Le corps du message passe dans un <details> : la
+     * maquette ne le montre plus, mais Lukas avait demande le 25/08 « the exact content
+     * of each message accessible in one click ». Les deux tiennent. */
+    const CANAL_CLASSE = { SMS: 'c-sms', Email: 'c-mail', WhatsApp: 'c-wa', Appel: 'c-appel' };
+    const entete = [
+      el('span', { class: 'badge ' + (CANAL_CLASSE[m['Canal']] || ''), text: m['Canal'] || '' }),
+      el('span', { class: 'c-titre', text: m['Titre'] || '' }),
+      enFile ? el('span', { class: 'badge bplan', text: 'à envoyer' }) : null,
+      bouton,
+      el('span', { class: 'c-quand', text: dtCourt(m['Date']) || '' }),
+    ].filter(Boolean);
+    const corps = m['Contenu'] || '';
+    if (!corps) return el('div', { class: 'comm-row' }, entete);
+    return el('details', { class: 'comm-row comm-pliable' },
+      el('summary', {}, entete),
+      el('div', { class: 'comm-corps', text: corps }));
   };
 
   // replaceChildren() n'accepte que des noeuds : un tableau le fait lever, et un null y
   // devient le texte « null ». el() aplatit et filtre, replaceChildren non. D'ou le
   // filtrage explicite ici, et partout ailleurs dans ce fichier.
   const rendu = () => slot.replaceChildren(...[
-    el('h3', { text: `Communications (${tries.length})` }),
+    el('h3', {}, el('span', { text: 'Communications ' }),
+      el('span', { class: 'h3-note mut', text: 'horodatage à l\'envoi' })),
     etatEnvoi && !etatEnvoi.actif && tries.some(m => m['Statut'] === 'À envoyer')
       ? el('div', { class: 'r-sub', text: "Envoi coupé : les messages restent en file jusqu'à activation." })
       : null,
