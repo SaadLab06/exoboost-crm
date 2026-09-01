@@ -138,7 +138,31 @@
     'Hypershell X Carbon': 1279, 'Hypershell X Ultra': 1500,
   };
 
-  /* Bareme art. 12, « stocke dans le CRM » (v15 etape 12). Sert au calcul de retenue. */
+  /* Depots de garantie et Option Serenite, CGV de septembre 2026 art. 2.3 et 2.4.
+   * Verifie le 01/09 contre le theme en ligne (location-configurator.liquid, un bloc par
+   * modele) : le checkout facture exactement ces montants. C'est ce qui confirme
+   * l'arbitrage Lukas du 30/08, « Deposit = same as we charge currently ».
+   *
+   * Le CRM n'ecrit JAMAIS ces valeurs : la caution arrive de Shopify avec la commande
+   * (v15 etape 1). Cette grille sert uniquement a signaler un ecart a l'operateur.
+   * Ecraser la valeur recue effacerait ce qui a reellement ete debite au client. */
+  const CAUTIONS = {
+    'Hypershell X Go':     { pleine: 500,  reduite: 250, serenite: 39 },
+    'Hypershell X Pro':    { pleine: 600,  reduite: 300, serenite: 39 },
+    'Hypershell X Carbon': { pleine: 900,  reduite: 450, serenite: 49 },
+    'Hypershell X Ultra':  { pleine: 1200, reduite: 600, serenite: 49 },
+  };
+
+  /* Le depot attendu pour cette location, null si le modele est hors grille. */
+  function cautionAttendue(loc) {
+    const c = CAUTIONS[loc['Modèle commandé']];
+    if (!c) return null;
+    return loc['Option Sérénité'] ? c.reduite : c.pleine;
+  }
+
+  /* Bareme art. 12, « stocke dans le CRM » (v15 etape 12). Sert au calcul de retenue.
+   * ATTENTION : article 12 du CONTRAT, pas des CGV. Dans les CGV de septembre 2026,
+   * l'article 12 est la mediation de la consommation. */
   const BAREME_ART12 = [
     ["Rayure superficielle / marque d'usage", 60],
     ['Dommage sangle ou textile', 100],
@@ -561,6 +585,7 @@
 
   return {
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS, VALEURS_REMPLACEMENT, BAREME_ART12,
+    CAUTIONS, cautionAttendue,
     ETAPES_V11, VERS_V11, CLOSED_V11, jalons,
     ETAPES_V15, CLOSED_V15, versV15,
     fenetreLoc, machineOccupee, machineProposee,
