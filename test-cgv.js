@@ -81,5 +81,39 @@ for (const m of MODELES) {
   check(`${m} : ext ${t.ext[1]} < retard ${t.jour}`, t.ext[1] < t.jour);
 }
 
+/* CGV art. 2.2, derniere phrase : « Le depot effectif du colis aupres du transporteur,
+ * constate par le suivi du transporteur, met fin au decompte des jours supplementaires. »
+ *
+ * Bug corrige le 02/09 : joursRetard() lisait « Date retour effective », posee a
+ * l'ARRIVEE chez Lumecav, donc les jours de transport etaient factures a un client qui
+ * avait depose a l'heure. Le premier cas ci-dessous rend 3 avec l'ancien code, 0 avec le
+ * bon : c'est le test qui aurait attrape la surfacturation. */
+console.log('# CGV art. 2.2 le decompte s\'arrete au depot, pas a l\'arrivee');
+const base = { 'Modèle commandé': 'Hypershell X Pro', 'Date début': '2026-08-01', 'Date fin prévue': '2026-08-08' };
+check('depot le jour de la fin, arrivee 3 jours plus tard -> 0 jour de retard',
+  R.joursRetard({ ...base, 'Date dépôt retour': '2026-08-08', 'Date retour effective': '2026-08-11' }, []) === 0);
+check('depot 2 jours apres la fin -> 2 jours, l\'arrivee ne change rien',
+  R.joursRetard({ ...base, 'Date dépôt retour': '2026-08-10', 'Date retour effective': '2026-08-13' }, []) === 2);
+check('depot jamais saisi -> repli sur l\'arrivee, les vieux dossiers restent chiffrables',
+  R.joursRetard({ ...base, 'Date retour effective': '2026-08-11' }, []) === 3);
+check('rien rendu -> null, et surtout pas 0',
+  R.joursRetard({ ...base }, []) === null);
+
+/* CGV art. 2.5 : la grille prime sur la fiche machine partout ou le montant part vers un
+ * client. Les fiches FLOTTE portent les prix de VENTE Shopify (799/999/1399/1899), pas
+ * des valeurs opposables ; elles gagnaient jusqu'au 02/09 et la mise en demeure reclamait
+ * jusqu'a 399 EUR de trop. Verifie sur la source : fillTemplate() vit dans app.js, qui est
+ * du code navigateur non importable ici, et test-selectors.js lit deja app.js de la meme
+ * facon. Ce qui compte est l'ORDRE des deux termes. */
+console.log('# CGV art. 2.5 la grille prime sur la fiche machine');
+const src = require('fs').readFileSync(require('path').join(__dirname, 'public', 'app.js'), 'utf8');
+// fenetre fixe apres la cle : pas d'ancre de fin de ligne, le fichier est en CRLF
+const iVR = src.indexOf('valeur_remplacement:');
+const ligne = iVR < 0 ? '' : src.slice(iVR, iVR + 190);
+const posGrille = ligne.indexOf('VALEURS_REMPLACEMENT');
+const posFiche = ligne.indexOf("machine['Valeur remplacement']");
+check('valeur_remplacement lit bien les deux sources', posGrille >= 0 && posFiche >= 0);
+check('la grille CGV est lue AVANT la fiche machine', posGrille >= 0 && posFiche > posGrille);
+
 console.log(ko ? `\n${ko} verification(s) en echec` : '\nTout est conforme aux CGV de septembre 2026.');
 process.exit(ko ? 1 : 0);

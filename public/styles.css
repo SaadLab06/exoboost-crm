@@ -160,21 +160,53 @@ button, input, select, textarea { font-family: inherit; }
 }
 .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--grey-200); }
 .drawer-head h2 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
-.drawer section { margin-bottom: 26px; }
-.drawer h3 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--grey-400); margin: 0 0 10px; }
+/* Rythme des sections : un filet clair au-dessus de chaque titre, comme la maquette du
+   01/09. Sans lui les huit blocs du volet se lisent comme une seule colonne de champs. */
+.drawer section { margin: 0; padding: 22px 0; border-top: 1px solid var(--grey-200); }
+.drawer section:first-of-type { padding-top: 0; border-top: 0; }
+.drawer h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--grey-600); margin: 0 0 14px; }
+/* L'apercu du message reste une zone de saisie, mais la maquette la montre en gris neutre
+   et affichee en entier. Le bleu la faisait passer pour un encart, et la hauteur par defaut
+   d'un textarea (2 lignes) coupait le texte : autoGrow() dans app.js l'ajuste au contenu. */
 .sms-preview {
-  background: var(--blue-light); border: 1px solid #cbdcfb; border-radius: var(--radius-md); padding: 14px;
-  font-size: 14px; white-space: pre-wrap; margin: 10px 0;
+  display: block; width: 100%; background: var(--grey-100); border: 1px solid var(--grey-200);
+  border-radius: var(--radius-md); padding: 13px 14px; color: var(--text);
+  font-size: 15px; line-height: 1.5; white-space: pre-wrap; margin: 12px 0; resize: vertical;
+  overflow: hidden; min-height: 76px;
 }
-.sms-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sms-preview:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-light); }
+.sms-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
 /* ---- volet simplifie (maquette Gauthier du 01/09) ---- */
 /* Deux colonnes fixes : la maquette aligne les champs par paires (Modele/Etape,
    Date debut/Date fin, Loyer initial/Loyer final). L'auto-fill global en donnait 1 ou 3
    selon la largeur, donc jamais l'alignement demande. */
-.drawer .field-grid { grid-template-columns: 1fr 1fr; }
+.drawer .field-grid { grid-template-columns: 1fr 1fr; gap: 16px 18px; }
+/* Etiquettes en casse normale, comme la maquette. Les capitales espacees du reste de
+   l'appli donnaient huit lignes de titres qui criaient plus fort que les valeurs, et le
+   volet se lisait comme un formulaire d'administration au lieu d'une fiche. */
+.drawer .field label {
+  font-size: 14px; font-weight: 400; text-transform: none; letter-spacing: 0;
+  color: var(--grey-600); margin-bottom: 6px;
+}
+.drawer .field input, .drawer .field select, .drawer .field textarea {
+  padding: 11px 12px; font-size: 15px; border-width: 1px; border-radius: var(--radius-md);
+}
 .drawer .field input[readonly], .drawer .field input:disabled {
   background: var(--grey-100); color: var(--grey-600); border-color: var(--grey-200); cursor: default;
+}
+/* Les lignes de calcul (loyer, caution) sous les champs. :empty les efface quand il n'y a
+   rien a dire, sinon un cadre gris vide reste affiche sous chaque location. */
+.drawer .calc {
+  background: var(--grey-100); border-radius: var(--radius-sm); padding: 10px 12px;
+  font-size: 13px; color: var(--grey-600); margin-top: 10px;
+}
+.drawer .calc:empty { display: none; }
+/* Encart d'information (extensions proposables). Le jaune reste reserve a la note client
+   et aux alertes : deux pastilles jaunes dans le meme volet ne hierarchisent plus rien. */
+.hint {
+  background: var(--grey-100); border-left: 3px solid var(--blue); border-radius: var(--radius-sm);
+  padding: 11px 13px; font-size: 14px; color: var(--grey-600); margin-top: 12px;
 }
 /* Mention accolee a un titre de section : « 2e temps », « horodatage a l'envoi ». */
 .drawer h3 .h3-note { font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--blue); }
@@ -186,7 +218,8 @@ button, input, select, textarea { font-family: inherit; }
 .mail-apercu-corps { white-space: pre-wrap; margin-top: 6px; }
 /* Tout ce que la maquette ne montre plus mais qui reste indispensable : suivi transporteur,
    cloture, issue de location, autres canaux. Replie par defaut, jamais supprime. */
-.drawer details.avance { border-top: 1px solid var(--grey-200); padding-top: 14px; margin-bottom: 22px; }
+.drawer details.avance { border-top: 1px solid var(--grey-200); padding: 22px 0; margin: 0; }
+.drawer details.avance section { border-top: 0; padding-bottom: 0; }
 .drawer details.avance > summary {
   cursor: pointer; font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: .12em; color: var(--grey-400); list-style: none;
@@ -195,15 +228,28 @@ button, input, select, textarea { font-family: inherit; }
 .drawer details.avance > summary::before { content: '\25B8  '; }
 .drawer details.avance[open] > summary::before { content: '\25BE  '; }
 .drawer details.avance > *:not(summary) { margin-top: 14px; }
-/* Le bouton d'enregistrement est unique et en bas, il suit le defilement. */
-.drawer-save { position: sticky; bottom: 0; background: var(--white); padding: 14px 0 6px; border-top: 1px solid var(--grey-200); }
+/* Le bouton d'enregistrement est unique et en bas, il suit le defilement. Les marges
+   negatives le font aller d'un bord a l'autre du volet : sinon le texte des sections
+   passait dans les gouttieres a gauche et a droite du bandeau et donnait l'impression
+   que le bouton flottait au milieu du contenu. */
+.drawer-save {
+  position: sticky; bottom: 0; z-index: 2; background: var(--white);
+  margin: 24px -28px -24px; padding: 16px 28px 24px; border-top: 1px solid var(--grey-200);
+  box-shadow: 0 -8px 20px rgba(13, 13, 13, .05);
+}
 
 /* ---- liste des communications ---- */
-.comm-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--grey-100); font-size: 14px; }
-.comm-row > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+.comm-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--grey-100); font-size: 14px; }
+.comm-row > summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer; list-style: none; }
 .comm-row > summary::-webkit-details-marker { display: none; }
 .comm-pliable { display: block; }
-.comm-row .c-titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Le titre s'enroule au lieu d'etre rabote. Avant, la pastille de canal, le statut, le
+   bouton d'envoi et l'horodatage se partageaient une seule ligne et il ne restait
+   au titre que « [auto J+4] W… ». La file d'envoi passe donc sous la ligne (.comm-file)
+   et la ligne redevient celle de la maquette : canal, titre, horodatage. */
+.comm-row .c-titre { flex: 1 1 140px; min-width: 0; }
+.comm-file { flex: 0 0 100%; display: flex; align-items: center; gap: 8px; }
+.comm-file .btn { font-size: 12px; padding: 5px 11px; }
 .comm-row .c-quand { font-family: var(--mono); font-size: 12px; color: var(--grey-600); white-space: nowrap; margin-left: auto; }
 .comm-corps { white-space: pre-wrap; color: var(--grey-600); font-size: 13px; padding: 8px 0 4px 10px; border-left: 2px solid var(--grey-200); margin-top: 8px; }
 .badge.c-sms { background: var(--blue-light); color: var(--blue-dark); }

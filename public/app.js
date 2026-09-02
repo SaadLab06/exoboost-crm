@@ -753,7 +753,7 @@ function loyerFinal(loc) { return Rental.loyerFinal(loc, DB.LOCATIONS); }
 function blocExtensions(loc) {
   const t = TARIFS[loc['Modèle commandé']];
   const dispo = extensionsPossibles(loc);
-  if (dispo === null) return `<div class="note-flag">Attribue une machine pour savoir quelles extensions sont proposables.</div>`;
+  if (dispo === null) return `<div class="hint">Attribue une machine pour savoir quelles extensions sont proposables.</div>`;
   const suiv = prochaineLoc(loc);
   const apres = suiv ? ` ${esc(suiv['Référence'] || suiv['N° commande'] || 'La location suivante')} démarre le ${fmtDate(suiv['Date début'])}.` : '';
   if (!dispo.length) {
@@ -761,7 +761,7 @@ function blocExtensions(loc) {
   }
   const lignes = dispo.map(n => `+${n} j ${t ? eur(t.ext[n]) : ''}`).join(' · ');
   const refus = dispo.length < EXT_JOURS.length ? ` Au-delà de +${dispo[dispo.length - 1]} j, ne pas proposer.${apres}` : '';
-  return `<div class="note-flag">Extensions proposables : ${lignes}${t ? ` · rallonge 10h ${eur(t.rallonge)}` : ''}.${refus}</div>`;
+  return `<div class="hint">Extensions proposables : ${lignes}${t ? ` · rallonge 10h ${eur(t.rallonge)}` : ''}.${refus}</div>`;
 }
 
 /* Comment la location se termine. "Rachat" couvre le cas Collardey : appareil rendu
@@ -828,9 +828,16 @@ function fillTemplate(text, loc) {
     // vendable : si la machine est réservée ensuite, la variable le dit au lieu d'un prix.
     prix_rallonge: t ? eur(t.rallonge) : '(rallonge)',
     montant_jour: t ? eur(t.jour) : '(prix jour)',
-    // Mise en demeure J+5 (v15 etape 8) : la fiche machine prime, sinon la grille v15.
-    valeur_remplacement: (machine && machine['Valeur remplacement'])
-      || Rental.VALEURS_REMPLACEMENT[loc['Modèle commandé']] || '(valeur remplacement)',
+    /* Mise en demeure J+5 (v15 etape 8). La GRILLE PRIME sur la fiche machine depuis le
+     * 02/09. C'est l'inverse d'avant, et c'est une correction, pas une preference :
+     * cette variable part dans une mise en demeure, donc dans un courrier opposable. Les
+     * CGV art. 2.5 fixent 720 / 832 / 1279 / 1500, les huit fiches FLOTTE portent encore
+     * 799 / 999 / 1399 / 1899, qui sont les PRIX DE VENTE Shopify relevés le 25/08 et
+     * recopiés par fill-replacement.js, pas des valeurs contractuelles. La fiche machine
+     * gagnait, donc on reclamait jusqu'a 399 EUR de plus que ce que le contrat autorise.
+     * La fiche ne sert plus que de repli pour un modele absent de la grille. */
+    valeur_remplacement: Rental.VALEURS_REMPLACEMENT[loc['Modèle commandé']]
+      || (machine && machine['Valeur remplacement']) || '(valeur remplacement)',
     jours_retard: (() => {
       const fin = finEffective(loc);
       if (!fin || !Rental.encoreDehors(loc)) return '(jours de retard)';
@@ -866,6 +873,25 @@ function ligneControles(titre, liste) {
     const detail = [quand, statut].filter(Boolean).join(', ');
     return `<span class="lien-fiche" data-goto="${vue}">${esc(k['Titre'] || k['Type'] || 'fiche')}${detail ? ` (${esc(detail)})` : ''}</span>`;
   }).join(' · ')}</div>`;
+}
+
+/* Met un apercu de message a la hauteur de son texte. La maquette du 01/09 montre le
+ * message en entier : un textarea sans hauteur retombe sur deux lignes et coupe la phrase,
+ * et l'operateur relit alors a moitie un message qu'il s'apprete a envoyer a un client.
+ *
+ * scrollHeight ne compte PAS les bordures, alors que height sur une boite en border-box
+ * les compte : poser height = scrollHeight rognait exactement l'epaisseur des deux
+ * bordures, soit 2px, et la derniere ligne restait coupee. D'ou le rattrapage par
+ * offsetHeight - clientHeight, qui vaut precisement ces bordures.
+ *
+ * Mesure impossible tant que l'element n'est pas affiche : dans un [hidden] ou un
+ * <details> ferme, scrollHeight vaut 0. Les appels se font donc apres affichage. */
+function ajusteHauteur(zone) {
+  if (!zone) return;
+  zone.style.height = 'auto';
+  const bordures = zone.offsetHeight - zone.clientHeight;
+  if (!zone.scrollHeight) return; // masque : on laisse le min-height css faire le travail
+  zone.style.height = `${zone.scrollHeight + bordures}px`;
 }
 
 /* Les blocs d'envoi sont ecrits en clair, un par canal, et NON generes par une fonction
@@ -934,8 +960,8 @@ function openDrawer(locId) {
           </select></div>
         ${drawerField(loc, 'Caution', 'number', { label: 'Montant caution', readonly: true })}
       </div>
-      <div class="r-sub" id="loyer-calc" style="margin-top:10px"></div>
-      <div class="r-sub" id="caution-calc"></div>
+      <div class="calc" id="loyer-calc"></div>
+      <div class="calc" id="caution-calc"></div>
       <div id="regul-slot"></div>
     </section>
     <section>
@@ -958,8 +984,8 @@ function openDrawer(locId) {
     </section>
     <section>
       <h3>Mail à envoyer <span class="h3-note">2e temps</span></h3>
-      <div class="field"><select id="mail-template"></select></div>
-      <div class="field" style="margin-top:10px"><label>Objet</label>
+      <div class="field"><label>Modèle</label><select id="mail-template"></select></div>
+      <div class="field" style="margin-top:14px"><label>Objet</label>
         <input type="text" id="mail-objet"></div>
       <textarea class="sms-preview" id="mail-preview" placeholder="Corps du mail (modifiable)"></textarea>
       <div class="cell-sub" id="mail-compteur"></div>
@@ -1058,6 +1084,8 @@ function openDrawer(locId) {
       box.style.color = g.segments > 1 ? 'var(--alert, #a5382a)' : '';
     };
 
+    const autoGrow = () => ajusteHauteur(zone);
+
     const updatePreview = () => {
       const t = byId('MODELES', sel.value);
       if (t) zone.value = fillTemplate(t['Texte'] || '', loc);
@@ -1066,6 +1094,7 @@ function openDrawer(locId) {
       // Il passe par fillTemplate car les objets portent des variables ({{modele}}).
       if (t && objet && !objet.value) objet.value = fillTemplate(t['Objet'] || t['Nom'] || '', loc);
       majCompteur();
+      autoGrow();
     };
 
     const fillTemplates = () => {
@@ -1081,7 +1110,7 @@ function openDrawer(locId) {
     sel.addEventListener('change', updatePreview);
     // Le texte est modifiable a la main : le compteur doit suivre la frappe, pas seulement
     // le choix du modele, sinon il ment des la premiere correction.
-    zone.addEventListener('input', majCompteur);
+    zone.addEventListener('input', () => { majCompteur(); autoGrow(); });
     fillTemplates();
     return fillTemplates;
   };
@@ -1311,6 +1340,14 @@ function openDrawer(locId) {
   $('#drawer-close').addEventListener('click', closeDrawer);
   $('#drawer-backdrop').hidden = false;
   drawer.hidden = false;
+
+  /* Hauteur des apercus, mesuree APRES l'affichage. Le passage sur toggle rattrape le
+   * bloc « Autre canal », replie au depart donc non mesurable a l'ouverture. */
+  const ajusterApercus = () => $$('.sms-preview', drawer).forEach(ajusteHauteur);
+  ajusterApercus();
+  const avance = $('details.avance', drawer);
+  if (avance) avance.addEventListener('toggle', ajusterApercus);
+
   drawer.focus();
 }
 
@@ -1395,9 +1432,11 @@ function remplirComms(slot, comms) {
     const entete = [
       el('span', { class: 'badge ' + (CANAL_CLASSE[m['Canal']] || ''), text: m['Canal'] || '' }),
       el('span', { class: 'c-titre', text: m['Titre'] || '' }),
-      enFile ? el('span', { class: 'badge bplan', text: 'à envoyer' }) : null,
-      bouton,
       el('span', { class: 'c-quand', text: dtCourt(m['Date']) || '' }),
+      // La file d'envoi tient sur sa propre ligne. Sur la meme ligne que le titre, le
+      // statut et le bouton mangeaient toute la largeur et le titre finissait en « W… ».
+      enFile ? el('span', { class: 'comm-file' },
+        el('span', { class: 'badge bplan', text: 'à envoyer' }), bouton) : null,
     ].filter(Boolean);
     const corps = m['Contenu'] || '';
     if (!corps) return el('div', { class: 'comm-row' }, entete);
@@ -1411,7 +1450,7 @@ function remplirComms(slot, comms) {
   // filtrage explicite ici, et partout ailleurs dans ce fichier.
   const rendu = () => slot.replaceChildren(...[
     el('h3', {}, el('span', { text: 'Communications ' }),
-      el('span', { class: 'h3-note mut', text: 'horodatage à l\'envoi' })),
+      el('span', { class: 'h3-note mut', text: '· horodatage à l\'envoi' })),
     etatEnvoi && !etatEnvoi.actif && tries.some(m => m['Statut'] === 'À envoyer')
       ? el('div', { class: 'r-sub', text: "Envoi coupé : les messages restent en file jusqu'à activation." })
       : null,

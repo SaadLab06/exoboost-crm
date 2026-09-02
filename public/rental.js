@@ -130,9 +130,14 @@
     'Hypershell X Ultra':  { jour: 170, rallonge: 45, ext: { 1: 135, 2: 270, 3: 310, 7: 370 } },
   };
 
-  /* Valeur de remplacement par modele : grille de l'etape 8 du pipeline v15 (30/08).
-   * Les fiches FLOTTE portent encore 799/999/1399/1899 (prix de vente Shopify, 25/08) :
-   * ecart signale, la fiche machine prime tant que Lukas n'a pas tranche. */
+  /* Valeur de remplacement par modele : grille de l'etape 8 du pipeline v15 (30/08),
+   * confirmee par les CGV art. 2.5 de septembre 2026. DEUX sources a jour concordent,
+   * c'est donc la valeur contractuelle.
+   * Les fiches FLOTTE portent encore 799/999/1399/1899 : ce sont les PRIX DE VENTE
+   * Shopify du 25/08 recopies par fill-replacement.js, pas des valeurs opposables.
+   * Depuis le 02/09 cette grille PRIME sur la fiche machine partout ou le montant part
+   * vers un client (voir valeur_remplacement dans app.js). Nettoyer les fiches un jour,
+   * mais le code ne doit plus en dependre. */
   const VALEURS_REMPLACEMENT = {
     'Hypershell X Go': 720, 'Hypershell X Pro': 832,
     'Hypershell X Carbon': 1279, 'Hypershell X Ultra': 1500,
@@ -195,9 +200,26 @@
     return fins.length ? fins[fins.length - 1] : null;
   }
 
+  /* Jours de retard FACTURABLES.
+   *
+   * Le decompte s'arrete au DEPOT chez le transporteur, pas a l'arrivee chez Lumecav.
+   * CGV art. 2.2 : « Le depot effectif du colis aupres du transporteur, constate par le
+   * suivi du transporteur, met fin au decompte des jours supplementaires. » Meme regle
+   * a l'etape 9 du pipeline v15.
+   *
+   * Corrige le 02/09. Avant, cette fonction lisait « Date retour effective », que le
+   * bouton « Retour reçu à Lumecav » pose a l'ARRIVEE, alors que le bouton « Confirmer
+   * le depot retour » pose « Date depot retour » et promet a l'ecran que « le compteur
+   * de retard s'arrete ». Les jours de transport etaient donc factures a un client qui
+   * avait rendu a l'heure, et l'ecran affirmait le contraire de ce que faisait le code.
+   *
+   * Repli sur « Date retour effective » pour les dossiers anciens ou le depot n'a jamais
+   * ete saisi : sans lui, ces locations repasseraient a « pas encore rendu ».
+   * On ne touche PAS aux autres lectures de « Date retour effective » (chronologie,
+   * jalon « Retour reçu ») : la-bas elle veut bien dire l'arrivee chez Lumecav. */
   function joursRetard(loc, locs) {
     const fin = finEffective(loc, locs);
-    const retour = loc['Date retour effective'];
+    const retour = loc['Date dépôt retour'] || loc['Date retour effective'];
     if (!fin || !retour) return null;
     const j = Math.round((new Date(retour + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000);
     return j > 0 ? j : 0;
