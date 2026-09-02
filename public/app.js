@@ -366,13 +366,62 @@ function ymdLocal() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-function commPour(loc, re) {
-  const list = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id) && re.test(m['Titre'] || ''));
+/* `canal` ajoute le 02/09. Sans lui, une ligne annoncant un MAIL affichait le premier
+ * message dont le TITRE collait, SMS ou WhatsApp compris : les trois modeles d'une
+ * meme etape portent presque toujours le meme libelle (« Bienvenue commande »,
+ * « Palier retard », « Points relais fermes »). Relecture de Gauthier du 02/09 :
+ * « que ce sont les bons mails aux bons endroits ». Une ligne MAIL ne regarde donc
+ * plus que les Email, une ligne SMS que les SMS. Sans canal, l'ancien comportement. */
+function commPour(loc, re, canal) {
+  const list = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id)
+    && (!canal || m['Canal'] === canal) && re.test(m['Titre'] || ''));
   return list.find(m => m['Statut'] === 'Envoyé') || list[0] || null;
 }
+/* Ordre de lecture des modeles : le numero d'abord, puis le sous-numero, puis bis et
+ * ter. « Email 2 » avant « Email 2.1 » avant « Email 2bis » avant « Email 2ter », et
+ * « SMS 10 » apres « SMS 9 », ce qu'un tri alphabetique ne fait pas.
+ * Un nom sans numero (« WhatsApp - Menu SAV ») part en fin de liste. */
+function ordreModele(nom) {
+  const m = String(nom || '').match(/(\d+)(?:\.(\d+))?\s*(bis|ter)?/i);
+  if (!m) return [9999, 0];
+  const suffixe = (m[3] || '').toLowerCase();
+  /* Un SEUL rang de sous-ordre, pas deux. Avec deux rangs separes, « 2.1 » ([2,1,0])
+   * passait apres « 2bis » ([2,0,1]) alors qu'il doit venir avant. Les sous-numeros
+   * prennent donc 1 a 99, bis 100, ter 200. */
+  const sous = m[2] ? Number(m[2]) : suffixe === 'bis' ? 100 : suffixe === 'ter' ? 200 : 0;
+  return [Number(m[1]), sous];
+}
+function cmpOrdreModele(a, b) {
+  const x = ordreModele(a), y = ordreModele(b);
+  return (x[0] - y[0]) || (x[1] - y[1]) || String(a).localeCompare(String(b));
+}
+
+/* Le modele attendu a chaque etape v15, par canal. Sert a preselectionner le bon
+ * message dans le volet. Les motifs visent le NOM du modele en base, pas le libelle
+ * de la spec : c'est le nom qui est affiche dans la liste deroulante.
+ * Une etape absente de la table n'a pas de message client attendu. */
+const MODELE_PAR_ETAPE = {
+  '1. Payée': { Email: /^Email 1 /i, SMS: /^SMS 1 /i },
+  '2. Contrat': { Email: /^Email 2 /i },
+  '6. En location': { Email: /^Email 3 /i, SMS: /^SMS 2 /i },
+  '7. Fin demain': { Email: /^Email 4 /i, SMS: /^SMS 3 /i },
+  '8. En retard': { Email: /^Email 5 /i, SMS: /^SMS 4 /i },
+  '9. Retour en transit': { Email: /^Email 6 /i },
+  '11. Caution à rembourser': { Email: /^Email 7 /i },
+  '12. Retenue à valider': { Email: /^Email 9 /i },
+  /* L'avis, pas la caution remboursee : les deux existent a la cloture, mais celui
+   * qu'on redige depuis le volet a cette etape est la demande d'avis. */
+  '13. Clôturée': { Email: /^Email 10 /i },
+};
+function modelePourEtape(loc, canal, list) {
+  const etape = Rental.versV15(loc, DB.LOCATIONS, ymdLocal());
+  const re = (MODELE_PAR_ETAPE[etape] || {})[canal];
+  return re ? list.find(t => re.test(t['Nom'] || '')) || null : null;
+}
+
 function ligne15(etat, label, quand, contenu) { return { etat, label, quand: quand || '', contenu: contenu || '' }; }
-function ligneComm(loc, label, re) {
-  const m = commPour(loc, re);
+function ligneComm(loc, label, re, canal) {
+  const m = commPour(loc, re, canal);
   if (!m) return null;
   const envoye = m['Statut'] === 'Envoyé';
   return ligne15(envoye ? 'ok' : 'fut', label + (envoye ? '' : ' · en file'), dtCourt(m['Date']), m['Contenu'] || '');
@@ -386,30 +435,55 @@ function lignes15(loc, step) {
     case '1. Payée':
       add(machine ? ligne15('ok', `Modèle : ${machine['Nom']}`, dtCourt((loc.createdTime || '').slice(0, 10)))
                   : ligne15('alerte', 'Aucune unité attribuée : validation manuelle attendue'));
-      add(ligneComm(loc, 'MAIL 1 · confirmation', /confirmation de commande|bienvenue/i) || ligne15('fut', 'MAIL 1 · confirmation'));
-      add(ligneComm(loc, 'SMS 1 · confirmation', /sms.*(commande|confirmation)/i) || ligne15('fut', 'SMS 1 · confirmation'));
+      add(ligneComm(loc, 'MAIL 1 · confirmation', /Email 1 -|confirmation de commande|commande achat/i, 'Email') || ligne15('fut', 'MAIL 1 · confirmation'));
+      add(ligneComm(loc, 'SMS 1 · confirmation', /SMS 1 -|bienvenue commande/i, 'SMS') || ligne15('fut', 'SMS 1 · confirmation'));
       break;
     case '2. Contrat':
       add(signatureEtat(loc) === 'Signé'
         ? ligne15('ok', 'Signature client : validée', dtCourt(loc['Signature signée le']))
         : ligne15('alerte', 'Signature client : en attente'));
-      add(ligneComm(loc, 'MAIL 2 · contrat à signer', /contrat.*(signer|prêt)|yousign/i) || ligne15('fut', 'MAIL 2 · contrat à signer'));
+      /* « Envoi du contrat » est le nom reel du modele en base ; l'ancienne regex
+       * cherchait « contrat a signer » et ne trouvait donc jamais rien. */
+      add(ligneComm(loc, 'MAIL 2 · contrat à signer', /Email 2 -|envoi du contrat|contrat.*(à signer|prêt)|yousign/i, 'Email')
+        || ligne15('fut', 'MAIL 2 · contrat à signer'));
       /* Regle de la legende v15 : les relances bis / ter n'apparaissent que si elles
-       * sont reellement parties (ou en file). Pas de ligne grise par defaut. */
-      add(ligneComm(loc, 'MAIL 2bis · relance J+1', /2bis.*contrat|relance.*contrat|contrat non signé j\+1/i));
-      add(ligneComm(loc, 'MAIL 2ter · relance J+3', /2ter|contrat non signé j\+3/i));
-      add(ligneComm(loc, 'MAIL 2.1 · confirmation signature', /contrat.*sign(é|ée)/i) || ligne15('fut', 'MAIL 2.1 · confirmation signature'));
+       * sont reellement parties (ou en file). Pas de ligne grise par defaut.
+       * Les trois regex qui suivaient attrapaient toutes « Contrat non signe J+3 » :
+       * la meme relance s'affichait sur trois lignes differentes. Chacune ne reconnait
+       * plus que son propre palier, et la relance J+3 est un SMS, pas un mail. */
+      add(ligneComm(loc, 'Relance J+1 · contrat non signé', /contrat non signé j\+1/i));
+      add(ligneComm(loc, 'SMS 2bis · relance J+3', /contrat non signé j\+3/i, 'SMS'));
+      add(ligneComm(loc, 'MAIL 2.1 · confirmation signature', /Email 2\.1 -|confirmation de signature|contrat est signé/i, 'Email')
+        || ligne15('fut', 'MAIL 2.1 · confirmation signature'));
       break;
-    case '3. Étiquette à créer':
+    case '3. Étiquette à créer': {
       add(ligne15('fut', 'Notification Jay'));
-      add(loc['N° suivi aller']
-        ? ligne15('ok', 'Étiquette présente', '', `Suivi aller : ${loc['N° suivi aller']}` + (loc['N° suivi retour'] ? `\nSuivi retour : ${loc['N° suivi retour']}` : ''))
+      /* La maquette v15 attend « Lien étiquette aller · Lien étiquette retour », pas des
+       * numeros de suivi (Gauthier, 02/09 16:32). Les deux champs URL ont ete crees dans
+       * LOCATIONS le 02/09, c'est la que Jay depose les PDF. Le numero de suivi reste
+       * affiche en dessous quand il existe : il sert au support, le lien sert a imprimer.
+       * Tant que Jay n'a rien depose, la ligne reste grise, elle ne ment pas. */
+      const dep = [
+        loc['Étiquette aller'] ? `Étiquette aller : ${loc['Étiquette aller']}` : '',
+        loc['Étiquette retour'] ? `Étiquette retour : ${loc['Étiquette retour']}` : '',
+        loc['N° suivi aller'] ? `Suivi aller : ${loc['N° suivi aller']}` : '',
+        loc['N° suivi retour'] ? `Suivi retour : ${loc['N° suivi retour']}` : '',
+      ].filter(Boolean).join('\n');
+      const lesDeux = loc['Étiquette aller'] && loc['Étiquette retour'];
+      add(dep
+        ? ligne15(lesDeux ? 'ok' : 'fut',
+            lesDeux ? 'Étiquettes aller + retour déposées'
+                    : 'Étiquette aller + retour · dépôt incomplet', '', dep)
         : ligne15('fut', 'Étiquette aller + retour'));
       add(loc['Point relais'] ? ligne15('ok', `Point relais : ${loc['Point relais']}`) : ligne15('fut', 'Point relais'));
       break;
+    }
     case '4. Carton à préparer':
       add(ligne15('fut', 'Lumecav notifié : préparation'));
-      add(ligne15('fut', 'Carton prêt · questionnaire 9 étapes', '',
+      /* Libelle « Carton prêt » seul, pas « · questionnaire 9 étapes » : Gauthier, 02/09
+       * 16:32, « tu peux enlever Questionnaire 9 étapes, ça laissera la place à
+       * l'horodatage c'est plus important ». Les 9 points restent dans le detail. */
+      add(ligne15('fut', 'Carton prêt', '',
         ['Batterie chargée à 100 %', 'Appareil fonctionnel (voyant bleu fixe)', 'Exosquelette dans le carton',
          'Chargeur + câble ajoutés', 'État des lieux papier ajouté', 'Étiquette retour prépayée dans le carton',
          'Carton fermé', "Étiquette d'envoi collée", 'Photo du carton fermé, étiquette lisible'].map(s => '· ' + s).join('\n')));
@@ -423,31 +497,37 @@ function lignes15(loc, step) {
       break;
     case '6. En location':
       add(ligne15('fut', 'Colis récupéré'));
-      add(ligneComm(loc, 'MAIL 3 · exo arrivé + guides', /arriv/i) || ligne15('fut', 'MAIL 3 · exo arrivé + guides'));
-      add(ligneComm(loc, 'SMS 4 · arrivée', /sms.*arriv/i)
+      add(ligneComm(loc, 'MAIL 3 · exo arrivé + guides', /Email 3 -|arriv/i, 'Email') || ligne15('fut', 'MAIL 3 · exo arrivé + guides'));
+      /* Le modele s'appelle « Bienvenue reception », pas « arrivee » : l'ancienne regex
+       * /sms.*arriv/ ne matchait rien et la ligne restait grise alors que le SMS existe. */
+      add(ligneComm(loc, 'SMS 4 · arrivée', /SMS 2 -|bienvenue réception|arriv/i, 'SMS')
         || ligne15('fut', signatureEtat(loc) === 'Signé' ? 'SMS 4 · arrivée' : 'SMS 4 bis · arrivée + rappel signature'));
       add(ligne15('fut', "Accord tacite sur l'état (72h)"));
       break;
     case '7. Fin demain':
-      add(ligneComm(loc, 'MAIL 4 · rappel', /termine demain|rappel fin/i) || ligne15('fut', 'MAIL 4 · rappel fin de location'));
-      add(ligneComm(loc, 'SMS 5 · rappel', /sms.*(rappel|termine)/i) || ligne15('fut', 'SMS 5 · rappel'));
+      add(ligneComm(loc, 'MAIL 4 · rappel', /Email 4 -|termine demain|rappel fin/i, 'Email') || ligne15('fut', 'MAIL 4 · rappel fin de location'));
+      add(ligneComm(loc, 'SMS 5 · rappel', /SMS 3 -|rappel j-24h|rappel fin|termine/i, 'SMS') || ligne15('fut', 'SMS 5 · rappel'));
       add(ligne15('fut', `Dépôt attendu avant ${fmtDate(fin)} 18:00`));
       break;
     case '8. En retard': {
       const jr = fin ? Math.max(0, Math.round((new Date(ymdLocal() + 'T12:00:00') - new Date(fin + 'T12:00:00')) / 86400000)) : 0;
       add(ligne15('alerte', `Colis non déposé · retard J+${jr}`));
-      add(ligneComm(loc, 'SMS 6bis · rallonge', /6bis|pas déposé|rallonge/i));
-      add(ligneComm(loc, 'MAIL 4bis + SMS 6ter · palier', /jour supplémentaire|4bis|6ter|frais de retard/i));
+      /* Document V15 du 02/09 : l'escalade quotidienne disparait. Un seul couple de
+       * messages part le soir de la fin, SMS 4 et MAIL 5. Les paliers J+1 a J+4 et la
+       * mise en demeure J+5 ne sont plus ni envoyes ni affiches. */
+      add(ligneComm(loc, 'SMS 4 · retard', /SMS 4 -|retard/i, 'SMS') || ligne15('fut', 'SMS 4 · retard'));
+      add(ligneComm(loc, 'MAIL 5 · retard', /Email 5 -|retour de votre hypershell/i, 'Email') || ligne15('fut', 'MAIL 5 · retard'));
+      /* Toujours en rouge tant qu'elle est la, c'est la consigne du document. */
       if (jr > 0) add(ligne15('alerte', `${jr} jour${jr > 1 ? 's' : ''} retenu${jr > 1 ? 's' : ''} sur la caution`));
-      add(ligneComm(loc, 'MAIL 4ter · mise en demeure J+5', /mise en demeure/i)
-        || (jr >= 5 ? ligne15('fut', 'MAIL 4ter · mise en demeure J+5') : null));
       break;
     }
     case '9. Retour en transit':
       add(loc['Date retour effective']
         ? ligne15('ok', 'Colis déposé, scan retour', dtCourt(loc['Date retour effective']))
         : ligne15('fut', 'Dépôt retour'));
-      add(ligneComm(loc, 'MAIL · dépôt confirmé', /d[ée]p[oô]t/i) || ligne15('fut', 'MAIL · dépôt confirmé'));
+      /* Le document V15 fait de la confirmation de depot un MAIL (Email 6). L'ancien
+       * SMS 6 disparait de la liste : le numero 6 est reattribue cote Email. */
+      add(ligneComm(loc, 'MAIL 6 · dépôt confirmé', /Email 6 -|d[ée]p[oô]t/i, 'Email') || ligne15('fut', 'MAIL 6 · dépôt confirmé'));
       add(ligne15('fut', 'Arrivée Lumecav estimée'));
       break;
     case '10. Réception': {
@@ -456,25 +536,36 @@ function lignes15(loc, step) {
       add(ctrl ? ligne15('ok', 'Contrôlé', dtCourt(ctrl['Date'])) : ligne15('fut', 'Contrôlé · état des lieux retour'));
       break;
     }
-    case '11. Caution à rembourser':
-      add(ligne15('ok', 'Clôturé « bon état »'));
+    case '11. Caution à rembourser': {
+      /* Horodatage de la cloture : la date du controle retour, seul instant reellement
+       * enregistre a cette etape (Gauthier, 02/09 16:32, sur les horodatages manquants). */
+      const ctrl11 = DB.CONTROLES.find(k => (k['Location'] || []).includes(loc.id) && k['Type'] !== 'Incident');
+      add(ligne15('ok', 'Clôturé « bon état »', ctrl11 ? dtCourt(ctrl11['Date']) : ''));
       add(ligne15('fut', 'Facture + état des lieux générés'));
-      add(ligneComm(loc, 'MAIL 5.1 · tout est en ordre', /tout est en ordre/i) || ligne15('fut', 'MAIL 5.1 · tout est en ordre'));
-      add(ligneComm(loc, 'MAIL 5.2 · facture', /facture/i) || ligne15('fut', 'MAIL 5.2 · facture'));
+      /* Numeros du document V15 : MAIL 7 annonce que tout est en ordre, MAIL 8 porte
+       * la facture et la restitution. Les deux sont a l'etape 11, pas a la cloture. */
+      add(ligneComm(loc, 'MAIL 7 · tout est en ordre', /Email 7 -|tout est en ordre/i, 'Email')
+        || ligne15('fut', 'MAIL 7 · tout est en ordre'));
+      add(ligneComm(loc, 'MAIL 8 · facture + caution rendue', /Email 8 -|facture|caution remboursée/i, 'Email')
+        || ligne15('fut', 'MAIL 8 · facture + caution rendue'));
       add(ligne15('alerte', 'Caution à rembourser via Shopify (Lukasz)'));
       break;
+    }
     case '12. Retenue à valider': {
       const incs = DB.CONTROLES.filter(k => (k['Location'] || []).includes(loc.id) && k['Type'] === 'Incident');
-      add(ligne15('ok', `Incidents pendant l'état des lieux : ${incs.length}`));
+      /* Horodatage : la date de l'etat des lieux qui a releve ces incidents. */
+      const ctrl12 = DB.CONTROLES.find(k => (k['Location'] || []).includes(loc.id) && k['Type'] !== 'Incident');
+      add(ligne15('ok', `Incidents pendant l'état des lieux : ${incs.length}`, ctrl12 ? dtCourt(ctrl12['Date']) : ''));
       add(ligne15('fut', 'Retenue calculée (barème art. 12)'));
       add(ligne15('alerte', 'En attente de validation Lukasz'));
-      add(ligne15('fut', 'MAIL récapitulatif + facture nette'));
+      add(ligneComm(loc, 'MAIL 9 · retenue sur caution', /Email 9 -|retenue sur caution/i, 'Email')
+        || ligne15('fut', 'MAIL 9 · retenue sur caution'));
       add(ligne15('fut', 'Remboursement du solde · 72 h de contestation'));
       break;
     }
     case '13. Clôturée':
-      add(ligne15('ok', 'Caution remboursée'));
-      add(ligneComm(loc, "MAIL 5.4 · demande d'avis", /avis/i) || ligne15('fut', "MAIL 5.4 · demande d'avis"));
+      add(ligne15('ok', 'Caution remboursée', dtCourt(loc['Date remboursement'])));
+      add(ligneComm(loc, "MAIL 10 · demande d'avis", /Email 10 -|avis/i, 'Email') || ligne15('fut', "MAIL 10 · demande d'avis"));
       break;
     default:
       add(ligne15('fut', 'Annulée (synchro Shopify)'));
@@ -494,11 +585,28 @@ const PHASES_V15 = [
 ];
 let phasePipeline = '';
 
+/* Rend un texte en gardant ses URL cliquables. Gauthier, 02/09 : la zone etiquettes doit
+ * « afficher les liens des docs », or `text:` pose du textContent, donc une URL y restait
+ * une chaine morte a recopier a la main.
+ *
+ * Le decoupage vit dans rental.js (segmentsLiens, teste par test-liens.js). Ici on ne fait
+ * que poser les noeuds. Jamais d'innerHTML : le contenu vient d'Airtable, il n'est pas a
+ * nous et ne doit jamais etre interprete comme du balisage. */
+function avecLiens(txt) {
+  return Rental.segmentsLiens(txt).map(s => s.type === 'lien'
+    ? el('a', { href: s.valeur, target: '_blank', rel: 'noopener noreferrer', text: s.valeur })
+    : document.createTextNode(s.valeur));
+}
+
 function carte15(loc, step) {
   const client = locClient(loc);
   const machine = locMachine(loc);
   const modele = String(loc['Modèle commandé'] || (machine ? machine['Modèle'] : '') || '').replace('Hypershell ', '');
-  const tete = [loc['Référence'] || '', client ? client['Nom'] : '', modele].filter(Boolean).join(' · ');
+  /* Deux lignes au lieu d'une. Reference, client et modele colles en un seul gras de
+   * 14px tenaient rarement sur une colonne de 320px : le titre partait sur deux ou
+   * trois lignes et noyait la checklist en dessous. La reference garde le gras, le
+   * client et le modele passent en dessous, en gris, a l'echelle du texte courant. */
+  const sous = [client ? client['Nom'] : '', modele].filter(Boolean).join(' · ');
   const items = lignes15(loc, step).map(x => {
     const dot = el('span', { class: 'kb15-dot' + (x.etat === 'fut' ? ' g' : x.etat === 'alerte' ? ' r' : '') });
     const lab = el('span', { class: 'kb15-l' + (x.etat === 'alerte' ? ' bad' : ''), text: x.label });
@@ -506,14 +614,15 @@ function carte15(loc, step) {
     if (x.contenu) {
       return el('details', { class: 'kb15-fold', onclick: e => e.stopPropagation() },
         el('summary', {}, dot, lab, t),
-        el('div', { class: 'kb15-msg', text: x.contenu }));
+        el('div', { class: 'kb15-msg' }, avecLiens(x.contenu)));
     }
     return el('div', { class: 'kb15-li' + (x.etat === 'fut' ? ' fut' : '') }, dot, lab, t);
   });
   return el('div', { class: 'kb-card', role: 'button', tabindex: '0', onclick: () => openDrawer(loc.id) },
     el('div', { class: 'kb-l1' },
-      el('span', { class: 'ref', text: tete }),
+      el('span', { class: 'ref', text: loc['Référence'] || '' }),
       el('span', { class: 'kb-dates', text: `${fmtDate(loc['Date début'])} → ${fmtDate(loc['Date fin prévue'])}` })),
+    sous ? el('div', { class: 'kb-sous', text: sous }) : null,
     el('div', { class: 'kb15' }, items));
 }
 
@@ -735,34 +844,19 @@ function extensionsPossibles(loc) {
     return !autres.some(l => { const v = Rental.fenetreLoc(l); return v && v[0] <= w[1] && w[0] <= v[1]; });
   });
 }
-/* La prochaine location qui bloque, pour expliquer le refus à l'opérateur. */
-function prochaineLoc(loc) {
-  const fin = finEffective(loc);
-  if (!fin) return null;
-  return concurrentes(loc)
-    .filter(l => l['Date début'] && l['Date début'] > fin)
-    .sort((a, b) => a['Date début'].localeCompare(b['Date début']))[0] || null;
-}
+/* `prochaineLoc` vivait ici : elle nommait la location qui bloquait une extension, pour
+ * expliquer le refus dans le bandeau. Le bandeau est parti le 02/09, plus personne ne
+ * l'appelait. test-extensions.js en garde sa propre copie et n'en depend pas. */
 
 /* Loyer final = loyer initial + extensions + (jours de retard x prix du jour).
    Les extensions sont d'autres LOCATIONS liées par "Prolongation de", on somme leur loyer. */
 function loyerFinal(loc) { return Rental.loyerFinal(loc, DB.LOCATIONS); }
 
-/* Bandeau au-dessus du bloc message : l'opérateur voit ce qu'il a le droit de vendre
-   avant de rédiger la relance J-24h, qui est le message qui porte l'offre d'extension. */
-function blocExtensions(loc) {
-  const t = TARIFS[loc['Modèle commandé']];
-  const dispo = extensionsPossibles(loc);
-  if (dispo === null) return `<div class="hint">Attribue une machine pour savoir quelles extensions sont proposables.</div>`;
-  const suiv = prochaineLoc(loc);
-  const apres = suiv ? ` ${esc(suiv['Référence'] || suiv['N° commande'] || 'La location suivante')} démarre le ${fmtDate(suiv['Date début'])}.` : '';
-  if (!dispo.length) {
-    return `<div class="note-flag"><span class="hint-alert">Ne pas proposer d'extension : la machine est déjà réservée ensuite.</span>${apres}</div>`;
-  }
-  const lignes = dispo.map(n => `+${n} j ${t ? eur(t.ext[n]) : ''}`).join(' · ');
-  const refus = dispo.length < EXT_JOURS.length ? ` Au-delà de +${dispo[dispo.length - 1]} j, ne pas proposer.${apres}` : '';
-  return `<div class="hint">Extensions proposables : ${lignes}${t ? ` · rallonge 10h ${eur(t.rallonge)}` : ''}.${refus}</div>`;
-}
+/* La grille des extensions proposables etait affichee ici, au-dessus du bloc message.
+ * Retiree du volet client le 02/09 a la demande de Gauthier : la rallonge ne fait plus
+ * partie de ce qu'un operateur propose depuis cette fiche.
+ * `extensionsPossibles` reste utilisee par fillTemplate, qui alimente la variable
+ * {{extensions_dispo}} des modeles de message. Rien d'autre ne dependait du bandeau. */
 
 /* Comment la location se termine. "Rachat" couvre le cas Collardey : appareil rendu
    très abîmé, le client propose de le racheter, la machine sort donc du parc. */
@@ -927,8 +1021,11 @@ function openDrawer(locId) {
             <option value="">(non attribuée)</option>
             ${DB.FLOTTE.filter(m => m['Type'] === 'Exosquelette' && (statutCalcule(m) !== 'Vendu' || (machine && machine.id === m.id))).map(m => {
               const busy = machineBusy(m.id, loc) && !(machine && machine.id === m.id);
-              const serie = m['N° série'] ? `${m['N° série']} · ` : '';
-              return `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(serie + (m['Nom'] || ''))}${busy ? ' (occupée)' : ''}</option>`;
+              /* Le libelle seul (Go 1, Ultra 2), demande de Gauthier du 02/09. Le N° serie
+               * qui le precedait faisait 22 caracteres et poussait le nom de l'unite hors
+               * du champ : on choisissait une machine sans voir laquelle. Le numero reste
+               * lisible sur la fiche du parc, qui est sa place. */
+              return `<option value="${m.id}" ${machine && machine.id === m.id ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(m['Nom'] || '')}${busy ? ' (occupée)' : ''}</option>`;
             }).join('')}
           </select>
           <div id="machine-hint"></div>
@@ -939,19 +1036,21 @@ function openDrawer(locId) {
       </div>
     </section>
     <section>
-      <h3>Dates &amp; rallonge</h3>
+      <h3>Dates</h3>
       <div class="field-grid">
         ${drawerField(loc, 'Date début', 'date')}
         ${drawerField(loc, 'Date fin prévue', 'date')}
       </div>
       ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')} · échéance réelle ${esc(fmtDate(finEffective(loc)) || '—')}</div>` : ''}
       ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
-      ${blocExtensions(loc)}
     </section>
     <section>
       <h3>Loyer &amp; caution</h3>
       <div class="field-grid">
-        ${drawerField(loc, 'Prix location', 'number', { label: 'Loyer initial' })}
+        ${/* Bloque le 02/09 (Gauthier) : le loyer initial vient de la commande Shopify,
+             le retoucher a la main desynchronise la facture du paiement encaisse.
+             readonly garde data-lf, donc la valeur repart intacte a l'enregistrement. */''}
+        ${drawerField(loc, 'Prix location', 'number', { label: 'Loyer initial', readonly: true })}
         ${drawerField(loc, 'Loyer final', 'number', { label: 'Loyer final (clôture)', readonly: true })}
         <div class="field"><label>Option caution</label>
           <select data-lf-bool="Option Sérénité">
@@ -1099,15 +1198,28 @@ function openDrawer(locId) {
 
     const fillTemplates = () => {
       const canal = canalDe();
-      const list = DB.MODELES.filter(t => t['Canal'] === canal);
+      /* Tri par numero, demande de Gauthier du 02/09. Airtable rend les fiches dans
+       * l'ordre de creation, donc la liste sortait « SMS 3, SMS 6, SMS 6bis, SMS 1 ... »
+       * et il fallait la lire en entier pour trouver le bon. */
+      const list = DB.MODELES.filter(t => t['Canal'] === canal)
+        .sort((a, b) => cmpOrdreModele(a['Nom'], b['Nom']));
       sel.replaceChildren(...(list.length
         ? list.map(t => el('option', { value: t.id, text: t['Nom'] || '' }))
         : [el('option', { value: '', text: `(aucun modèle ${canal} dans Airtable)` })]));
+      /* Preselection sur l'etape reelle du dossier : c'est presque toujours le message
+       * que l'operateur veut, et un mauvais modele preselectionne se voit tout de suite
+       * dans l'apercu. Sans correspondance, on laisse le premier de la liste. */
+      const attendu = modelePourEtape(loc, canal, list);
+      if (attendu) sel.value = attendu.id;
       if (objet) objet.value = '';
       updatePreview();
     };
 
-    sel.addEventListener('change', updatePreview);
+    /* On vide l'objet AVANT de recalculer : updatePreview ne remplit l'objet que s'il
+     * est vide, pour ne pas ecraser une reformulation ecrite a la main. Sans ce vidage,
+     * changer de modele laissait l'ancien objet en place et on envoyait le MAIL 1 sous
+     * l'objet du MAIL 4. Signale par Gauthier le 02/09, capture a l'appui. */
+    sel.addEventListener('change', () => { if (objet) objet.value = ''; updatePreview(); });
     // Le texte est modifiable a la main : le compteur doit suivre la frappe, pas seulement
     // le choix du modele, sinon il ment des la premiere correction.
     zone.addEventListener('input', () => { majCompteur(); autoGrow(); });
@@ -1246,7 +1358,7 @@ function openDrawer(locId) {
       /* Sequence de cloture V11 (mails 5.1 et 5.4). Les modeles actuels correspondants
        * sont Email 7 et Email 9 ; la facture (5.2) et la confirmation de remboursement
        * (5.3) n'existent pas encore, elles rejoindront la file quand elles existeront. */
-      for (const nom of ['Email 7 - Clôture et restitution caution', "Email 9 - Demande d'avis"]) {
+      for (const nom of ['Email 7 - OK + retour caution 7j', 'Email 10 - Avis, prévu']) {
         const t = DB.MODELES.find(m => m['Nom'] === nom);
         if (!t) continue;
         await createRecord('COMMUNICATIONS', {
@@ -2235,8 +2347,26 @@ if ($('#parc-nouvel-appareil')) $('#parc-nouvel-appareil').addEventListener('cli
     if (!kbBouge) return;
     kbBouge = false; e.stopPropagation(); e.preventDefault();
   }, true);
-  $('#drawer-backdrop').addEventListener('click', closeDrawer);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  /* Fermeture du panneau : le fond et la touche Echap. Les deux fermaient trop vite.
+   *
+   * Echap servait aussi a refermer une liste deroulante ouverte (le select Modele des
+   * blocs message). Le navigateur refermait la liste ET laissait passer la touche, donc
+   * le panneau entier disparaissait, brouillon compris. Premier Echap : on sort du
+   * champ. Second : on ferme. Le geste attendu marche, l'autre reste possible.
+   *
+   * Le fond ecoute mousedown et non click : une selection de texte commencee dans le
+   * message et relachee au-dessus du fond compte comme un clic, et fermait tout. Un
+   * mousedown sur le fond, lui, ne peut pas venir d'un geste commence dans le panneau. */
+  $('#drawer-backdrop').addEventListener('mousedown', closeDrawer);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const actif = document.activeElement;
+    if (actif && actif.closest('#drawer') && actif.matches('select, input, textarea')) {
+      actif.blur();
+      return;
+    }
+    closeDrawer();
+  });
   // Clavier : Entree ou Espace vaut clic sur les elements rendus focusables par l'audit du 30/08.
   document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;

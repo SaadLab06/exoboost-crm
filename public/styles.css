@@ -220,13 +220,19 @@ button, input, select, textarea { font-family: inherit; }
    cloture, issue de location, autres canaux. Replie par defaut, jamais supprime. */
 .drawer details.avance { border-top: 1px solid var(--grey-200); padding: 22px 0; margin: 0; }
 .drawer details.avance section { border-top: 0; padding-bottom: 0; }
+/* Le titre etait plus petit et plus clair que tous les autres titres du volet
+   (11px gris-400 contre 12px gris-600 pour les h3), donc c'est celui qu'on voyait le
+   moins alors que c'est le seul sur lequel il faut cliquer. Il passe a l'echelle des
+   h3, et il vire au bleu une fois ouvert : c'est ce qui dit que la section est
+   depliee, sinon rien ne distingue son contenu du reste du volet. */
 .drawer details.avance > summary {
-  cursor: pointer; font-size: 11px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .12em; color: var(--grey-400); list-style: none;
+  cursor: pointer; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .1em; color: var(--grey-600); list-style: none;
 }
+.drawer details.avance[open] > summary { color: var(--blue-dark); margin-bottom: 4px; }
 .drawer details.avance > summary::-webkit-details-marker { display: none; }
-.drawer details.avance > summary::before { content: '\25B8  '; }
-.drawer details.avance[open] > summary::before { content: '\25BE  '; }
+.drawer details.avance > summary::before { content: '\25B8'; display: inline-block; width: 16px; color: var(--blue); }
+.drawer details.avance[open] > summary::before { content: '\25BE'; }
 .drawer details.avance > *:not(summary) { margin-top: 14px; }
 /* Le bouton d'enregistrement est unique et en bas, il suit le defilement. Les marges
    negatives le font aller d'un bord a l'autre du volet : sinon le texte des sections
@@ -386,8 +392,13 @@ button, input, select, textarea { font-family: inherit; }
 .journal-form input[list] { width: 110px; }
 
 /* ---- Redesign carte pipeline (25/08 soir, valide sur maquette) ---- */
-.kb-l1 { display: flex; justify-content: space-between; align-items: baseline; }
-.kb-dates { font-family: var(--mono); font-size: 11px; color: var(--grey-400); }
+.kb-l1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+/* flex: none + nowrap : sans ca, une reference longue comprimait les dates et les
+   cassait en deux lignes de trois caracteres. */
+.kb-dates { font-family: var(--mono); font-size: 11px; color: var(--grey-400); flex: none; white-space: nowrap; }
+/* Client et modele, sous la reference (02/09). Gris et non gras : la carte doit se
+   lire de haut en bas, reference d'abord, pas trois informations de meme poids. */
+.kb-sous { font-size: 13px; color: var(--grey-600); margin-top: 2px; line-height: 1.4; }
 .kb-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .kb-tag { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--grey-100); color: var(--grey-600); }
 .kb-tag.t-ok { background: var(--blue-light); color: var(--blue-dark); font-family: var(--mono); font-weight: 400; }
@@ -430,8 +441,11 @@ button, input, select, textarea { font-family: inherit; }
 /* ---- Carte pipeline v15 (30/08) : la representation du bloc de la maquette Lukas.
    Pastille verte = fait, horodatage reel · grise = pas encore fait · cercle rouge = bloquant.
    Les lignes MAIL / SMS avec un contenu enregistre se deplient dessus. ---- */
-.kb15 { margin-top: 8px; display: flex; flex-direction: column; }
-.kb15-li, .kb15-fold summary { display: flex; align-items: baseline; gap: 7px; font-size: 12px; line-height: 1.45; padding: 2px 0; }
+/* Echelle relevee le 02/09 : 12px sur 1.45 avec des horodatages a 10px se lisait mal
+   sur une colonne etroite, remarque de Gauthier a la relecture du pipeline. Une carte
+   gagne environ 12px de haut, ce qui reste sous la hauteur d'une colonne. */
+.kb15 { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--grey-100); display: flex; flex-direction: column; }
+.kb15-li, .kb15-fold summary { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.55; padding: 3px 0; }
 .kb15-fold summary { cursor: pointer; list-style: none; }
 .kb15-fold summary::-webkit-details-marker { display: none; }
 /* inline-block : hors des cartes (legende), un span inline ignorerait width/height
@@ -443,7 +457,7 @@ button, input, select, textarea { font-family: inherit; }
 .kb15-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb15-li.fut .kb15-l { color: var(--grey-600); }
 .kb15-l.bad { color: var(--danger-ink); font-weight: 600; }
-.kb15-t { flex: none; margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--grey-400); }
+.kb15-t { flex: none; margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--grey-600); padding-left: 6px; }
 .kb15-fold summary .kb15-l { color: var(--blue-dark); }
 .kb15-fold summary:hover .kb15-l { text-decoration: underline; }
 .kb15-msg { background: var(--blue-light); border: 1px solid #cbdcfb; border-radius: var(--radius-sm); padding: 9px 11px; margin: 4px 0 6px 16px; font-size: 12px; white-space: pre-wrap; color: var(--text); }

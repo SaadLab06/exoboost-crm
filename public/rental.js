@@ -71,13 +71,18 @@
    * crons, questionnaires) arrivent avec l'implementation etape par etape. */
   const ETAPES_V15 = [
     ['1. Payée', 'Webhook order paid → Fiches Client + Location · attribution d\'unité · MAIL 1 + SMS 1'],
-    ['2. Contrat', 'Contrat par modèle rempli auto · page de signature CRM · relances J+1 / J+3 · MAIL 2.1'],
+    /* Un seul contrat pour les 4 modeles depuis le V13 (Gauthier, 02/09) : ce sont les
+     * champs de fusion qui changent, pas le document. */
+    ['2. Contrat', 'Contrat unique rempli auto (champs par modèle) · page de signature · relances J+1 / J+3 · MAIL 2.1'],
     ['3. Étiquette à créer', 'Notification Jay · étiquettes aller + retour + point relais uploadés sur la Fiche Location'],
     ['4. Carton à préparer', 'J-3 « Expéditions à préparer » · questionnaire 9 étapes + photo (Lumecav) · état des lieux ALLER'],
     ['5. Livraison', 'Scan prise en charge Chronopost → Parc « En location » · barre Planning bleu plein'],
     ['6. En location', 'Livré au point relais → MAIL 3 + 4 PJ · SMS 4 ou 4 bis selon signature · accord tacite 72h (art. 7)'],
     ['7. Fin demain', 'Cron 18h la veille de la fin → MAIL 4 + SMS 5 · dépôt attendu avant 18h'],
-    ['8. En retard', 'Cron 20h puis J+1 à J+4 à 10h → SMS 6bis / 6ter + MAIL 4bis · retenue par jour · mise en demeure J+5'],
+    /* V15 (02/09) : l'escalade quotidienne et la mise en demeure J+5 sont supprimees du
+     * cote messages. Un seul declenchement, 18h le jour de la fin. La mise en demeure
+     * reste dans le contrat (art. 14bis) mais Gauthier la gere en direct avec le SAV. */
+    ['8. En retard', 'Cron 18h le jour de la fin → SMS 4 + MAIL 5 · retenue par jour · relance SAV en direct'],
     ['9. Retour en transit', 'Scan dépôt retour → date retour effective · MAIL dépôt confirmé · arrivée Lumecav estimée'],
     ['10. Réception', 'Livré chez Lumecav → QR + questionnaire état des lieux retour · incidents auto · PDF archivé'],
     ['11. Caution à rembourser', 'Conforme → facture + MAIL 5.1 / 5.2 · remboursement = caution − retenue retard (Lukasz)'],
@@ -605,7 +610,28 @@
     return j;
   }
 
+  /* Decoupe un texte en morceaux « texte » et « lien ». Sert aux lignes de carte, dont
+   * le contenu vient d'Airtable : la zone étiquettes doit afficher des liens cliquables
+   * (Gauthier, 02/09), et le reste doit rester du texte inerte.
+   *
+   * Le decoupage est ici, pas dans app.js, pour deux raisons : il est testable sous node
+   * (test-liens.js), et il ne fabrique aucun noeud DOM. C'est app.js qui decide quoi en
+   * faire. Aucune concatenation de HTML nulle part : le contenu n'est pas a nous. */
+  function segmentsLiens(txt) {
+    const s = String(txt == null ? '' : txt);
+    const out = [];
+    let i = 0;
+    for (const m of s.matchAll(/https?:\/\/[^\s]+/g)) {
+      if (m.index > i) out.push({ type: 'texte', valeur: s.slice(i, m.index) });
+      out.push({ type: 'lien', valeur: m[0] });
+      i = m.index + m[0].length;
+    }
+    if (i < s.length) out.push({ type: 'texte', valeur: s.slice(i) });
+    return out;
+  }
+
   return {
+    segmentsLiens,
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS, VALEURS_REMPLACEMENT, BAREME_ART12,
     CAUTIONS, cautionAttendue,
     ETAPES_V11, VERS_V11, CLOSED_V11, jalons,

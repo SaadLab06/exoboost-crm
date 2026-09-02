@@ -77,6 +77,14 @@ const PLAN = {
     { name: 'Signature signée le',  type: 'dateTime', options: STAMP, description: 'Clic Signer du client' },
     { name: 'Contrat PDF', type: 'url', description: 'Lien vers le contrat signe archive' },
 
+    // Etape 3 : la maquette v15 affiche « Lien etiquette aller · Lien etiquette retour ».
+    // Aujourd'hui la zone ne montre que les numeros de suivi : il n'existe nulle part ou
+    // Jay depose les PDF. Gauthier, 02/09 16:32 : « s'assurer que la zone Etiquette aller
+    // + retour affiche bien les liens des docs quand jay les a charges ». Meme type que
+    // Contrat PDF, pour rester sur le meme geste (coller une URL).
+    { name: 'Étiquette aller',  type: 'url', description: 'Lien vers le PDF de l etiquette aller, depose par Jay' },
+    { name: 'Étiquette retour', type: 'url', description: 'Lien vers le PDF de l etiquette retour prepayee, depose par Jay' },
+
     // Etape 10 : le montant propose par le bareme et le montant reellement valide
     // sont deux choses differentes, Lukas peut ajuster a la main.
     { name: 'Montant retenue proposé', type: 'currency', options: EUR, description: 'Calcule depuis le bareme et les dommages saisis. Jamais envoye au client tel quel' },

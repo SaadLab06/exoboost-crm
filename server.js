@@ -7,6 +7,16 @@ const { messagesDus } = require('./public/scheduler');
 const { remplir, dateFr } = require('./public/rental');
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
+const { ajouterDemo } = require('./demo-pipeline');
+
+/* Pipeline de DEMONSTRATION. Demande de Gauthier le 02/09 : des dossiers fictifs a
+ * chaque etape, avec leurs mails et SMS, pour relire le pipeline avant deploiement.
+ *
+ * Coupe par defaut, comme l'envoi. DEMO_PIPELINE=1 dans .env pour l'allumer.
+ * Les fiches sont fabriquees a la volee dans la reponse de /api/bootstrap : elles ne
+ * touchent ni Airtable, ni le cache, et disparaissent des que le drapeau retombe.
+ * Toute ecriture sur un id « demo-... » est refusee plus bas. */
+const DEMO_PIPELINE = process.env.DEMO_PIPELINE === '1';
 
 const app = express();
 app.set('trust proxy', true); // derriere Traefik : req.ip = vraie IP client
@@ -164,15 +174,29 @@ app.get('/api/bootstrap', async (req, res) => {
     const keys = Object.keys(TABLES);
     const results = await Promise.all(keys.map(k => readTable(k, fresh)));
     const data = {};
-    keys.forEach((k, i) => { data[k] = results[i]; });
+    /* Copie de surface OBLIGATOIRE : readTable rend le tableau du cache lui-meme.
+     * Sans la copie, l'injection de demo ci-dessous empilerait ses fiches dans le
+     * cache a chaque appel, et elles finiraient par ressembler a de vraies donnees. */
+    keys.forEach((k, i) => { data[k] = results[i].slice(); });
+    if (DEMO_PIPELINE) {
+      const { manquants } = ajouterDemo(data, new Date().toISOString().slice(0, 10));
+      if (manquants.length) console.warn('demo : modeles absents ->', manquants.join(' | '));
+    }
     res.json(data);
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
 });
 
+/* Un dossier de demo n'existe pas dans Airtable. Sans ce garde, un clic sur « Retour
+ * recu » depuis une carte de demo remonterait un 404 Airtable illisible, et le
+ * relecteur croirait a une panne du CRM. Le refus dit ce qui se passe. */
+const REFUS_DEMO = "Dossier de démonstration : aucune écriture possible, il n'existe pas dans Airtable.";
+const estDemo = (v) => typeof v === 'string' && v.startsWith('demo-');
+
 app.patch('/api/records/:table/:id', async (req, res) => {
   try {
+    if (estDemo(req.params.id)) return res.status(400).json({ error: REFUS_DEMO });
     const name = tableName(req.params.table);
     const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(name)}/${req.params.id}`, {
       method: 'PATCH',
@@ -188,6 +212,8 @@ app.patch('/api/records/:table/:id', async (req, res) => {
 
 app.post('/api/records/:table', async (req, res) => {
   try {
+    const lies = Object.values(req.body.fields || {}).flat();
+    if (lies.some(estDemo)) return res.status(400).json({ error: REFUS_DEMO });
     const name = tableName(req.params.table);
     const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(name)}`, {
       method: 'POST',

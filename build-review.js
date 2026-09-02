@@ -14,7 +14,10 @@
  * Option --demo : ajoute une location FICTIVE par colonne v15 vide, pour que Gauthier
  * puisse relire les etapes que les vraies donnees ne remplissent jamais (9 colonnes sur
  * 14 le 02/09). Rien n'est ecrit dans Airtable, les fiches sont prefixees DEMO.
- * Sortie : review-AAAAMMJJ-demo.html, pour ne pas ecraser l'apercu de production. */
+ * Sortie : review-AAAAMMJJ-demo.html, pour ne pas ecraser l'apercu de production.
+ *
+ * Option --v15 : montre les modeles Email/SMS du dernier docx a la place de ceux de la
+ * sauvegarde, pour les faire relire avant injection. Voir la constante V15 plus bas. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +26,21 @@ const { remplir, dateFr, machineProposee, RENDUES } = require('./public/rental')
 const { ajouterDemo } = require('./demo-pipeline');
 
 const DEMO = process.argv.includes('--demo');
+
+/* Option --v15 : remplace les modeles Email et SMS de la sauvegarde par ceux de
+ * docs/sources/modeles-v15.json. RIEN N'EST ECRIT DANS AIRTABLE.
+ *
+ * L'option a servi le 02/09 a montrer les modeles V15 a Gauthier avant de les injecter.
+ * L'injection a eu lieu depuis (seed-modeles-v15.js --apply, 02/09 19:48) : Airtable et
+ * le JSON disent maintenant la meme chose, et un apercu normal suffit.
+ *
+ * Elle reste utile pour la prochaine revision : quand un nouveau docx arrive, on relance
+ * extract-modeles-v15.js puis build-review.js --v15 pour faire relire les nouveaux textes
+ * en place AVANT de toucher a la base.
+ *
+ * Attention : tant que le JSON n'a pas ete re-extrait, cette option montre les modeles du
+ * dernier docx, pas l'etat reel d'Airtable. Ne l'utiliser que pour ca. */
+const V15 = process.argv.includes('--v15');
 
 // ---- 1. Donnees : derniere sauvegarde, remise dans la forme de /api/bootstrap ----
 const dir = path.join(__dirname, 'backups');
@@ -34,6 +52,14 @@ const snapshot = {
   FLOTTE: flat('FLOTTE'), CLIENTS: flat('CLIENTS'), LOCATIONS: flat('LOCATIONS'),
   COMMUNICATIONS: flat('COMMUNICATIONS'), CONTROLES: flat('CONTROLES ENTRETIENS'), MODELES: flat('MODELES MESSAGES'),
 };
+
+/* Les WhatsApp ne sont pas concernes : le document V15 ne parle que d'Email et de SMS,
+ * et seed-modeles-v15.js applique exactement la meme regle de tri. */
+if (V15) {
+  const { records } = require('./modeles-v15');
+  const gardes = snapshot.MODELES.filter(m => m['Canal'] !== 'Email' && m['Canal'] !== 'SMS');
+  snapshot.MODELES = [...gardes, ...records.map((f, i) => ({ id: 'v15-' + i, ...f }))];
+}
 
 // ---- 1b. Attributions simulees : meme regle qu'assign-machines.js, FUTURES uniquement.
 // Les locations deja parties restent « non attribuee » : l'unite reelle est une question
@@ -62,8 +88,8 @@ for (const loc of ouvertes) {
  * machine, et l'attribution automatique la lui donnerait, ce qui le sortirait de sa
  * colonne. Avant la file : le planificateur simule alors aussi leurs messages, sinon
  * les blocs Communications des cartes de demo seraient vides et illisibles. */
-let demoAjoutees = [];
-if (DEMO) demoAjoutees = ajouterDemo(snapshot, aujourdHui);
+let demo = { ajoutees: [], manquants: [] };
+if (DEMO) demo = ajouterDemo(snapshot, aujourdHui);
 
 // ---- 2. La file simulee : meme calcul que runRelances, contenu compris ----
 const parNom = new Map(snapshot.MODELES.map(m => [m['Nom'], m]));
@@ -131,7 +157,16 @@ fs.writeFileSync(out, html);
 console.log('OK ' + out);
 console.log('   donnees : ' + file + ' · ' + snapshot.LOCATIONS.length + ' locations · '
   + n + ' message(s) simule(s) en file · ' + nbAttrib + ' attribution(s) simulee(s)');
+if (V15) {
+  console.log('   --v15 : modeles Email/SMS pris dans modeles-v15.json, pas dans la sauvegarde.');
+  console.log('           Rien n\'est ecrit dans Airtable. A n\'utiliser que pour faire relire');
+  console.log('           un nouveau docx avant injection.');
+}
 if (DEMO) {
-  console.log('   demo : ' + demoAjoutees.length + ' colonne(s) remplie(s) par un dossier fictif');
-  for (const d of demoAjoutees) console.log('     · ' + d);
+  console.log('   demo : ' + demo.ajoutees.length + ' colonne(s) remplie(s) par un dossier fictif');
+  for (const d of demo.ajoutees) console.log('     · ' + d);
+  if (demo.manquants.length) {
+    console.log('   MODELES ABSENTS de MODELES MESSAGES (' + demo.manquants.length + ') :');
+    for (const d of demo.manquants) console.log('     ! ' + d);
+  }
 }
