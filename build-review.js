@@ -9,12 +9,20 @@
  * SIMULATION calculee par le vrai planificateur — rien n'est ecrit dans Airtable.
  *
  * Usage : node build-review.js  ->  review-AAAAMMJJ.html (gitignore, contient des
- * donnees clients : ne JAMAIS le committer). */
+ * donnees clients : ne JAMAIS le committer).
+ *
+ * Option --demo : ajoute une location FICTIVE par colonne v15 vide, pour que Gauthier
+ * puisse relire les etapes que les vraies donnees ne remplissent jamais (9 colonnes sur
+ * 14 le 02/09). Rien n'est ecrit dans Airtable, les fiches sont prefixees DEMO.
+ * Sortie : review-AAAAMMJJ-demo.html, pour ne pas ecraser l'apercu de production. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { messagesDus } = require('./public/scheduler');
 const { remplir, dateFr, machineProposee, RENDUES } = require('./public/rental');
+const { ajouterDemo } = require('./demo-pipeline');
+
+const DEMO = process.argv.includes('--demo');
 
 // ---- 1. Donnees : derniere sauvegarde, remise dans la forme de /api/bootstrap ----
 const dir = path.join(__dirname, 'backups');
@@ -48,6 +56,14 @@ for (const loc of ouvertes) {
     'Location': [loc.id],
   });
 }
+
+/* ---- 1c. Locations de demonstration, apres l'attribution et avant la file.
+ * Apres l'attribution : le dossier place en « 1. Payée » n'a volontairement pas de
+ * machine, et l'attribution automatique la lui donnerait, ce qui le sortirait de sa
+ * colonne. Avant la file : le planificateur simule alors aussi leurs messages, sinon
+ * les blocs Communications des cartes de demo seraient vides et illisibles. */
+let demoAjoutees = [];
+if (DEMO) demoAjoutees = ajouterDemo(snapshot, aujourdHui);
 
 // ---- 2. La file simulee : meme calcul que runRelances, contenu compris ----
 const parNom = new Map(snapshot.MODELES.map(m => [m['Nom'], m]));
@@ -110,8 +126,12 @@ html = html.replace('<script src="rental.js"></script>',
   () => '<script>' + stub + '</script>\n<script>\n' + pub('rental.js') + '\n</script>');
 html = html.replace('<script src="app.js"></script>', () => '<script>\n' + pub('app.js') + '\n</script>');
 
-const out = path.join(__dirname, 'review-' + stamp.replace(/-/g, '') + '.html');
+const out = path.join(__dirname, 'review-' + stamp.replace(/-/g, '') + (DEMO ? '-demo' : '') + '.html');
 fs.writeFileSync(out, html);
 console.log('OK ' + out);
 console.log('   donnees : ' + file + ' · ' + snapshot.LOCATIONS.length + ' locations · '
   + n + ' message(s) simule(s) en file · ' + nbAttrib + ' attribution(s) simulee(s)');
+if (DEMO) {
+  console.log('   demo : ' + demoAjoutees.length + ' colonne(s) remplie(s) par un dossier fictif');
+  for (const d of demoAjoutees) console.log('     · ' + d);
+}

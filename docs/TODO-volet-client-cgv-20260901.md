@@ -5,7 +5,7 @@
 1. **CGV septembre 2026** (`CGV -EXB.docx`, reçues le 01/09). Font foi côté client.
 2. **Pipeline v15** (`docs/sources/original/pipeline-locations-exoboost-v15.html`). Spec du CRM.
 3. **Maquette du volet** (`Volet client CRM exb .docx`, 6 captures, aucune annotation texte).
-4. **Thème Shopify en ligne** (`full store files/sections/location-configurator.liquid`). Source réelle des montants facturés.
+4. **Boutique en ligne**, lue sur `exoboost.fr`. Source réelle des montants facturés. ATTENTION: `full store files/sections/location-configurator.liquid` n'en est PAS la source. Son objet `prices:` est un repli, écrasé au chargement par les prix des variantes Shopify. Ne jamais citer le fichier de thème pour dire ce qui est facturé, lire la page en ligne. Erreur commise le 02/09, voir E1.
 5. **Nouveaux contrats par modèle**: pas encore livrés, pas encore relus par Lukas.
 
 ## Documents PÉRIMÉS, ne pas s'en servir comme référence
@@ -163,7 +163,9 @@ Cible du volet: `openDrawer()` dans `public/app.js` ligne 854. Règles métier: 
 - [ ] B2.5 Imputer en priorité sur le dépôt de garantie.
 - [ ] B2.6 Solde facturé payable sous **14 jours** (CGV art. 2.2). À reporter dans les nouveaux contrats et dans le modèle de facture.
 - [x] B2.7 Le dépôt chez le transporteur arrête le décompte. Conforme v15 étapes 8 et 9.
-- [ ] B2.8 BUG RÉEL, vérifié dans le code: v15 étape 9 et CGV art. 2.2 arrêtent le décompte au scan de DÉPÔT, mais le code actuel écrit `Date retour effective` au bouton « Retour reçu à Lumecav » (`app.js` ligne 1108), pas au dépôt. Le dépôt écrit `Date dépôt retour` (ligne 1105). `joursRetard()` lit `Date retour effective` (`rental.js` ligne 176), donc les jours de transit dépôt vers Lumecav sont facturés comme du retard à un client qui a rendu à l'heure. Les relances, elles, s'arrêtent bien au dépôt (`RENDUES` inclut « 7. Retour déposé »). Seule la facturation sur-compte.
+- [x] **B2.8 CORRIGÉ le 02/09.** `joursRetard()` lit désormais `Date dépôt retour` en priorité, avec repli sur `Date retour effective` pour les dossiers anciens où le dépôt n'a jamais été saisi. Conforme CGV art. 2.2 et v15 étape 9. Portée volontairement limitée à cette fonction: les autres lectures de `Date retour effective` (chronologie `app.js` 448 et 454, jalon `rental.js` 249 et 528) veulent bien dire l'arrivée Lumecav et n'ont pas bougé, donc B2.9 tombe. Verrouillé par 4 tests dans `test-cgv.js`, dont un qui rend 3 avec l'ancien code et 0 avec le nouveau. Régression prouvée en remettant l'ancien code: le test échoue bien.
+- [x] **NOUVEAU 02/09, corrigé: la mise en demeure réclamait trop.** `app.js` `valeur_remplacement` préférait la fiche FLOTTE à la grille. Les 8 fiches portent 799/999/1399/1899, qui sont les prix de VENTE Shopify du 25/08 recopiés par `fill-replacement.js`, alors que les CGV art. 2.5 fixent 720/832/1279/1500. On réclamait donc jusqu'à 399 € de plus que le contrat dans un courrier opposable. La grille prime maintenant, la fiche ne sert plus que de repli hors grille. Verrouillé par 2 tests de source dans `test-cgv.js`. Nettoyer les fiches FLOTTE reste souhaitable (B4.2) mais le code n'en dépend plus.
+- [ ] ~~B2.8 BUG RÉEL, vérifié dans le code:~~ (texte d'origine conservé pour mémoire) v15 étape 9 et CGV art. 2.2 arrêtent le décompte au scan de DÉPÔT, mais le code actuel écrit `Date retour effective` au bouton « Retour reçu à Lumecav » (`app.js` ligne 1108), pas au dépôt. Le dépôt écrit `Date dépôt retour` (ligne 1105). `joursRetard()` lit `Date retour effective` (`rental.js` ligne 176), donc les jours de transit dépôt vers Lumecav sont facturés comme du retard à un client qui a rendu à l'heure. Les relances, elles, s'arrêtent bien au dépôt (`RENDUES` inclut « 7. Retour déposé »). Seule la facturation sur-compte.
 - [ ] B2.9 Correction à concevoir avec soin: `Date retour effective` est aussi utilisée comme date d'arrivée Lumecav par la chronologie (`app.js` lignes 448 et 454) et le jalon « Retour reçu » (`rental.js` lignes 249 et 528). Clarifier la sémantique, un champ par événement, puis faire lire la date de dépôt à `joursRetard()`. Mettre à jour `test-regularisation.js` et `test-extensions.js` en conséquence.
 
 ### B3. Caution et Option Sérénité
@@ -217,9 +219,9 @@ Cible du volet: `openDrawer()` dans `public/app.js` ligne 854. Règles métier: 
 
 ### B8. Bloquants avant publication des CGV
 
-- [ ] B8.1 BLOQUANT médiateur de la consommation non désigné. CGV art. 12 porte `{{nom_médiateur}}`, `{{adresse_médiateur}}`, `{{site_médiateur}}`. Obligatoire en B2C.
-- [ ] B8.2 BLOQUANT CGV art. 3.2 et Annexe 3: l'encadré réglementaire des garanties légales (modèle A, annexe à l'article D.211-2) manque, marqué à insérer.
-- [ ] B8.3 BLOQUANT COMMERCIAL: ne pas publier les CGV avant d'avoir traité E1, sinon le site affiche deux prix différents.
+- [ ] B8.1 BLOQUANT médiateur de la consommation non désigné. CGV art. 12 porte `{{nom_médiateur}}`, `{{adresse_médiateur}}`, `{{site_médiateur}}`. Obligatoire en B2C. **Gauthier 02/09: « c'est faute, ça a ajouté automatiquement », il renvoie un fichier propre.** PIÈGE: « propre » doit vouloir dire **médiateur nommé**, pas placeholder supprimé. Un médiateur est obligatoire en B2C, l'effacer aggrave le problème. Revérifier à réception.
+- [ ] B8.2 BLOQUANT CGV art. 3.2 et Annexe 3: l'encadré réglementaire des garanties légales (modèle A, annexe à l'article D.211-2) manque, marqué à insérer. **Même réponse de Gauthier le 02/09, même piège:** l'encadré est obligatoire et doit être reproduit à l'identique, pas retiré. Revérifier à réception.
+- [x] ~~B8.3 BLOQUANT COMMERCIAL sur E1~~ LEVÉ le 02/09: E1 était un faux conflit, la boutique facture déjà la grille des CGV.
 - [ ] B8.4 Publier sur exoboost.fr, vérifier « Dernière mise à jour : septembre 2026 ».
 - [ ] B8.5 Vérifier que le lien CGV du tunnel pointe sur la nouvelle version.
 - [ ] B8.6 Pas de rétroactivité. Archiver la version précédente, garder trace de la version acceptée par commande.
@@ -274,20 +276,90 @@ Les deux documents sont à jour, donc ces écarts sont de vrais arbitrages à de
 
 ---
 
+## E ter. Outils livrés le 02/09
+
+- **`node build-review.js --demo`** → `review-AAAAMMJJ-demo.html`. Ajoute une location FICTIVE
+  par colonne v15 vide (9 sur 14 avec les vraies données), pour que Gauthier puisse relire les
+  étapes que les données réelles ne remplissent jamais. Recettes dans `demo-pipeline.js`.
+  La colonne d'arrivée n'est jamais forcée: elle est déduite par `versV15()`, comme pour un
+  vrai dossier, donc une carte mal placée signale un vrai bug, pas un décor. Les fiches sont
+  préfixées `DEMO`, client « Démo », note explicite en tête du volet. **Aucune écriture Airtable.**
+  Une colonne déjà occupée par un vrai dossier n'est pas remplie: la démo s'efface au fur et
+  à mesure que les vraies locations avancent.
+- **`node check-cgv-docx.js "chemin/CGV.docx"`**. Relit un .docx de CGV et refuse ce qui bloque
+  la publication: placeholders `{{...}}`, mentions « à compléter » / « à insérer », médiateur non
+  nommé (nom, adresse ET site, un placeholder ne passe pas), encadré des garanties légales
+  absent, et les 20 montants des art. 2.1 à 2.5 comparés à `rental.js`. Sans dépendance: un
+  .docx est un ZIP, `zlib` suffit. Sur la version du 01/09 il sort 8 bloquants, ce qui est
+  exactement l'état connu. **À lancer dès que Gauthier renvoie le fichier propre**, pour
+  vérifier que « propre » veut dire rempli et pas simplement effacé.
+
+---
+
+## E bis. Réponses de Gauthier du 02/09, point par point
+
+| # | Sujet | Réponse | Suite |
+|---|---|---|---|
+| 1 | Prix de location | Faux conflit, la boutique facture bien la grille CGV, capture à l'appui | Clos, voir E1 |
+| 2 | Délai de restitution caution | 7 jours ouvrés confirmés. Shopify rembourse en 5 à 10 jours, 7 est la moyenne | Corriger le texte boutique qui dit encore 5, voir E2 |
+| 3 | Médiateur manquant | Inséré automatiquement à son insu, il renvoie un fichier propre | Vérifier que le médiateur est NOMMÉ, voir B8.1 |
+| 4 | Encadré garanties légales | Idem | Vérifier qu'il est INSÉRÉ, voir B8.2 |
+| 5 | Borne 48h du barème d'annulation | Il voit avec Lukas | OUVERT, bloque B5.2 |
+| 6 | `Montant caution` modifiable | « Suis ce que Lukas a décidé » | TRANCHÉ: arbitrage Lukas 4 du 30/08, la caution est exactement ce qui est facturé au checkout, donc **lecture seule + ligne d'écart**. Déjà en place, ne rien changer |
+| 7 | N° suivi aller/retour absents de la maquette | Il vérifie | OUVERT, voir D1. En attendant ils restent dans le repli « Suivi détaillé », rien ne casse |
+| 8 | Batterie supplémentaire à 25 € | Il n'avait pas l'info. Prévue au tout début, retirée, sans doute remise depuis | OUVERT, à trancher avec Lukas, voir B10.6 |
+
+Gauthier répond aux questions CRM proprement dites dans une passe suivante.
+
+---
+
 ## E. Écarts thème en ligne contre CGV, vérifiés dans le code du thème
 
-- [ ] **E1 PRIX DE LOCATION, le plus urgent.** `location-configurator.liquid` facture aujourd'hui plus cher que les CGV sur les 12 combinaisons.
+- [x] ~~**E1 PRIX DE LOCATION**~~ **FAUX CONFLIT, clos le 02/09. Ne pas rouvrir.**
 
-| Modèle | Thème 2j / 3j / 7j | CGV 2j / 3j / 7j | Écart |
+  L'objet `prices:` de `location-configurator.liquid` n'est qu'un **repli**. Le thème l'écrase
+  au chargement avec les prix réels des variantes Shopify:
+
+  ```js
+  if (bucket.sans && typeof bucket.sans.price === 'number') { MODELS[m].prices[dk] = bucket.sans.price; }
+  ```
+
+  Le littéral Liquid porte encore l'ancienne grille (Go 160/190/250, Pro 200/260/300,
+  Carbon 280/340/420, Ultra 365/425/505), mais **la boutique en ligne facture exactement la
+  grille des CGV art. 2.1**, vérifié le 02/09 sur `exoboost.fr/pages/location-exosquelette-hypershell`
+  en lisant les pastilles de durée rendues, modèle par modèle:
+
+| Modèle | Boutique en ligne 2j / 3j / 7j | CGV art. 2.1 | Écart |
 |---|---|---|---|
-| Go | 160 / 190 / 250 | 130 / 159 / 210 | -30 / -31 / -40 |
-| Pro | 200 / 260 / 300 | 170 / 219 / 259 | -30 / -41 / -41 |
-| Carbon | 280 / 340 / 420 | 240 / 279 / 350 | -40 / -61 / -70 |
-| Ultra | 365 / 425 / 505 | 340 / 390 / 462 | -25 / -35 / -43 |
+| Go | 130 / 159 / 210 | 130 / 159 / 210 | aucun |
+| Pro | 170 / 219 / 259 | 170 / 219 / 259 | aucun |
+| Carbon | 240 / 279 / 350 | 240 / 279 / 350 | aucun |
+| Ultra | 340 / 390 / 462 | 340 / 390 / 462 | aucun |
 
-  Le CRM a bien pris la baisse du 30/08, le thème non. Publier les CGV en l'état mettrait le site en contradiction avec lui-même, et le prix opposable serait celui des CGV. Question à Gauthier et Lukas: baisser le thème, ou corriger les CGV ?
+  Les 12 combinaisons sont conformes. Le conflit signalé à Gauthier le 02/09 venait d'une
+  lecture du littéral Liquid, il l'a corrigé capture à l'appui. **Règle: pour dire ce que la
+  boutique facture, lire la page en ligne, jamais le fichier de thème.** Le littéral périmé
+  reste un piège: à nettoyer un jour, sans urgence, il n'a aucun effet.
 
-- [ ] E2 Restitution de la caution: le thème promet « restituée intégralement sous 5 jours ouvrés » (`location-configurator.liquid` ligne 790), les CGV disent 7 jours ouvrés. Aligner, en sachant que 5 jours est la promesse la plus engageante.
+- [ ] E2 Restitution de la caution. **TRANCHÉ par Gauthier le 02/09: on garde 7 jours ouvrés**
+  dans les CGV. Raison donnée: le remboursement passe par Shopify, qui annonce 5 à 10 jours,
+  donc 7 est la moyenne tenable. 5 jours était le souhait mais n'est pas garantissable.
+  **Action côté boutique, pas côté CGV:** la page location promet encore « restituée
+  intégralement sous 5 jours ouvrés » (`location-configurator.liquid` ligne 790, texte de
+  thème, non piloté par les variantes, toujours en ligne le 02/09 sur les 4 modèles).
+  **FAIT le 02/09 côté thème**, gate de synchro respecté (copie locale comparée au HTML en
+  ligne avant édition, identique). `location-configurator.liquid` ligne 790 passe à 7 jours
+  ouvrés. Plus aucun « 5 jours ouvrés » dans les fichiers déployés (`sections/`, `snippets/`,
+  `templates/`); il en reste dans `.bak` et `location-configurator-preview.html`, qui ne sont
+  référencés par aucun template et ne partent pas en ligne.
+
+  **RESTE À FAIRE, hors dépôt:** la page `/pages/livraison-retour` affiche « Caution
+  remboursée sous 5 jours ouvrés ». Ce texte n'est PAS dans le thème, il est dans le corps de
+  la page côté admin Shopify. Saad doit l'éditer dans l'éditeur de pages.
+
+  Après ces deux corrections, les 4 mentions du site diront 7 jours, comme les CGV art. 2.3.
+  Note: la page location se contredisait, note « 5 jours ouvrés » et pastille « Caution
+  libérée sous 7j ouvrés », les deux visibles en même temps. La pastille était déjà juste.
 - [x] E3 Cautions et Option Sérénité du thème: conformes aux CGV, vérifié ligne par ligne.
 - [ ] E4 Vérifier aussi `location-configurator-pro.liquid` (BISKO, ALTUO, Every, encore en coming soon) s'il porte des montants.
 
