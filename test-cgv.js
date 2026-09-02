@@ -5,11 +5,16 @@
  * comparait le code a un document. Ici, chaque nombre est recopie a la main depuis les
  * CGV : si quelqu'un change une constante sans changer les CGV, ce test tombe.
  *
- * Les valeurs de reference viennent de « CGV -EXB.docx », septembre 2026, articles
- * 2.2 (penalites), 2.3 (depots), 2.4 (Option Serenite) et 2.5 (valeurs de remplacement).
+ * Les valeurs de reference viennent de « CGV_Exoboost_V5.docx », recues le 02/09/2026,
+ * articles 2.2 (penalites), 2.3 (depots), 2.4 (Option Serenite) et 2.5 (valeurs de
+ * remplacement). Voir docs/sources/cgv-v5.md.
  * NE PAS les reprendre depuis rental.js : le test ne verifierait plus rien.
  *
- * Le contrat V6 n'est PAS une source valable, Lukas l'a declare perime le 30/08.
+ * Les CGV V5 ne changent AUCUN montant par rapport a celles du 01/09 : ce test est passe
+ * tel quel a la reception. Les cinq ecarts sont textuels, listes dans cgv-v5.md.
+ *
+ * Le contrat V6 n'est PAS une source valable, Lukas l'a declare perime le 30/08. Le
+ * contrat V13 du 02/09 (docs/sources/contrat-x-series-v13.md) porte les memes montants.
  *
  * Usage : node test-cgv.js
  */

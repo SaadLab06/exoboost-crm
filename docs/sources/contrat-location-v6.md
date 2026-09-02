@@ -1,8 +1,12 @@
 # Contrat de location V6 — Hypershell X Series
 
-> **V6 IS OBSOLETE (Lukas, 30/08 17:37: « Le contrat v6 n'est plus à jour »).** New contracts exist
-> (per model, not yet proofread by Lukas) and will be delivered. Keep this file only as background;
-> the rulings below (bottom section) are the current truth.
+> **V6 IS OBSOLETE (Lukas, 30/08 17:37: « Le contrat v6 n'est plus à jour »).**
+>
+> **SUPERSEDED 02/09/2026 by the V13 contract:** see [`contrat-x-series-v13.md`](contrat-x-series-v13.md).
+> There is no per-model contract after all. Gauthier, 02/09: « C'est un contrat avec les 4 modèles,
+> faut juste changer les champs pour modèle ». One document, four models, fifteen merge fields.
+> Keep this file only as background; the rulings at the bottom of this file are still valid where
+> V13 does not contradict them.
 >
 > Verbatim key content of `original/Contrat_Location_Exoboost_V6.docx`, received 30/08/2026.
 

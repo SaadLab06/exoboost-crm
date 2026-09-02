@@ -2,15 +2,23 @@
 
 ## Documents de référence, par ordre d'autorité
 
-1. **CGV septembre 2026** (`CGV -EXB.docx`, reçues le 01/09). Font foi côté client.
+1. **CGV V5** (`docs/sources/cgv-v5.md`, original `CGV_Exoboost_V5.docx`, reçues le 02/09).
+   Font foi côté client. Remplacent les CGV du 01/09 (`CGV -EXB.docx`, archivées sous
+   `original/CGV_Exoboost_20260901.docx`). Aucun montant ne change, cinq écarts textuels
+   dont deux touchent le CRM : l'article 2.2 supprime la fenêtre de 24h de régularisation
+   avant pénalité, et la rétractation d'une location part de la validation de la commande.
 2. **Pipeline v15** (`docs/sources/original/pipeline-locations-exoboost-v15.html`). Spec du CRM.
 3. **Maquette du volet** (`Volet client CRM exb .docx`, 6 captures, aucune annotation texte).
 4. **Boutique en ligne**, lue sur `exoboost.fr`. Source réelle des montants facturés. ATTENTION: `full store files/sections/location-configurator.liquid` n'en est PAS la source. Son objet `prices:` est un repli, écrasé au chargement par les prix des variantes Shopify. Ne jamais citer le fichier de thème pour dire ce qui est facturé, lire la page en ligne. Erreur commise le 02/09, voir E1.
-5. **Nouveaux contrats par modèle**: pas encore livrés, pas encore relus par Lukas.
+5. **Contrat V13** (`docs/sources/contrat-x-series-v13.md`, original
+   `Contrat_Exoboost_X_Series_V13.docx`, reçu le 02/09). Il n'y aura pas de contrat par
+   modèle : un seul document couvre les quatre, avec quinze champs de fusion. Pas encore
+   relu par Lukas.
 
 ## Documents PÉRIMÉS, ne pas s'en servir comme référence
 
-- **`contrat-location-v6.md`**. Lukas, 30/08 17:37: « Le contrat v6 n'est plus à jour ». La bannière est en tête du fichier. Ses articles 2, 4, 10.3, 13, 14bis, 16 et 20 sont morts. Ne jamais l'opposer aux CGV.
+- **`contrat-location-v6.md`**. Lukas, 30/08 17:37: « Le contrat v6 n'est plus à jour ». La bannière est en tête du fichier. Ses articles 2, 4, 10.3, 13, 14bis, 16 et 20 sont morts. Ne jamais l'opposer aux CGV. Remplacé le 02/09 par `contrat-x-series-v13.md`.
+- **`CGV -EXB.docx` du 01/09**, archivées sous `original/CGV_Exoboost_20260901.docx`. Remplacées le 02/09 par les CGV V5. À ne garder que pour tracer le diff, jamais comme référence.
 - **`Grille_Tarifaire_Scenarios_V1.docx`** (21/08). Calcule tout à partir de Go 2 jours = 160 €, périmé par l'arbitrage du 30/08 et par les CGV.
 - **`whatsapp-templates-v2.md`**. v15 ne prévoit aucun envoi WhatsApp.
 
