@@ -9,8 +9,10 @@
  * attend qu'un humain le libere : demande de Lukas, voir le bloc message du CRM. C'est
  * aussi ce qui protege des faux positifs tant que le suivi transporteur n'existe pas.
  *
- * Mise en demeure J+5 : coupee le 23/08 (valeur de remplacement inconnue), reactivee
- * le 30/08 par le pipeline v15 (etape 8, MAIL 4ter) avec la grille par modele.
+ * Escalade de retard : supprimee le 02/09 par le document V15 de Gauthier. Les paliers
+ * J+1 a J+4 et la mise en demeure J+5 ont disparu, remplaces par un unique message le
+ * soir de la fin de location. Le decompte de la retenue, lui, continue de courir : il
+ * s'affiche sur la carte, il n'est simplement plus rappele au client chaque matin.
  * Branche toujours absente : cloture mauvais etat, elle attend l'ecran de validation
  * de retenue (v15 etape 12, rien ne part sans le clic de Lukasz).
  */
@@ -43,25 +45,28 @@
   const REGLES = [
     {
       code: 'J-24h',
-      modeles: ['Email 5 - Rappel fin de location', 'WhatsApp 5 - Rappel fin de location'],
+      modeles: ['Email 4 - Rappel', 'SMS 3 - Rappel', 'WhatsApp 5 - Rappel fin de location'],
       // La location court de 18h a 18h. Le rappel part 24h avant la fin, donc a 18h la veille.
       quand: (fin) => at(shiftYmd(fin, -1), 18),
       libelle: 'Rappel 24h avant la fin',
     },
     {
-      code: '20h',
-      modeles: ['WhatsApp 6bis - Points relais fermés'],
-      // 20h le jour de fin : les points relais ont ferme, le client n'a plus pu deposer.
-      // Message doux, avant toute penalite, pour rattraper le client honnete.
-      quand: (fin) => at(fin, 20),
-      libelle: 'Points relais fermés le soir de la fin',
+      /* Retard, version du document V15 du 02/09 (Gauthier) : « on supprime l'escalade
+       * mail automatique ». Un seul declencheur remplace toute l'ancienne sequence :
+       * cron 18h le jour de fin, si aucun scan de depot n'est arrive, SMS 4 + MAIL 5.
+       * Puis plus rien. La retenue par jour continue de courir sur la fiche, c'est la
+       * carte qui l'affiche en rouge, mais le client n'est plus relance chaque matin.
+       *
+       * Ont disparu avec l'ancienne escalade : les paliers J+1 a J+4 (Email 6bis,
+       * WhatsApp 6ter), la mise en demeure J+5 (Email 4ter), et le message de 20h
+       * « points relais fermes ». Ce dernier tombait deux heures apres le nouveau
+       * declencheur : deux messages le meme soir pour le meme retard. */
+      code: 'retard',
+      modeles: ['SMS 4 - Retard', 'Email 5 - Retard'],
+      quand: (fin) => at(fin, 18),
+      libelle: 'Retour non constaté le soir de la fin',
     },
   ];
-
-  /* Paliers de retard J+1 a J+4, tous les jours a 10h.
-   * Regle du contrat (art. 2) : le message part AVANT le debit qu'il annonce, jamais
-   * apres. Il annonce donc la journee en cours, pas celle d'hier. */
-  const PALIERS = [1, 2, 3, 4];
 
   function messagesDus(locations, communications, maintenant) {
     const now = maintenant instanceof Date ? maintenant : new Date(maintenant);
@@ -89,7 +94,7 @@
        * e-signature sera tranchee (build plan, section 4, variables sans source). */
       if (loc['N° commande'] && String(loc['Date début'] || '') >= ymd(now)) {
         pousser(dus, deja, loc, 'crea',
-          ['SMS 1 - Bienvenue commande', 'Email 1 - Confirmation de commande'],
+          ['SMS 1 - Confirmation', 'Email 1 - Confirmation'],
           now, 'Bienvenue commande', {});
       }
 
@@ -101,7 +106,10 @@
       if (envoiSign && !loc['Signature signée le']) {
         const e3 = at(shiftYmd(String(envoiSign).slice(0, 10), 3), 10);
         if (e3 <= now) {
-          pousser(dus, deja, loc, 'sign J+3', ['SMS 2bis - Contrat non signé J+3'], e3, 'Contrat non signé J+3', {});
+          /* La relance J+3 devient un mail dans le document V15 : « SMS 2bis » y designe
+           * desormais l'arrivee sans signature, a l'etape 6. Garder l'ancien nom aurait
+           * envoye le mauvais message. */
+          pousser(dus, deja, loc, 'sign J+3', ['Email 2ter - Relance J+3'], e3, 'Contrat non signé J+3', {});
         }
       }
 
@@ -111,42 +119,24 @@
       const tarif = TARIFS[loc['Modèle commandé']] || null;
       const retard = joursEntre(fin, ymd(now));
 
-      /* Un rappel d'avant-retour n'a plus de sens une fois le retard entame : le palier
-       * du jour porte l'information. Sans ce garde, une location en retard de 4 jours
-       * sortait 11 messages d'un coup (2 rappels, points relais fermes, puis 8 paliers)
-       * et le relecteur devait en jeter 9 a la main. Constate le 25/08 sur la vraie
-       * base : 41 messages proposes, 11 pour la seule #1013. */
-      if (retard < 1) {
-        for (const r of REGLES) {
-          const echeance = r.quand(fin);
-          if (echeance > now) continue;
-          pousser(dus, deja, loc, r.code, r.modeles, echeance, r.libelle, {});
-        }
-      }
-
-      /* Paliers de retard : seul le plus recent echu sort. En marche normale (un passage
-       * par jour) la sequence complete se construit quand meme, un palier par jour. C'est
-       * uniquement le rattrapage apres un arret qui se replie sur le dernier palier :
-       * envoyer « jour de retard n°1 » un jour 4 n'informe personne, il date. Le palier
-       * garde sa date prevue, pas celle du rattrapage. */
-      let palier = 0;
-      for (const n of PALIERS) {
-        if (retard >= n && at(shiftYmd(fin, n), 10) <= now) palier = n;
-      }
-      if (palier) {
-        pousser(dus, deja, loc, 'J+' + palier,
-          ['Email 6bis - Palier retard', 'WhatsApp 6ter - Palier retard'],
-          at(shiftYmd(fin, palier), 10), `Jour de retard n°${palier}`,
-          { numero_jour: palier, montant_jour: tarif ? tarif.jour : null, prix_rallonge: tarif ? tarif.rallonge : null });
-      }
-
-      /* Mise en demeure J+5 (v15 etape 8, MAIL 4ter). Reactivee le 30/08 : la valeur
-       * de remplacement par modele existe desormais, le blocage du 23/08 est leve.
-       * Le modele Email 4ter doit exister dans MODELES MESSAGES (seed-modeles.js). */
-      if (retard >= 5 && at(shiftYmd(fin, 5), 10) <= now) {
-        pousser(dus, deja, loc, 'demeure J+5', ['Email 4ter - Mise en demeure'],
-          at(shiftYmd(fin, 5), 10), 'Mise en demeure J+5',
-          { jours_retard: retard, valeur_remplacement: VALEURS_REMPLACEMENT[loc['Modèle commandé']] || null });
+      /* Chaque regle a sa propre fenetre. Le rappel J-24h n'a plus de sens une fois le
+       * retard entame ; la regle « retard » n'a de sens qu'a partir du soir de la fin.
+       * Sans ces gardes, une location en retard de 4 jours ressortait tous les messages
+       * d'un coup et le relecteur devait en jeter la moitie a la main. Constate le
+       * 25/08 sur la vraie base : 41 messages proposes, 11 pour la seule #1013.
+       *
+       * La deduplication par titre fait le reste : la regle « retard » reste vraie tous
+       * les jours suivants, mais elle ne sort qu'une fois. C'est exactement ce que
+       * demande le document V15, un seul message et pas une escalade quotidienne. */
+      for (const r of REGLES) {
+        if (r.code === 'J-24h' && retard >= 1) continue;
+        const echeance = r.quand(fin);
+        if (echeance > now) continue;
+        pousser(dus, deja, loc, r.code, r.modeles, echeance, r.libelle,
+          r.code === 'retard'
+            ? { jours_retard: retard, montant_jour: tarif ? tarif.jour : null,
+              valeur_remplacement: VALEURS_REMPLACEMENT[loc['Modèle commandé']] || null }
+            : {});
       }
     }
     return dus;
@@ -170,5 +160,5 @@
     }
   }
 
-  return { messagesDus, REGLES, PALIERS, PAIEMENTS_VALIDES };
+  return { messagesDus, REGLES, PAIEMENTS_VALIDES };
 }));

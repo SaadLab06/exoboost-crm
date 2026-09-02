@@ -32,48 +32,51 @@ check('la veille a 17h, rien',
   messagesDus([loc({})], [], new Date('2026-08-19T17:00:00')).length === 0);
 check('la veille a 18h01, le rappel part',
   codes(messagesDus([loc({})], [], new Date('2026-08-19T18:01:00'))).includes('J-24h'));
-check('le rappel part sur deux canaux',
+check('le rappel part sur les trois canaux',
   messagesDus([loc({})], [], new Date('2026-08-19T18:01:00'))
-    .filter(m => m.code === 'J-24h').length === 2);
+    .filter(m => m.code === 'J-24h').length === 3);
 
 console.log('');
-console.log('# nudge de 20h le soir de la fin');
+console.log('# retard : un seul message, le soir de la fin (document V15 du 02/09)');
 
-check('le jour de fin a 19h, pas encore',
-  !codes(messagesDus([loc({})], [], new Date('2026-08-20T19:00:00'))).includes('20h'));
-check('le jour de fin a 20h01, le nudge part',
-  codes(messagesDus([loc({})], [], new Date('2026-08-20T20:01:00'))).includes('20h'));
-
-console.log('');
-console.log('# paliers de retard');
-
+/* L'escalade quotidienne est supprimee. Ce qui la remplace : cron 18h le jour de fin,
+ * si le retour n'est pas constate, SMS 4 + MAIL 5. Puis plus rien, jamais. */
 const j = (n, h) => new Date(`2026-08-${String(20 + n).padStart(2, '0')}T${h}:00:00`);
 
-check('J+1 a 9h, le palier n a pas encore sonne',
-  !codes(messagesDus([loc({})], [], j(1, '09'))).includes('J+1'));
-check('J+1 a 10h01, le palier 1 sort',
-  codes(messagesDus([loc({})], [], j(1, '10'))).includes('J+1'));
-/* Garde anti-rafale du 25/08 : sur un rattrapage a froid, seul le palier le plus recent
- * sort, et les rappels d'avant-retour se taisent des le premier jour de retard. Avant ce
- * garde, la #1013 recevait 11 messages d'un coup. En marche normale, un passage par jour,
- * la sequence complete se construit quand meme (voir plus bas). */
-check('J+3 a froid : seul le palier 3 sort, sans les rappels perimes',
-  codes(messagesDus([loc({})], [], j(3, '11'))).join(',') === 'J+3');
+check('le jour de fin a 17h, rien',
+  !codes(messagesDus([loc({})], [], new Date('2026-08-20T17:00:00'))).includes('retard'));
+check('le jour de fin a 18h01, le message de retard part',
+  codes(messagesDus([loc({})], [], new Date('2026-08-20T18:01:00'))).includes('retard'));
+check('il part sur deux canaux, SMS et mail',
+  messagesDus([loc({})], [], new Date('2026-08-20T18:01:00'))
+    .filter(m => m.code === 'retard').length === 2);
 
-/* Coupee le 23/08 (valeur de remplacement inconnue), la mise en demeure J+5 est
- * reactivee le 30/08 par le pipeline v15 (etape 8, MAIL 4ter) avec la grille v15. */
-check('J+5 a 10h01, la mise en demeure sort avec la valeur de remplacement',
+/* Le point qui compte : la regle reste vraie tous les jours suivants, mais la
+ * deduplication par titre l'empeche de repartir. C'est la difference entre « un
+ * message » et « un message par jour », et c'est exactement ce que Gauthier demande. */
+/* Le MEME dossier aux deux appels : loc() fabrique une reference neuve a chaque fois,
+ * et la cle de deduplication porte la reference. Deux loc({}) sont deux locations. */
+check('J+3, le message de retard ne repart pas',
   (() => {
-    const m = messagesDus([loc({})], [], j(5, '11')).find(x => /demeure/i.test(x.modele));
-    return !!m && m.variables.valeur_remplacement === 832 && m.variables.jours_retard >= 5;
+    const dossier = loc({});
+    const dejaEnvoye = messagesDus([dossier], [], new Date('2026-08-20T18:01:00'))
+      .map(m => ({ 'Titre': m.titre }));
+    // 5 au premier passage : le rappel J-24h sur trois canaux, encore du, plus les
+    // deux messages de retard. Ce qui compte est le second passage, qui doit etre vide.
+    return dejaEnvoye.length === 5
+      && messagesDus([dossier], dejaEnvoye, j(3, '11')).length === 0;
   })());
-check('J+9, aucun palier au-dela du 4e',
-  !codes(messagesDus([loc({})], [], j(9, '12'))).some(c => /^J\+[5-9]/.test(c)));
 
-check('le palier porte le montant du jour et le numero',
+check('plus aucun palier ni mise en demeure a J+5',
+  !messagesDus([loc({})], [], j(5, '11')).some(m => /palier|demeure/i.test(m.modele)));
+
+check('le rappel J-24h se tait des le premier jour de retard',
+  !codes(messagesDus([loc({})], [], j(1, '11'))).includes('J-24h'));
+
+check('le message de retard porte les jours et la valeur de remplacement',
   (() => {
-    const m = messagesDus([loc({})], [], j(2, '11')).find(x => x.code === 'J+2');
-    return m.variables.numero_jour === 2 && m.variables.montant_jour === 85;
+    const m = messagesDus([loc({})], [], j(2, '11')).find(x => x.code === 'retard');
+    return !!m && m.variables.valeur_remplacement === 832 && m.variables.montant_jour === 85;
   })());
 
 console.log('');
@@ -83,13 +86,13 @@ console.log('# messages de creation (etapes 1-2 du V11)');
 const aVenir = loc({ 'N° commande': '1099', 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12' });
 const creaOut = messagesDus([aVenir], [], new Date('2026-08-25T12:00:00'));
 check('bienvenue et confirmation dus des la creation',
-  creaOut.some(m => m.modele === 'SMS 1 - Bienvenue commande')
-  && creaOut.some(m => m.modele === 'Email 1 - Confirmation de commande'));
-/* L'Email 2 porte {{lien_yousign}} et aucune e-signature n'existe : le mettre en file
- * produirait un message troue. Il ne doit JAMAIS sortir tant que la variable n'a pas
- * de source. Ce test tombera le jour ou on cablera l'e-signature, c'est voulu. */
-check('l envoi du contrat ne sort pas : {{lien_yousign}} n a pas de source',
-  !creaOut.some(m => m.modele === 'Email 2 - Envoi du contrat'));
+  creaOut.some(m => m.modele === 'SMS 1 - Confirmation')
+  && creaOut.some(m => m.modele === 'Email 1 - Confirmation'));
+/* L'Email 2 porte {{lien_signature}} et aucune e-signature n'existe : le mettre en
+ * file produirait un message troue. Il ne doit JAMAIS sortir tant que la variable n'a
+ * pas de source. Ce test tombera le jour ou on cablera l'e-signature, c'est voulu. */
+check('l envoi du contrat ne sort pas : {{lien_signature}} n a pas de source',
+  !creaOut.some(m => /^Email 2 -/.test(m.modele)));
 check('location deja commencee : pas de bienvenue retroactive',
   !messagesDus([loc({ 'N° commande': '1098' })], [], j(0, '12'))
     .some(m => m.code === 'crea'));
@@ -142,10 +145,10 @@ console.log('# une rallonge repousse tout');
 const origine = loc({ ref: '#1005', 'Date fin prévue': '2026-08-20' });
 const rallonge = loc({ ref: '#1005-R', 'Date fin prévue': '2026-08-25', 'Prolongation de': [origine.id] });
 
-check('sans rallonge, J+2 declenche deux paliers',
-  messagesDus([origine], [], j(2, '11')).some(m => m.code === 'J+2'));
+check('sans rallonge, le message de retard part a J+2',
+  messagesDus([origine], [], j(2, '11')).some(m => m.code === 'retard'));
 check('avec rallonge, plus aucun retard a la meme date',
-  !messagesDus([origine, rallonge], [], j(2, '11')).some(m => m.code.startsWith('J+')));
+  !messagesDus([origine, rallonge], [], j(2, '11')).some(m => m.code === 'retard'));
 check('avec rallonge, le rappel J-24h se recale sur la nouvelle fin',
   messagesDus([origine, rallonge], [], new Date('2026-08-24T18:01:00'))
     .some(m => m.code === 'J-24h' && m.locId === origine.id));
@@ -163,27 +166,16 @@ const p1 = messagesDus([l1], [], j(2, '11'));
 const p2 = messagesDus([l1], p1.map(m => ({ 'Titre': m.titre })), j(2, '11'));
 check('rien de nouveau au second passage sur la meme location', p2.length === 0);
 
-/* Un worker qui n a pas tourne pendant deux jours ne rattrape QUE le palier du jour :
- * envoyer « jour 1 » le jour 3 n'informe personne, il date (garde du 25/08). Le palier
- * qui sort garde sa date prevue, pas celle du rattrapage. */
+/* L'escalade quotidienne ayant disparu, il n'y a plus de palier a rattraper. Ce qui
+ * doit rester vrai : un worker arrete plusieurs jours ne produit PAS une rafale au
+ * redemarrage, il sort le message de retard une fois et garde sa date prevue. */
 const rattrapage = messagesDus([loc({})], [], j(3, '11'));
-check('a J+3 seul le palier 3 sort, sur ses deux canaux',
-  rattrapage.every(m => m.code === 'J+3') && rattrapage.length === 2);
+check('a J+3 a froid, seul le message de retard sort, sur ses deux canaux',
+  rattrapage.every(m => m.code === 'retard') && rattrapage.length === 2);
 /* La date sort en ISO, donc en UTC : on compare l'instant, pas la chaine, sinon le test
  * casse a chaque changement d'heure. Airtable stocke aussi en UTC, comme le reste du CRM. */
-check('le palier du rattrapage garde sa date prevue, pas celle du rattrapage',
-  new Date(rattrapage[0].date).getTime() === new Date('2026-08-23T10:00:00').getTime());
-
-/* En marche NORMALE, un passage par jour, la sequence complete se construit palier par
- * palier : le garde ne replie que le rattrapage a froid, pas le quotidien. */
-const lNorm = loc({});
-let dejaVu = [];
-for (let n = 1; n <= 3; n++) {
-  const sortie = messagesDus([lNorm], dejaVu, j(n, '11'));
-  dejaVu = dejaVu.concat(sortie.map(m => ({ 'Titre': m.titre })));
-}
-check('en marche quotidienne, les paliers 1 puis 2 puis 3 sortent tous',
-  ['J+1', 'J+2', 'J+3'].every(c => dejaVu.some(t => t['Titre'].includes('[auto ' + c + ']'))));
+check('le message garde la date prevue, le soir de la fin, pas celle du rattrapage',
+  new Date(rattrapage[0].date).getTime() === new Date('2026-08-20T18:00:00').getTime());
 
 console.log('');
 console.log(`TOUT OK (${ok} verifications)`);

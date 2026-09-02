@@ -1,0 +1,219 @@
+{
+  "source": "Emails_SMS_Pipeline_Exoboost_V15.docx",
+  "extraitLe": "2026-09-02",
+  "patchesManuelles": [
+    "SMS 1 : boîte -> boite, À -> A (Gauthier 02/09 16:20, hors GSM-7 sinon)",
+    "SMS 4 : texte reecrit sans apostrophe/circonflexe (Gauthier 02/09 16:20, hors GSM-7 sinon)",
+    "Email 2bis : objet ajoute (Gauthier 02/09 16:14, manquant du docx)",
+    "Email 2ter : objet ajoute (Gauthier 02/09 16:14, manquant du docx)"
+  ],
+  "messages": [
+    {
+      "etape": "1. Payée",
+      "canal": "Email",
+      "numero": "1",
+      "libelle": "confirmation",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Commande achat, location « {{modele}} »",
+      "texte": "Bonjour {{prenom}},\n\nVotre {{modele}} est réservé, on est ravis de vous compter parmi nous !\n\nVoici le récap de votre commande :\n📍 Livraison : {{adresse_client}}\n📅 Location : du {{date_debut}} au {{date_fin}} (départ et retour à 18h)\n💳 Prix : {{loyer_total_ttc}} €\n\nVotre contrat arrive juste après dans un autre email, il ne vous restera plus qu'à signer pour tout boucler.\n\nÀ très vite,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "1. Payée",
+      "canal": "SMS",
+      "numero": "1",
+      "libelle": "confirmation",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "",
+      "texte": "Votre {{modele}} est bien réservé ! Le contrat à signer vous attend dans votre boite mail. A très vite, l'équipe Exoboost"
+    },
+    {
+      "etape": "2. Contrat",
+      "canal": "Email",
+      "numero": "2",
+      "libelle": "contrat à signer",
+      "supprimer": false,
+      "pieces": "contrat",
+      "objet": "Votre contrat de location est prêt à signer",
+      "texte": "Bonjour {{prenom}},\n\nVotre paiement est bien passé, merci ! Il ne reste plus qu'une étape avant l'aventure : signer votre contrat de location.\n\n👉 {{lien_signature}}\n\nÇa prend à peine 2 minutes, promis.\n\nÀ très vite,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "2. Contrat",
+      "canal": "Email",
+      "numero": "2.1",
+      "libelle": "Confirmation signature",
+      "supprimer": false,
+      "pieces": "contrat signé",
+      "objet": "Votre contrat est signé, merci {{prenom}} !",
+      "texte": "Bonjour {{prenom}},\n\nTout est en ordre : votre contrat de location pour le {{modele}} est bien signé.\n\nVous le retrouverez en pièce jointe.\n\nÀ très vite pour le début de votre aventure !\n\nL'équipe Exoboost"
+    },
+    {
+      "etape": "2. Contrat",
+      "canal": "Email",
+      "numero": "2bis",
+      "libelle": "relance J+1",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Rappel — votre contrat de location est à signer",
+      "texte": "Bonjour {{prenom}},\nOn voulait juste vous faire un petit rappel : votre contrat de location n'est pas encore signé.\nPas d'inquiétude, ça reste simple et rapide : {{lien_signature}}\nUne question ? On est là.\nL'équipe Exoboost"
+    },
+    {
+      "etape": "2. Contrat",
+      "canal": "Email",
+      "numero": "2ter",
+      "libelle": "relance J+3",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Votre contrat de location est toujours en attente de signature",
+      "texte": "Bonjour {{prenom}},\nVotre contrat attend toujours votre signature, 3 jours après son envoi. On préfère vous le rappeler pour que tout soit en règle avant le début de votre location.\n👉 {{lien_signature}}\nÀ bientôt,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "6. En location",
+      "canal": "Email",
+      "numero": "3",
+      "libelle": "exo arrivé + guides",
+      "supprimer": false,
+      "pieces": "1 Guide d’utilisation – 2 Guide de démarrage – 3 Guide de retour - 4 Fiche d’état des lieux ALLER générée à l’étape 4",
+      "objet": "Votre {{modele}} est arrivé",
+      "texte": "Bonjour {{prenom}},\n\nVotre {{modele}} vient d'arriver à votre point relais : {{adresse_point_relais}}. Vous pouvez aller le récupérer dès que vous voulez !\n\nOn a glissé en pièce jointe tout ce qu'il vous faut pour bien démarrer : guide d'utilisation, guide de démarrage, guide de retour, et votre fiche d'état des lieux.\n\nProfitez bien de l'aventure,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "6. En location",
+      "canal": "SMS",
+      "numero": "2",
+      "libelle": "arrivée",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "",
+      "texte": "Bonne nouvelle ! Votre {{modele}} est à votre point relais : {{adresse_point_relais}}. Profitez de l'aventure !"
+    },
+    {
+      "etape": "6. En location",
+      "canal": "SMS",
+      "numero": "2bis",
+      "libelle": "arrivée sans signature",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "",
+      "texte": "{{prenom}}, votre {{modele}} est arrivé ! Pensez à signer votre contrat pour en profiter dès maintenant ! : {{lien_signature}}"
+    },
+    {
+      "etape": "7. Fin demain",
+      "canal": "Email",
+      "numero": "4",
+      "libelle": "rappel",
+      "supprimer": false,
+      "pieces": "Plaquette retour",
+      "objet": "Votre location se termine demain",
+      "texte": "Bonjour {{prenom}},\n\nEt voilà, votre location de {{modele}} touche à sa fin, elle se termine demain à 18h !\n\nVous trouverez ci-joint la plaquette de retour avec toute la procédure, pour que tout se passe bien.\n\nSi vous voulez en profiter un peu plus, vous pouvez prolonger votre location directement ici : {{lien_extension}}\n\nOn espère que vous avez profité à fond,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "7. Fin demain",
+      "canal": "SMS",
+      "numero": "3",
+      "libelle": "rappel",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "",
+      "texte": "Votre location se termine demain à 18h, vous trouverez les instructions dans votre boite mail !"
+    },
+    {
+      "etape": "8. En retard",
+      "canal": "SMS",
+      "numero": "4",
+      "libelle": "Retard",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "",
+      "texte": "Votre Hypershell ne semble pas avoir été remis au transporteur. Merci de régulariser au plus vite. Des pénalités de retard peuvent etre appliquées."
+    },
+    {
+      "etape": "8. En retard",
+      "canal": "Email",
+      "numero": "5",
+      "libelle": "Retard",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Retour de votre Hypershell en attente",
+      "texte": "Bonjour {{prenom}},\n\nNous ne constatons pas encore la remise de votre {{modele}} au transporteur pour son retour.\nSi vous ne l’avez pas encore déposé, merci de régulariser la situation au plus vite. Dans le cas contraire, des pénalités de retard pourront s’appliquer conformément aux conditions de votre location.\nSi vous avez déjà remis le colis au transporteur, vous pouvez ignorer ce message.\nL’équipe Exoboost"
+    },
+    {
+      "etape": "8. En retard",
+      "canal": "SMS",
+      "numero": "6ter",
+      "libelle": "à supprimer",
+      "supprimer": true,
+      "pieces": "",
+      "objet": "",
+      "texte": ""
+    },
+    {
+      "etape": "8. En retard",
+      "canal": "Email",
+      "numero": "4ter",
+      "libelle": "mise en demeure J+5 à supprimer",
+      "supprimer": true,
+      "pieces": "",
+      "objet": "",
+      "texte": ""
+    },
+    {
+      "etape": "9. Retour en transit",
+      "canal": "Email",
+      "numero": "6",
+      "libelle": "dépôt confirmé",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "On a bien reçu la confirmation de votre dépôt",
+      "texte": "Bonjour {{prenom}},\n\nVotre {{modele}} nous a bien été confirmé comme déposé, merci beaucoup !\n\nIl est en route vers nous. Une fois réceptionné et vérifié, votre caution vous sera restituée sous 7 jours ouvrés.\n\nMerci pour cette location,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "11. Caution à rembourser",
+      "canal": "Email",
+      "numero": "7",
+      "libelle": "OK + retour caution 7j",
+      "supprimer": false,
+      "pieces": "état des lieux retour",
+      "objet": "Tout est en ordre, merci pour cette location !",
+      "texte": "Bonjour {{prenom}},\n\nBonne nouvelle : votre {{modele}} est bien rentré, et tout est nickel ! Votre caution va vous être restituée sous 7 jours ouvrés.\n\nMerci pour le soin apporté à l'appareil, à très bientôt on l'espère,\nL'équipe Exoboost\n\nPJ : état des lieux"
+    },
+    {
+      "etape": "11. Caution à rembourser",
+      "canal": "Email",
+      "numero": "8",
+      "libelle": "Caution remboursée",
+      "supprimer": false,
+      "pieces": "facture",
+      "objet": "Votre facture, location {{modele}}",
+      "texte": "Bonjour {{prenom}},\n\nVotre caution de {{montant_restant}} € vient d'être restituée sur votre moyen de paiement.\n\n\nMerci encore pour votre confiance,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "12. Retenue à valider",
+      "canal": "Email",
+      "numero": "9",
+      "libelle": "Retenu sur caution ·",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Récapitulatif de votre retour, retenue sur caution",
+      "texte": "Bonjour {{prenom}},\n\nSuite à la vérification de votre retour, nous avons constaté les éléments suivants : {{liste_dommages_barème}} (photos jointes).\n\nRetenue sur caution : {{montant_retenu}} €\nCaution restituée : {{montant_restant}} €\n\nVous disposez de 72h pour nous faire part de toute remarque.\n\nL'équipe Exoboost."
+    },
+    {
+      "etape": "13. Clôturée",
+      "canal": "Email",
+      "numero": "10",
+      "libelle": "avis, prévu",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Votre avis compte pour nous",
+      "texte": "Bonjour {{prenom}},\n\nOn espère que votre aventure avec {{modele}} vous a plu ! Si vous avez deux minutes, votre avis nous aide énormément.\n\nMerci pour votre confiance,\nL'équipe Exoboost"
+    }
+  ],
+  "variablesSansSource": [
+    "lien_extension",
+    "lien_signature",
+    "liste_dommages_barème",
+    "montant_restant",
+    "montant_retenu"
+  ]
+}
