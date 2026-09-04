@@ -500,13 +500,16 @@ function lignes15(loc, step) {
       add(ligneComm(loc, 'MAIL 3 · exo arrivé + guides', /Email 3 -|arriv/i, 'Email') || ligne15('fut', 'MAIL 3 · exo arrivé + guides'));
       /* Le modele s'appelle « Bienvenue reception », pas « arrivee » : l'ancienne regex
        * /sms.*arriv/ ne matchait rien et la ligne restait grise alors que le SMS existe. */
-      add(ligneComm(loc, 'SMS 4 · arrivée', /SMS 2 -|bienvenue réception|arriv/i, 'SMS')
-        || ligne15('fut', signatureEtat(loc) === 'Signé' ? 'SMS 4 · arrivée' : 'SMS 4 bis · arrivée + rappel signature'));
+      /* Numeros V15 : SMS 2 et SMS 2 bis, pas SMS 4 / 4 bis. Le libelle affiche restait
+       * sur l'ancienne numerotation alors que la regex, elle, visait deja « SMS 2 - »
+       * (Gauthier, 04/09 : « le mapping interne, lui, est déjà correct »). */
+      add(ligneComm(loc, 'SMS 2 · arrivée', /SMS 2 -|bienvenue réception|arriv/i, 'SMS')
+        || ligne15('fut', signatureEtat(loc) === 'Signé' ? 'SMS 2 · arrivée' : 'SMS 2 bis · arrivée + rappel signature'));
       add(ligne15('fut', "Accord tacite sur l'état (72h)"));
       break;
     case '7. Fin demain':
       add(ligneComm(loc, 'MAIL 4 · rappel', /Email 4 -|termine demain|rappel fin/i, 'Email') || ligne15('fut', 'MAIL 4 · rappel fin de location'));
-      add(ligneComm(loc, 'SMS 5 · rappel', /SMS 3 -|rappel j-24h|rappel fin|termine/i, 'SMS') || ligne15('fut', 'SMS 5 · rappel'));
+      add(ligneComm(loc, 'SMS 3 · rappel', /SMS 3 -|rappel j-24h|rappel fin|termine/i, 'SMS') || ligne15('fut', 'SMS 3 · rappel'));
       add(ligne15('fut', `Dépôt attendu avant ${fmtDate(fin)} 18:00`));
       break;
     case '8. En retard': {
@@ -533,7 +536,18 @@ function lignes15(loc, step) {
     case '10. Réception': {
       add(ligne15('ok', 'Arrivé chez Lumecav', dtCourt(loc['Date retour effective'])));
       const ctrl = DB.CONTROLES.find(k => (k['Location'] || []).includes(loc.id) && k['Type'] !== 'Incident');
-      add(ctrl ? ligne15('ok', 'Contrôlé', dtCourt(ctrl['Date'])) : ligne15('fut', 'Contrôlé · état des lieux retour'));
+      /* La zone de lien vers l'etat des lieux avait disparu en posant l'horodatage le
+       * 02/09 : le libelle « Contrôlé · état des lieux retour » portait seul la mention du
+       * document, et le remplacer par « Contrôlé » l'a emportee (Gauthier, 04/09). Le lien
+       * revient dans le CONTENU de la ligne, ou l'horodatage ne le chasse pas. Spec v15 :
+       * « un clic sur Contrôlé ouvre le PDF de l'état des lieux ». Le PDF n'a pas encore de
+       * champ, `Lien photos` du controle est le dossier de retour depose par Lumecav ; tant
+       * qu'il est vide la ligne le dit au lieu d'afficher un lien mort. */
+      add(ctrl
+        ? ligne15('ok', 'Contrôlé', dtCourt(ctrl['Date']),
+          ctrl['Lien photos'] ? `État des lieux retour : ${ctrl['Lien photos']}`
+                              : 'État des lieux retour : document à déposer')
+        : ligne15('fut', 'Contrôlé · état des lieux retour'));
       break;
     }
     case '11. Caution à rembourser': {
@@ -576,7 +590,7 @@ function lignes15(loc, step) {
  * seulement : un clic ne montre que les colonnes de la phase, et en vue Toutes une
  * colonne vide se replie en bandeau mince pour couper le defilement horizontal. */
 const PHASES_V15 = [
-  ['Commande', ['1. Payée', '2. Contrat']],
+  ['Commande', ['0. Relance abandon', '1. Payée', '2. Contrat']],
   ['Préparation', ['3. Étiquette à créer', '4. Carton à préparer']],
   ['Location', ['5. Livraison', '6. En location', '7. Fin demain']],
   ['Retour', ['8. En retard', '9. Retour en transit']],
@@ -916,7 +930,7 @@ function fillTemplate(text, loc) {
     modele: machine ? machine['Modèle'] : (loc['Modèle commandé'] || '(modèle)'),
     date_debut: fmtDate(loc['Date début']) || '(date début)',
     date_fin: fmtDate(loc['Date fin prévue']) || '(date fin)',
-    adresse_point_relais: loc['Point relais'] || '(point relais)',
+    adresse_point_relais: Rental.pointRelais(loc['Point relais']) || '(point relais)',
     montant_caution: loc['Caution'] ?? '(caution)',
     // Tarifs de la grille validée. extensions_dispo ne liste que ce qui est réellement
     // vendable : si la machine est réservée ensuite, la variable le dit au lieu d'un prix.

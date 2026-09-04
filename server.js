@@ -4,7 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
-const { remplir, dateFr } = require('./public/rental');
+const { remplir, dateFr, pointRelais } = require('./public/rental');
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
@@ -286,7 +286,7 @@ async function runRelances({ dry } = {}) {
       modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
       date_debut: dateFr(loc['Date début']),
       date_fin: dateFr(loc['Date fin prévue']),
-      adresse_point_relais: loc['Point relais'],
+      adresse_point_relais: pointRelais(loc['Point relais']),
       // Email 1 les reclame ; remplir() laisse {{x}} visible quand la variable manque,
       // donc chaque variable d'un modele mis en file DOIT avoir sa source ici.
       adresse_client: client ? client['Adresse'] : '',

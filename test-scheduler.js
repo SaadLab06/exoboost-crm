@@ -177,5 +177,69 @@ check('a J+3 a froid, seul le message de retard sort, sur ses deux canaux',
 check('le message garde la date prevue, le soir de la fin, pas celle du rattrapage',
   new Date(rattrapage[0].date).getTime() === new Date('2026-08-20T18:00:00').getTime());
 
+/* ---- arrivee au point relais (Gauthier, 04/09) ----
+ * « MAIL 3 et SMS 2 : dès que livré, à partir de J-1 avant la livraison. »
+ * Le signal de livraison est le passage a l'etape v15 « 6. En location » ; la fenetre
+ * ne s'ouvre que la veille du debut. Sans cette borne, une etape avancee trop tot
+ * annoncerait au client que son exo est arrive avant que le carton ne soit fait. */
+console.log('');
+console.log('# arrivee au point relais');
+
+// Debut le 10, fin le 20 : le 15, la location est bien a l'etape « 6. En location ».
+const enLoc = () => loc({ 'Signature statut': 'Signé' });
+const arrivee = (out) => out.filter(m => m.code === 'arrivee');
+
+check('deux jours avant le debut, rien ne part',
+  arrivee(messagesDus([enLoc()], [], new Date('2026-08-08T10:00:00'))).length === 0);
+check('la veille du debut, le couple MAIL 3 + SMS 2 part',
+  arrivee(messagesDus([enLoc()], [], new Date('2026-08-09T10:00:00'))).length === 2);
+check('en pleine location, il part aussi',
+  arrivee(messagesDus([enLoc()], [], new Date('2026-08-15T10:00:00'))).length === 2);
+check('contrat signe -> SMS 2, pas le bis',
+  arrivee(messagesDus([enLoc()], [], new Date('2026-08-15T10:00:00')))
+    .some(m => m.modele === 'SMS 2 - Arrivée'));
+check('contrat non signe -> SMS 2bis, et un seul des deux',
+  (() => {
+    const out = arrivee(messagesDus([loc({})], [], new Date('2026-08-15T10:00:00')));
+    return out.some(m => m.modele === 'SMS 2bis - Arrivée sans signature')
+      && !out.some(m => m.modele === 'SMS 2 - Arrivée');
+  })());
+/* Le 19, la location bascule en « 7. Fin demain » : l'arrivee n'a plus lieu d'etre,
+ * c'est le rappel de fin qui prend la main. */
+check('la veille de la fin, l arrivee ne part plus',
+  arrivee(messagesDus([enLoc()], [], new Date('2026-08-19T18:01:00'))).length === 0);
+check('le colis rendu, l arrivee ne part pas',
+  arrivee(messagesDus([loc({ 'Date retour effective': '2026-08-18' })], [],
+    new Date('2026-08-18T10:00:00'))).length === 0);
+
+/* ---- demande d'avis, J+10 JOURS OUVRES apres le remboursement (Gauthier, 04/09) ----
+ * Le remboursement du 21/08 est un vendredi. J+10 ouvres = le 4 septembre ; J+10
+ * calendaires serait le 31 aout. Quatre jours d'ecart : c'est tout l'enjeu du test. */
+console.log('');
+console.log('# demande d avis J+10 ouvres');
+
+const cloturee = (f) => loc({
+  'Étape': '9. Clôturée', 'Date retour effective': '2026-08-18',
+  'Date remboursement': '2026-08-21', ...f,
+});
+const avis = (out) => out.filter(m => m.code === 'avis');
+
+check('J+10 calendaires (31/08), il est trop tot',
+  avis(messagesDus([cloturee()], [], new Date('2026-08-31T12:00:00'))).length === 0);
+check('J+10 ouvres (04/09) a 9h, encore trop tot',
+  avis(messagesDus([cloturee()], [], new Date('2026-09-04T09:00:00'))).length === 0);
+check('J+10 ouvres (04/09) a 10h01, la demande d avis part',
+  avis(messagesDus([cloturee()], [], new Date('2026-09-04T10:01:00'))).length === 1);
+check('c est bien le MAIL 10',
+  avis(messagesDus([cloturee()], [], new Date('2026-09-04T10:01:00')))[0].modele === 'Email 10 - Avis, prévu');
+check('sans date de remboursement, jamais',
+  avis(messagesDus([cloturee({ 'Date remboursement': '' })], [], new Date('2026-12-01T12:00:00'))).length === 0);
+check('elle ne repart pas au passage suivant',
+  (() => {
+    const l = cloturee();
+    const p = messagesDus([l], [], new Date('2026-09-04T10:01:00'));
+    return avis(messagesDus([l], p.map(m => ({ 'Titre': m.titre })), new Date('2026-09-05T10:01:00'))).length === 0;
+  })());
+
 console.log('');
 console.log(`TOUT OK (${ok} verifications)`);

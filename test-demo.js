@@ -36,9 +36,21 @@ const t = (nom, fn) => { try { fn(); ok += 1; console.log('  ok  ' + nom); }
 
 console.log('Pipeline de demonstration (' + file + ')');
 
-t('une recette par colonne v15', () => {
+/* Colonnes qu'aucune recette de demo ne peut remplir, et pourquoi.
+ *
+ * « 0. Relance abandon » (Gauthier, 04/09) est AVANT la commande : un panier abandonne
+ * n'a ni N° commande, ni paiement, ni unite, et il ne vient pas de Shopify mais du
+ * fichier Sheets qui collecte les abandons au checkout. Tant que cette source n'est pas
+ * branchee, il n'existe aucun enregistrement a placer dans la colonne, et en fabriquer
+ * un obligerait a inventer le modele de donnees avant de l'avoir decide.
+ *
+ * Cette liste doit RETRECIR. Le jour ou la source des abandons est branchee, retirer la
+ * ligne : les deux verifications ci-dessous redeviennent alors exigeantes toutes seules. */
+const SANS_RECETTE = ['0. Relance abandon'];
+
+t('une recette par colonne v15 (hors colonnes sans source)', () => {
   const cibles = recettes(aujourdHui).map(r => r.cible);
-  const colonnes = R.ETAPES_V15.map(([nom]) => nom);
+  const colonnes = R.ETAPES_V15.map(([nom]) => nom).filter(n => !SANS_RECETTE.includes(n));
   assert.deepStrictEqual(cibles, colonnes,
     'les recettes ne couvrent pas exactement les colonnes v15');
 });
@@ -61,7 +73,8 @@ t('chaque dossier arrive dans la colonne visee (versV15)', () => {
 
 t('toutes les colonnes v15 sont occupees', () => {
   const occupees = new Set(snapshot.LOCATIONS.map(l => R.versV15(l, snapshot.LOCATIONS, aujourdHui)));
-  const vides = R.ETAPES_V15.map(([n]) => n).filter(n => !occupees.has(n));
+  const vides = R.ETAPES_V15.map(([n]) => n)
+    .filter(n => !occupees.has(n) && !SANS_RECETTE.includes(n));
   assert.deepStrictEqual(vides, [], 'colonnes encore vides : ' + vides.join(', '));
 });
 

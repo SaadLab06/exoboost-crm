@@ -22,7 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { messagesDus } = require('./public/scheduler');
-const { remplir, dateFr, machineProposee, RENDUES } = require('./public/rental');
+const { remplir, dateFr, machineProposee, pointRelais, RENDUES } = require('./public/rental');
 const { ajouterDemo } = require('./demo-pipeline');
 
 const DEMO = process.argv.includes('--demo');
@@ -107,7 +107,7 @@ for (const d of dus) {
     modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
     date_debut: dateFr(loc['Date début']),
     date_fin: dateFr(loc['Date fin prévue']),
-    adresse_point_relais: loc['Point relais'],
+    adresse_point_relais: pointRelais(loc['Point relais']),
     adresse_client: client ? client['Adresse'] : '',
     loyer_total_ttc: loc['Prix location'] ? `${loc['Prix location']} €` : '',
     ...d.variables,

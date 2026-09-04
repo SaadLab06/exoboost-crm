@@ -23,7 +23,8 @@
 }(typeof self !== 'undefined' ? self : this, function (Rental) {
   'use strict';
 
-  const { finEffective, encoreDehors, TARIFS, VALEURS_REMPLACEMENT, shiftYmd } = Rental;
+  const { finEffective, encoreDehors, TARIFS, VALEURS_REMPLACEMENT, shiftYmd, shiftOuvres,
+    signatureEtat, versV15 } = Rental;
 
   /* Une location n'est relancee que si elle a ete payee. Meme regle que le statut parc :
    * ce qui rend une location valide, c'est le paiement accepte sur Shopify.
@@ -80,7 +81,37 @@
     const dus = [];
     for (const loc of locs) {
       if (!PAIEMENTS_VALIDES.includes(loc['Statut paiement'])) continue;
+
+      /* Demande d'avis, J+10 JOURS OUVRES apres le remboursement de la caution
+       * (Gauthier, 04/09 : « MAIL 10 doit être prévu J+10 jours ouvrés »). Elle est
+       * placee AVANT le garde `encoreDehors` : par construction ce message ne concerne
+       * que des locations rendues et cloturees, que ce garde ecarte toutes. C'est aussi
+       * la seule regle qui part apres la fin du dossier.
+       * Le point de depart est la date de remboursement et non la cloture d'etape : c'est
+       * le dernier evenement que le client a reellement vu passer sur son compte. */
+      const rembYmd = String(loc['Date remboursement'] || '').slice(0, 10);
+      if (rembYmd && at(shiftOuvres(rembYmd, 10), 10) <= now) {
+        pousser(dus, deja, loc, 'avis', ['Email 10 - Avis, prévu'],
+          at(shiftOuvres(rembYmd, 10), 10), 'Demande d\'avis J+10 ouvrés', {});
+      }
+
       if (!encoreDehors(loc)) continue;
+
+      /* Arrivee au point relais. Gauthier, 04/09 : « dès que livré, à partir de J-1 avant
+       * la livraison ». Aucun webhook Chronopost n'existe encore : le signal de livraison
+       * est le passage de la location a l'etape v15 « 6. En location ». La fenetre ne
+       * s'ouvre que la veille du debut, sinon une etape avancee trop tot ferait partir le
+       * message des la commande — le client recevrait « votre exo est arrivé » avant que
+       * le carton ne soit fait.
+       * SMS 2 si le contrat est signe, SMS 2 bis sinon : le bis rappelle la signature, et
+       * envoyer les deux serait deux SMS pour la meme arrivee. */
+      if (String(loc['Date début'] || '') && ymd(now) >= shiftYmd(String(loc['Date début']).slice(0, 10), -1)
+          && versV15(loc, locs, ymd(now)) === '6. En location') {
+        pousser(dus, deja, loc, 'arrivee',
+          ['Email 3 - Exo arrivé + guides',
+            signatureEtat(loc) === 'Signé' ? 'SMS 2 - Arrivée' : 'SMS 2bis - Arrivée sans signature'],
+          now, 'Arrivée au point relais', {});
+      }
 
       /* Messages de creation (etape 1-2 du V11) : bienvenue + confirmation, et l'envoi
        * du contrat si aucune signature n'est deja en route. Regle d'ETAT, pas de date :

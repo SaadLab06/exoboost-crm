@@ -70,6 +70,12 @@
    * l'etape, des dates et de la signature. Les vrais declencheurs (webhooks Chronopost,
    * crons, questionnaires) arrivent avec l'implementation etape par etape. */
   const ETAPES_V15 = [
+    /* Etape 0, demandee par Gauthier le 04/09 : le panier abandonne au checkout. Elle est
+     * AVANT la commande, donc avant tout ce que le CRM sait faire — pas de N° commande,
+     * pas de paiement, pas d'unite. La source est le fichier Sheets qui collecte les
+     * abandons ; tant qu'il n'est pas branche, la colonne reste vide et c'est honnete :
+     * elle montre la structure du process, elle n'invente pas de dossier. */
+    ['0. Relance abandon', 'Abandon checkout (Sheets) → J+1 : MAIL 0 + SMS 0 avec le lien de reprise'],
     ['1. Payée', 'Webhook order paid → Fiches Client + Location · attribution d\'unité · MAIL 1 + SMS 1'],
     /* Un seul contrat pour les 4 modeles depuis le V13 (Gauthier, 02/09) : ce sont les
      * champs de fusion qui changent, pas le document. */
@@ -77,17 +83,24 @@
     ['3. Étiquette à créer', 'Notification Jay · étiquettes aller + retour + point relais uploadés sur la Fiche Location'],
     ['4. Carton à préparer', 'J-3 « Expéditions à préparer » · questionnaire 9 étapes + photo (Lumecav) · état des lieux ALLER'],
     ['5. Livraison', 'Scan prise en charge Chronopost → Parc « En location » · barre Planning bleu plein'],
-    ['6. En location', 'Livré au point relais → MAIL 3 + 4 PJ · SMS 4 ou 4 bis selon signature · accord tacite 72h (art. 7)'],
-    ['7. Fin demain', 'Cron 18h la veille de la fin → MAIL 4 + SMS 5 · dépôt attendu avant 18h'],
+    /* Numeros V15 : SMS 2 / 2 bis ici et SMS 3 a l'etape 7. Les libelles portaient encore
+     * SMS 4 / 4 bis et SMS 5, l'ancienne numerotation, alors que le mapping interne etait
+     * deja juste (Gauthier, 04/09). Declencheur : « dès que livré, à partir de J-1 avant
+     * la livraison » — pas de webhook Chronopost encore, le signal est le passage a
+     * l'etape « 5. En location ». */
+    ['6. En location', 'Livré au point relais (dès livraison, à partir de J-1) → MAIL 3 + 4 PJ · SMS 2 ou 2 bis selon signature · accord tacite 72h (art. 7)'],
+    ['7. Fin demain', 'Cron 18h la veille de la fin → MAIL 4 + SMS 3 · dépôt attendu avant 18h'],
     /* V15 (02/09) : l'escalade quotidienne et la mise en demeure J+5 sont supprimees du
      * cote messages. Un seul declenchement, 18h le jour de la fin. La mise en demeure
      * reste dans le contrat (art. 14bis) mais Gauthier la gere en direct avec le SAV. */
     ['8. En retard', 'Cron 18h le jour de la fin → SMS 4 + MAIL 5 · retenue par jour · relance SAV en direct'],
     ['9. Retour en transit', 'Scan dépôt retour → date retour effective · MAIL dépôt confirmé · arrivée Lumecav estimée'],
     ['10. Réception', 'Livré chez Lumecav → QR + questionnaire état des lieux retour · incidents auto · PDF archivé'],
-    ['11. Caution à rembourser', 'Conforme → facture + MAIL 5.1 / 5.2 · remboursement = caution − retenue retard (Lukasz)'],
-    ['12. Retenue à valider', 'Incident(s) ouvert(s) → barème art. 12 + retenue retard · validation Lukasz · MAIL récap + 72h'],
-    ['13. Clôturée', 'Caution remboursée · cron J+10 ouvrés → MAIL 5.4 demande d\'avis'],
+    /* Meme correction de numerotation qu'aux etapes 6 et 7 : MAIL 5.1 / 5.2 / 5.4 etaient
+     * les numeros de la maquette, remplaces par MAIL 7 / 8 / 10 dans le document V15. */
+    ['11. Caution à rembourser', 'Conforme → facture + MAIL 7 / MAIL 8 · remboursement = caution − retenue retard (Lukasz)'],
+    ['12. Retenue à valider', 'Incident(s) ouvert(s) → barème art. 12 + retenue retard · validation Lukasz · MAIL 9 + 72h'],
+    ['13. Clôturée', 'Caution remboursée · cron J+10 ouvrés → MAIL 10 demande d\'avis'],
     ['Annulée', 'État de sortie (écrit par la synchro Shopify)'],
   ];
   const CLOSED_V15 = ['13. Clôturée', 'Annulée'];
@@ -188,6 +201,30 @@
     const d = new Date(iso + 'T12:00:00');
     d.setDate(d.getDate() + n);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /* Meme chose, mais en JOURS OUVRES : samedi et dimanche ne comptent pas. Sert au
+   * MAIL 10 « votre avis compte », que Gauthier veut a J+10 ouvres apres la cloture
+   * (04/09) et non a J+10 calendaires — deux semaines pleines d'ecart de comportement
+   * sur une annee. Les jours feries ne sont pas geres : il faudrait un calendrier, et
+   * la demande d'avis n'est pas un courrier opposable.
+   * ponytail: week-ends seulement, ajouter les feries si un delai contractuel s'en sert. */
+  function shiftOuvres(iso, n) {
+    let d = iso;
+    for (let i = 0; i < n; i++) {
+      do { d = shiftYmd(d, 1); } while ([0, 6].includes(new Date(d + 'T12:00:00').getDay()));
+    }
+    return d;
+  }
+
+  /* Le nom du point relais part tel quel dans un SMS. Le « · » (U+00B7) n'est pas dans
+   * l'alphabet GSM 03.38 : un seul suffit a faire basculer TOUT le message en UCS-2, ou
+   * un segment ne porte plus que 70 caracteres au lieu de 160. « Point Relais · Nantes »
+   * faisait ainsi passer le SMS 2 a 2 segments (Gauthier, 04/09). La virgule dit la meme
+   * chose et reste dans le jeu GSM. Normalise ici, une seule fois, parce que les quatre
+   * endroits qui construisent {{adresse_point_relais}} finiraient sinon par diverger. */
+  function pointRelais(v) {
+    return String(v || '').replace(/\s*·\s*/g, ', ');
   }
 
   /* Une rallonge est une location a part entiere qui pointe sur celle d'origine. */
@@ -637,7 +674,7 @@
     ETAPES_V11, VERS_V11, CLOSED_V11, jalons,
     ETAPES_V15, CLOSED_V15, versV15,
     fenetreLoc, machineOccupee, machineProposee,
-    shiftYmd, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
+    shiftYmd, shiftOuvres, pointRelais, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, dateFr, signatureEtat, auMoment, PAIEMENTS_VALIDES, estPaye,
     montantDu, plafond, planRecuperation,
     chronologie, derniereAction, enAttente,

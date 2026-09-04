@@ -98,6 +98,12 @@ async function listAll() {
     ['public/scheduler.js', 'SMS 1 - Confirmation'],
     ['public/scheduler.js', 'Email 1 - Confirmation'],
     ['public/scheduler.js', 'Email 2ter - Relance J+3'],
+    /* Ajoutes le 04/09 avec les deux nouvelles regles de Gauthier : l'arrivee au point
+     * relais (etape 6) et la demande d'avis a J+10 ouvres apres le remboursement. */
+    ['public/scheduler.js', 'Email 3 - Exo arrivé + guides'],
+    ['public/scheduler.js', 'SMS 2 - Arrivée'],
+    ['public/scheduler.js', 'SMS 2bis - Arrivée sans signature'],
+    ['public/scheduler.js', 'Email 10 - Avis, prévu'],
     ['public/app.js', 'Email 7 - OK + retour caution 7j'],
     ['public/app.js', 'Email 10 - Avis, prévu'],
   ];

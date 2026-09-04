@@ -239,7 +239,7 @@ function variables(loc, cli, machine, extra) {
     modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
     date_debut: R.dateFr(loc['Date début']),
     date_fin: R.dateFr(loc['Date fin prévue']),
-    adresse_point_relais: loc['Point relais'],
+    adresse_point_relais: R.pointRelais(loc['Point relais']),
     adresse_client: cli ? cli['Adresse'] : '',
     loyer_total_ttc: loc['Prix location'] ? `${loc['Prix location']} €` : '',
     montant_caution: loc['Caution'] || '',

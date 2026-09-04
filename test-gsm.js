@@ -94,6 +94,44 @@ console.log(`\n  ${sms.length} modeles SMS · ${ucs2} en UCS-2 · ${multi} sur p
  * "1 segment" est validee, remplacer par un assert. */
 check('les modeles SMS ont ete mesures', sms.length > 0);
 
+/* ---- le cout se joue sur le message REMPLI, pas sur le modele ----
+ *
+ * Le trou du 04/09 : les 5 modeles SMS passaient tous le controle ci-dessus, et le SMS 2
+ * partait quand meme en 2 segments. Le caractere fautif n'etait pas dans le modele, il
+ * arrivait par la variable — « Point Relais · Nantes », ou le « · » (U+00B7) est hors
+ * alphabet GSM. Gauthier a compte lui-meme : 113 caracteres, UCS-2, 2 segments.
+ * Mesurer les modeles ne suffit donc pas, il faut mesurer ce qui part vraiment. */
+console.log('');
+console.log('# message rempli : la variable peut couter un segment');
+
+const R = require('./public/rental.js');
+const smsArrivee = 'Bonne nouvelle ! Votre {{modele}} est à votre point relais : {{adresse_point_relais}}. Profitez de l\'aventure !';
+const rempliAvec = (relais) => R.remplir(smsArrivee,
+  { modele: 'Hypershell X Pro', adresse_point_relais: R.pointRelais(relais) });
+
+check('le « · » brut ferait basculer le message en UCS-2',
+  gsmInfo(R.remplir(smsArrivee, { modele: 'Hypershell X Pro', adresse_point_relais: 'Point Relais · Nantes' })).segments === 2);
+check('normalise, le meme message tient en 1 segment GSM',
+  gsmInfo(rempliAvec('Point Relais · Nantes')).encodage === 'GSM'
+  && gsmInfo(rempliAvec('Point Relais · Nantes')).segments === 1);
+check('le separateur devient une virgule, pas un espace perdu',
+  R.pointRelais('Point Relais · Nantes') === 'Point Relais, Nantes');
+check('un nom deja propre n est pas touche',
+  R.pointRelais('Relais Colis Nantes Centre') === 'Relais Colis Nantes Centre');
+check('vide reste vide, pas « null »', R.pointRelais(null) === '' && R.pointRelais(undefined) === '');
+
+/* ---- jours ouvres : le MAIL 10 part a J+10 ouvres, pas calendaires ---- */
+console.log('');
+console.log('# jours ouvres');
+
+check('vendredi 21/08 + 1 ouvre = lundi 24/08', R.shiftOuvres('2026-08-21', 1) === '2026-08-24');
+check('vendredi 21/08 + 10 ouvres = vendredi 04/09', R.shiftOuvres('2026-08-21', 10) === '2026-09-04');
+check('J+10 ouvres tombe 4 jours apres J+10 calendaires',
+  R.shiftOuvres('2026-08-21', 10) !== R.shiftYmd('2026-08-21', 10));
+check('+0 ouvre ne bouge pas', R.shiftOuvres('2026-08-21', 0) === '2026-08-21');
+check('un samedi n est jamais rendu',
+  ![0, 6].includes(new Date(R.shiftOuvres('2026-08-20', 4) + 'T12:00:00').getDay()));
+
 /* ---- signature : deux champs coexistent, le select doit primer ---- */
 console.log('');
 console.log('# etat de signature');

@@ -5,9 +5,31 @@
     "SMS 1 : boîte -> boite, À -> A (Gauthier 02/09 16:20, hors GSM-7 sinon)",
     "SMS 4 : texte reecrit sans apostrophe/circonflexe (Gauthier 02/09 16:20, hors GSM-7 sinon)",
     "Email 2bis : objet ajoute (Gauthier 02/09 16:14, manquant du docx)",
-    "Email 2ter : objet ajoute (Gauthier 02/09 16:14, manquant du docx)"
+    "Email 2ter : objet ajoute (Gauthier 02/09 16:14, manquant du docx)",
+    "MAIL 4 : texte remplace, {{lien_extension}} retire (Gauthier 04/09 09:43)",
+    "MAIL 0 + SMS 0 « relance abandon » ajoutes, absents du docx V15 (Gauthier 04/09 09:43)"
   ],
   "messages": [
+    {
+      "etape": "0. Relance abandon",
+      "canal": "Email",
+      "numero": "0",
+      "libelle": "relance",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "Finalisez votre commande pour tester l'hypershell {{modele}}",
+      "texte": "Bonjour {{prenom}},\nVotre demande pour tester le {{modele}} n'a pas été finalisée.\nSi vous souhaitez toujours tenter l'expérience Hypershell, vous pouvez reprendre et finaliser votre commande ici :\n{{lien_checkout}}\nÀ bientôt,\nL'équipe Exoboost"
+    },
+    {
+      "etape": "0. Relance abandon",
+      "canal": "SMS",
+      "numero": "0",
+      "libelle": "relance",
+      "supprimer": false,
+      "pieces": "",
+      "objet": "",
+      "texte": "Finalisez votre commande pour tester votre {{modele}} : {{lien_checkout}} - L'equipe Exoboost"
+    },
     {
       "etape": "1. Payée",
       "canal": "Email",
@@ -106,7 +128,7 @@
       "supprimer": false,
       "pieces": "Plaquette retour",
       "objet": "Votre location se termine demain",
-      "texte": "Bonjour {{prenom}},\n\nEt voilà, votre location de {{modele}} touche à sa fin, elle se termine demain à 18h !\n\nVous trouverez ci-joint la plaquette de retour avec toute la procédure, pour que tout se passe bien.\n\nSi vous voulez en profiter un peu plus, vous pouvez prolonger votre location directement ici : {{lien_extension}}\n\nOn espère que vous avez profité à fond,\nL'équipe Exoboost"
+      "texte": "Bonjour {{prenom}},\n\nEt voilà, votre location de {{modele}} touche à sa fin, elle se termine demain à 18h !\n\nVous trouverez ci-joint la plaquette de retour avec toute la procédure, pour faciliter le retour !\n\nOn espère que vous avez profité à fond,\nL'équipe Exoboost"
     },
     {
       "etape": "7. Fin demain",
@@ -210,7 +232,7 @@
     }
   ],
   "variablesSansSource": [
-    "lien_extension",
+    "lien_checkout",
     "lien_signature",
     "liste_dommages_barème",
     "montant_restant",
