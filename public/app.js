@@ -932,6 +932,12 @@ function fillTemplate(text, loc) {
     date_fin: fmtDate(loc['Date fin prévue']) || '(date fin)',
     adresse_point_relais: Rental.pointRelais(loc['Point relais']) || '(point relais)',
     montant_caution: loc['Caution'] ?? '(caution)',
+    /* Email 1 reclame ces deux-la. Elles existaient cote serveur (server.js, mise en
+     * file) mais PAS ici : le composeur affichait {{adresse_client}} et
+     * {{loyer_total_ttc}} en clair. Le nombre part SANS unite, l'euro est deja dans le
+     * texte des modeles (« Prix : {{loyer_total_ttc}} € »). */
+    adresse_client: (client && client['Adresse']) || '(adresse client)',
+    loyer_total_ttc: loc['Prix location'] ?? '(prix location)',
     // Tarifs de la grille validée. extensions_dispo ne liste que ce qui est réellement
     // vendable : si la machine est réservée ensuite, la variable le dit au lieu d'un prix.
     prix_rallonge: t ? eur(t.rallonge) : '(rallonge)',

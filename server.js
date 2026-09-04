@@ -403,7 +403,10 @@ async function runRelances({ dry } = {}) {
       // Email 1 les reclame ; remplir() laisse {{x}} visible quand la variable manque,
       // donc chaque variable d'un modele mis en file DOIT avoir sa source ici.
       adresse_client: client ? client['Adresse'] : '',
-      loyer_total_ttc: loc['Prix location'] ? `${loc['Prix location']} €` : '',
+      // SANS « € » : les modeles portent deja l'unite (« Prix : {{loyer_total_ttc}} € »),
+      // et le contrat V13 aussi. L'ajouter ici donnait « 462 € € » dans les mails mis en
+      // file. rental.js (varsSignature) rend deja le nombre nu, c'etait la divergence.
+      loyer_total_ttc: loc['Prix location'] ?? '',
       lien_signature: `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`,
       ...d.variables,
     };
