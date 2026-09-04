@@ -1540,7 +1540,13 @@ function remplirComms(slot, comms) {
           // RESTE desactive et le message reste affiche « À envoyer ». Reactiver ici ferait
           // renvoyer le message a un client qui l'a deja recu.
           if (r.traceEcrite === false) { toast(r.error); return; }
-          toast(`Envoyé en ${r.canal} à ${r.destinataire}.`);
+          // Le mode test redirige le reseau vers nous, mais r.destinataire reste le VRAI
+          // client (calcule avant la redirection, pour la tracabilite). Sans ce message
+          // explicite, le toast dirait « envoye a +33[vrai client] » alors que rien n'est
+          // parti la-bas : de quoi faire douter a raison que la redirection marche.
+          toast(r.test
+            ? `TEST — redirigé vers vous, pas envoyé à ${r.destinataire}.`
+            : `Envoyé en ${r.canal} à ${r.destinataire}.`);
           await load();
           openDrawer((m['Location'] || [])[0]);
         } catch (e) {

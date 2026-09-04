@@ -151,6 +151,31 @@ console.log('# le verrou : rien ne part par defaut');
   check('l etat affiche le mode test actif, pour ne pas l oublier allume',
     eTest.test.SMS === '0611223344' && eTest.test.Email === undefined);
 
+  // Preuve la plus dure a contourner : la ligne exacte que server.js construit (adresse
+  // REELLE, calculee AVANT tout mode test, exactement comme /api/envoi/:id le fait), et
+  // on verifie que ce vrai numero/email n'est JAMAIS la CIBLE d'envoi (URL, champ
+  // destinataire du fournisseur). Il reste volontairement lisible dans le TEXTE du
+  // message ("[TEST pour ...]"), c'est la seule trace acceptee, verifiee a part.
+  t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: 1 }) });
+  r = await envoyer({ canal: 'SMS', destinataire: '0699887766', texte: 'Bonjour' },
+    { env: { ...ENV_SMS, SMS_TEST_NUMERO: '0611223344' }, transport: t });
+  check('le vrai numero n apparait pas dans l URL appelee',
+    !t.appels[0].url.includes('699887766'));
+  check('le vrai numero n est JAMAIS le champ destinataire du fournisseur',
+    JSON.parse(t.appels[0].options.body).sms.recipients.gsm[0].value !== '33699887766');
+  check('le vrai numero reste lisible dans le texte, pour la tracabilite du test',
+    JSON.parse(t.appels[0].options.body).sms.message.text.includes('0699887766'));
+
+  t = espion({ ok: true, status: 202, text: async () => '' });
+  r = await envoyer({ canal: 'Email', destinataire: 'henri.bensadoun@example.com', texte: 'Bonjour' },
+    { env: { ...ENV_EMAIL, EMAIL_TEST_ADRESSE: 'moi@exoboost.test' }, transport: t });
+  check('la vraie adresse n apparait pas dans l URL appelee',
+    !t.appels[0].url.includes('henri.bensadoun'));
+  check('la vraie adresse n est JAMAIS le profil destinataire Klaviyo',
+    JSON.parse(t.appels[0].options.body).data.attributes.profile.data.attributes.email !== 'henri.bensadoun@example.com');
+  check('la vraie adresse reste lisible dans le texte, pour la tracabilite du test',
+    JSON.parse(t.appels[0].options.body).data.attributes.properties.text.includes('henri.bensadoun@example.com'));
+
   console.log('');
   console.log('# les champs manquants');
 
