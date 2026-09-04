@@ -1,10 +1,11 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
-const { remplir, dateFr, pointRelais } = require('./public/rental');
+const { remplir, remplirHtml, dateFr, pointRelais, varsSignature } = require('./public/rental');
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
@@ -25,6 +26,9 @@ app.use(express.json({ limit: '2mb' }));
 const API_KEY = process.env.AIRTABLE_API_KEY;
 const BASE_ID = process.env.AIRTABLE_BASE_ID || 'app7tXpjXMPS5vRni';
 const PORT = process.env.PORT || 3010;
+// Sert a construire {{lien_signature}} dans le moteur de relances, qui tourne aussi sur
+// un intervalle (pas de req disponible pour lire req.protocol/host a ce moment-la).
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 
 // Tables autorisées (nom Airtable -> clé côté client)
 const TABLES = {
@@ -97,8 +101,74 @@ app.post('/api/logout', (_req, res) => {
   res.json({ ok: true });
 });
 
+/* Signature de contrat : le client n'est jamais connecte au CRM, ces routes doivent donc
+ * repondre AVANT le garde de session ci-dessous. Le PUBLIC set gere le HTML/JS statiques,
+ * les deux routes API le sont nativement en etant declarees plus haut dans le fichier
+ * qu'app.use(garde) : Express les sert sans jamais atteindre le middleware de session.
+ *
+ * Securite : le lien contient l'id Airtable de la location, pas un jeton dedie. Meme
+ * modele que /api/envoi/:id ailleurs dans ce fichier — un id Airtable n'est pas devinable
+ * en pratique, et « simplest possible » est la regle explicite pour tout ce systeme
+ * (docs/sources/contrat-location-v6.md, arbitrages : « signature simple sans OTP »). */
+app.get('/api/signature-data/:id', async (req, res) => {
+  try {
+    const loc = await getRecord('LOCATIONS', req.params.id);
+    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
+    const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+    const machine = (loc['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
+    const dejaSignee = loc['Signature statut'] === 'Signé';
+    const vars = varsSignature(loc, client, machine, dejaSignee ? loc['Signature signée le'] : null);
+    res.json({ vars, dejaSignee, dateSignature: loc['Signature signée le'] || null, contratPdf: loc['Contrat PDF'] || null });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+app.post('/api/signature/:id', async (req, res) => {
+  try {
+    const { lu, accepte } = req.body || {};
+    // Etape 3 du contrat (Convention de preuve) : lecture integrale ET acceptation, les
+    // deux cases, verifiees ici et pas seulement cote client — un POST direct sans
+    // passer par la page ne doit pas pouvoir signer sans elles.
+    if (!lu || !accepte) return res.status(400).json({ error: 'Les deux cases doivent être cochées.' });
+
+    const loc = await getRecord('LOCATIONS', req.params.id);
+    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
+    if (loc['Signature statut'] === 'Signé') return res.status(409).json({ error: 'Ce contrat est déjà signé.' });
+
+    const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+    const machine = (loc['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
+    const maintenant = new Date().toISOString();
+    const vars = varsSignature(loc, client, machine, maintenant);
+
+    // L'empreinte porte sur EXACTEMENT ce que le client a vu, remplie server-side avec la
+    // meme fonction que le GET plus haut : jamais un hash fourni par le navigateur, qui
+    // n'aurait aucune valeur probante (un client pourrait envoyer n'importe quoi).
+    const gabarit = fs.readFileSync(path.join(__dirname, 'public', 'contrat-x-series-v13.html'), 'utf8');
+    const empreinte = crypto.createHash('sha256').update(remplirHtml(gabarit, vars), 'utf8').digest('hex');
+    const lienContrat = `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`;
+
+    await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('LOCATIONS')}/${loc.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        fields: {
+          'Signature statut': 'Signé',
+          'Signature signée le': maintenant,
+          'Signature IP': req.ip,
+          'Signature navigateur': req.headers['user-agent'] || '',
+          'Signature empreinte': empreinte,
+          'Contrat PDF': lienContrat,
+        },
+      }),
+    });
+    cache.vider('LOCATIONS');
+    res.json({ ok: true, dateSignature: maintenant });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
 // Tout le reste exige une session. Seule la page de connexion et ses ressources passent.
-const PUBLIC = new Set(['/login.html', '/logo.png', '/styles.css', '/favicon.ico']);
+const PUBLIC = new Set([
+  '/login.html', '/logo.png', '/styles.css', '/favicon.ico',
+  '/signature.html', '/signature.js', '/contrat-x-series-v13.html',
+]);
 app.use((req, res, next) => {
   if (!APP_USER || !APP_PASS) return next();
   if (validSession(readCookie(req, COOKIE))) return next();
@@ -144,6 +214,18 @@ async function listAll(tableName) {
   } while (offset);
   // createdTime alimente le jalon « Commande créée » du parcours V11 (rental.jalons).
   return records.map(r => ({ id: r.id, createdTime: r.createdTime, ...r.fields }));
+}
+
+/* Une seule fiche par id, sans passer par le cache de table : la page de signature n'a
+ * besoin que d'une location a la fois, inutile de rapatrier tout LOCATIONS pour ca. */
+async function getRecord(tableName, id) {
+  try {
+    const r = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName)}/${id}`);
+    return { id: r.id, createdTime: r.createdTime, ...r.fields };
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
 }
 
 /* Lecture d'une table, par le cache quand c'est possible. Voir cache.js pour la raison
@@ -291,6 +373,7 @@ async function runRelances({ dry } = {}) {
       // donc chaque variable d'un modele mis en file DOIT avoir sa source ici.
       adresse_client: client ? client['Adresse'] : '',
       loyer_total_ttc: loc['Prix location'] ? `${loc['Prix location']} €` : '',
+      lien_signature: `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`,
       ...d.variables,
     };
 

@@ -77,6 +77,14 @@ const PLAN = {
     { name: 'Signature signée le',  type: 'dateTime', options: STAMP, description: 'Clic Signer du client' },
     { name: 'Contrat PDF', type: 'url', description: 'Lien vers le contrat signe archive' },
 
+    // Preuve exigee par la Convention de preuve du contrat V13 lui-meme (§ Valeur legale
+    // de la signature electronique) : horodatage (deja Signature signee le ci-dessus),
+    // IP, "informations de connexion" (user agent), et "l'empreinte numerique du document
+    // signe" — nom du champ calque sur cette formulation du contrat, pas invente a cote.
+    { name: 'Signature IP', type: 'singleLineText', description: 'Adresse IP au clic sur Signer, preuve eIDAS' },
+    { name: 'Signature navigateur', type: 'singleLineText', description: 'User-Agent au clic sur Signer, preuve eIDAS' },
+    { name: 'Signature empreinte', type: 'singleLineText', description: 'SHA-256 du contrat exact affiche au moment de la signature, pour en prouver le contenu' },
+
     // Etape 3 : la maquette v15 affiche « Lien etiquette aller · Lien etiquette retour ».
     // Aujourd'hui la zone ne montre que les numeros de suivi : il n'existe nulle part ou
     // Jay depose les PDF. Gauthier, 02/09 16:32 : « s'assurer que la zone Etiquette aller
@@ -109,19 +117,23 @@ const PLAN = {
   ],
 };
 
-(async () => {
+/* Applique un sous-ensemble du PLAN (meme forme : { TABLE: [champs] }). Reutilisee par ce
+ * fichier pour tout appliquer, et par les scripts d'une fonctionnalite precise (ex.
+ * apply-signature-fields.js) qui ne veulent creer QUE leurs propres champs, pas tout ce
+ * qui traine encore en attente ailleurs dans PLAN. */
+async function appliquerChamps(plan, { apply = APPLY } = {}) {
   const r = await fetch(`https://api.airtable.com/v0/meta/bases/${B}/tables`, { headers: h });
   const schema = await r.json();
   if (!r.ok) throw new Error(`schema ${r.status}: ${JSON.stringify(schema)}`);
 
   let created = 0, skipped = 0;
-  for (const [tableName, fields] of Object.entries(PLAN)) {
+  for (const [tableName, fields] of Object.entries(plan)) {
     const table = schema.tables.find(t => t.name === tableName);
     if (!table) { console.log(`!! table introuvable : ${tableName}`); continue; }
     const existing = new Set(table.fields.map(f => f.name));
     for (const f of fields) {
       if (existing.has(f.name)) { console.log(`  = ${tableName} / ${f.name} (existe deja)`); skipped++; continue; }
-      if (!APPLY) { console.log(`  + ${tableName} / ${f.name} [${f.type}]  (simulation)`); created++; continue; }
+      if (!apply) { console.log(`  + ${tableName} / ${f.name} [${f.type}]  (simulation)`); created++; continue; }
       const res = await fetch(`https://api.airtable.com/v0/meta/bases/${B}/tables/${table.id}/fields`, {
         method: 'POST', headers: h, body: JSON.stringify(f),
       });
@@ -131,6 +143,15 @@ const PLAN = {
       created++;
     }
   }
-  console.log(APPLY ? `\n${created} champ(s) cree(s), ${skipped} deja present(s).`
+  console.log(apply ? `\n${created} champ(s) cree(s), ${skipped} deja present(s).`
                     : `\nSIMULATION : ${created} a creer, ${skipped} deja present(s). Relancer avec --apply.`);
-})().catch(e => { console.error('ECHEC', e.message); process.exit(1); });
+  return { created, skipped };
+}
+
+module.exports = { PLAN, appliquerChamps };
+
+// Ne s'auto-execute que lance directement (node add-airtable-fields.js), jamais quand un
+// autre script fait require('./add-airtable-fields') pour reutiliser PLAN/appliquerChamps.
+if (require.main === module) {
+  appliquerChamps(PLAN).catch(e => { console.error('ECHEC', e.message); process.exit(1); });
+}

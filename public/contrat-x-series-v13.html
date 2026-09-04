@@ -1,0 +1,301 @@
+<!--
+  Contrat de location V13, extrait le 04/09 depuis
+  docs/sources/original/Contrat_Exoboost_X_Series_V13.docx (le docx fait foi en cas d'ecart,
+  voir docs/sources/contrat-x-series-v13.md). Extraction automatisee (XML docx -> texte,
+  tableaux respectes), PAS relue mot a mot par un humain avant ce commit : une relecture
+  reste due avant le premier vrai envoi a un client. Les {{variables}} sont remplies par
+  Rental.remplir() + Rental.varsSignature(), voir signature.js.
+-->
+<h1>CONTRAT DE LOCATION — EXOSQUELETTE HYPERSHELL X SERIES</h1>
+<p>36blue — Exoboost | Location à distance — France métropolitaine</p>
+<h2>CONVENTION DE PREUVE — CONTRACTUALISATION ÉLECTRONIQUE</h2>
+<p>La présente convention a pour objet de définir les conditions dans lesquelles le Locataire et le Loueur reconnaissent aux documents électroniques signés la qualité de documents originaux, admis à titre de preuve au même titre que des documents papier signés de main, conformément à l'article 1366 du Code civil et au règlement eIDAS (UE) n° 910/2014.</p>
+<h4>Valeur légale de la signature électronique</h4>
+<p>Les Parties reconnaissent expressément que :</p>
+<ul>
+<li>Le Locataire est identifié au moyen des informations renseignées lors de la commande et utilisées dans le parcours de signature.</li>
+<li>La signature entraîne l’enregistrement d’un horodatage associé à l’action de signature.</li>
+<li>Le parcours de signature enregistre les éléments techniques permettant d’en assurer la traçabilité, notamment les horodatages des différentes étapes, l’adresse IP, les informations de connexion disponibles et l’empreinte numérique du document signé.</li>
+<li>Le contrat signé est archivé électroniquement dans des conditions permettant d’en préserver l’intégrité et une copie est transmise au Locataire.</li>
+<li>Les données de connexion, journaux d’horodatage, emails et SMS associés au parcours contractuel peuvent être produits comme éléments de preuve de la conclusion et de l’exécution du contrat.</li>
+</ul>
+<h4>Processus de contractualisation</h4>
+<p>Étape 1 : Le Loueur transmet par e-mail au Locataire la liasse contractuelle complète.</p>
+<p>Étape 2 : Le Locataire est tenu de faire défiler la totalité des pages avant de pouvoir apposer sa signature.</p>
+<p>Étape 3 : Le Locataire déclare avoir lu l'intégralité du document et accepte les conditions en cochant les cases prévues à cet effet.</p>
+<p>Étape 4 : Le clic du Locataire sur le bouton « Signer », après lecture complète du document et acceptation des cases prévues à cet effet, matérialise sa signature électronique et vaut consentement aux termes du contrat.</p>
+<p>Étape 5 : Le contrat signé est transmis par e-mail au Locataire et archivé électroniquement.</p>
+<p>En cliquant sur le bouton « Signer » à l’issue du parcours de signature, le Locataire reconnaît avoir pris connaissance de la présente convention de preuve, l’avoir acceptée et manifester son consentement aux termes du présent contrat.</p>
+<h2>CONDITIONS PARTICULIÈRES</h2>
+<h4>Contrat établi et signé électroniquement — lu et approuvé</h4>
+<h4>Le Loueur</h4>
+<table class="ctr-table">
+<tr><td>Société</td><td>36BLUE — Exoboost</td></tr>
+<tr><td>Forme / Capital</td><td>EURL au capital de 5 000,00 € — R.C.S. Paris n° 89814638600013</td></tr>
+<tr><td>Siège social</td><td>25 RUE TRONCHET 75008 PARIS</td></tr>
+<tr><td>Email / Site</td><td>contact@exoboost.fr | exoboost.fr</td></tr>
+<tr><td>RC Pro</td><td>Souscrite auprès de MMA PRO-PME n° 150489632</td></tr>
+</table>
+<h4>Identité du Locataire</h4>
+<table class="ctr-table">
+<tr><td>Nom / Prénom</td><td>{{nom_prenom_locataire}}</td></tr>
+<tr><td>Date de naissance</td><td>{{date_naissance}}</td></tr>
+<tr><td>Adresse complète</td><td>{{adresse_locataire}}</td></tr>
+<tr><td>Email</td><td>{{email_locataire}}</td></tr>
+<tr><td>Téléphone</td><td>{{telephone_locataire}}</td></tr>
+</table>
+<h4>Objet de la location</h4>
+<table class="ctr-table">
+<tr><td>Désignation</td><td>N° de série</td><td>Modèle</td><td>État constaté</td></tr>
+<tr><td>Exosquelette Hypershell X</td><td>{{numero_serie_appareil}}</td><td>{{modele}}</td><td>État conforme à l’état des lieux ALLER joint — cf. photos</td></tr>
+<tr><td>Batterie(s)</td><td>{{numero_serie_batterie}}</td><td></td><td></td></tr>
+<tr><td>Câble USB-C de charge</td><td>—</td><td>—</td><td></td></tr>
+<tr><td>Boîte de transport EPP</td><td>—</td><td>—</td><td></td></tr>
+<tr><td>Étiquette de retour prépayée</td><td>—</td><td>—</td><td></td></tr>
+</table>
+<h4>Détails de la location</h4>
+<table class="ctr-table">
+<tr><td>Date de début</td><td>Date de fin</td><td>Durée (jours)</td><td>Loyer total TTC</td></tr>
+<tr><td>{{date_debut}}</td><td>{{date_fin}}</td><td>{{duree_jours}}</td><td>{{loyer_total_ttc}} €</td></tr>
+</table>
+<table class="ctr-table">
+<tr><td>Dépôt de garantie<br>{{depot_garantie}} € — montant applicable au modèle {{modele}} et à l’Option Sérénité choisie, prélevé à la commande.<br>Restitution du solde sous 7 jours ouvrés maximum après vérification du retour.</td><td>Option Sérénité Exoboost<br>Go et Pro : 39 €<br>Carbon et Ultra : 49 €<br><br>Souscrite : {{option_serenite_souscrite}}</td></tr>
+</table>
+<p>Le Locataire reconnaît avoir reçu, préalablement à la conclusion du présent contrat, l'ensemble des informations précontractuelles requises par l'article L.221-5 du Code de la consommation, notamment les caractéristiques essentielles du bien loué, le prix, les conditions de paiement, les modalités de rétractation et les coordonnées du Loueur.</p>
+<table class="ctr-table">
+<tr><td>Le Loueur — 36blue / Exoboost<br>Signature :<br>Date : {{date_signature }}</td><td>Le Locataire : {{nom_prenom_locataire}}<br>Signature : {{nom_prenom_locataire}}<br>Date : {{date_signature }}</td></tr>
+</table>
+<h2>CONDITIONS GÉNÉRALES DE LOCATION</h2>
+<p>Le présent contrat est régi par les articles 1713 à 1778 du Code civil, les articles L.221-1 et suivants du Code de la consommation relatifs aux contrats conclus à distance, le règlement eIDAS (UE) n° 910/2014 relatif à la signature électronique, et le Règlement (UE) 2016/679 (RGPD).</p>
+<h3 class="ctr-article">Article 1 — Objet du contrat</h3>
+<p>Le présent contrat a pour objet la mise à disposition temporaire, à titre onéreux, d'un exosquelette motorisé de la gamme Hypershell X Series par la société 36blue (ci-après « Exoboost » ou « le Loueur ») au profit du Locataire identifié en page de garde.</p>
+<p>L'appareil est loué pour un usage personnel, non professionnel, exclusivement dans le cadre d'activités sportives et de loisirs de plein air compatibles avec les préconisations du fabricant Hypershell.</p>
+<p>L'appareil ne constitue pas un dispositif médical et ne saurait être utilisé à des fins thérapeutiques ou de rééducation. Il ne constitue pas non plus un Équipement de Protection Individuelle (EPI) au sens de la directive (UE) 2016/425 et ne garantit aucune prévention des chutes ou des blessures. Le Locataire agit sous sa seule et entière responsabilité quant aux risques inhérents à la pratique sportive.</p>
+<h3 class="ctr-article">Article 2 — Durée de la location</h3>
+<p>Les dates de début et de fin sont celles indiquées en page de garde.</p>
+<p>La date de début correspond au jour de réception effective du colis par le Locataire. La date de fin correspond au jour de dépôt du colis en point relais pour retour au Loueur.</p>
+<p>Tout retard de retour au-delà de la date de fin contractuelle peut donner lieu à l’application de pénalités de retard selon le tarif journalier en vigueur pour le modèle loué : 65 € TTC/jour pour le modèle Go, 85 € TTC/jour pour le modèle Pro, 120 € TTC/jour pour le modèle Carbon et 170 € TTC/jour pour le modèle Ultra.</p>
+<p>En l’absence de dépôt constaté à la date prévue, Exoboost peut contacter le Locataire afin de régulariser la situation. Les éventuelles pénalités de retard sont déterminées en fonction de la situation constatée et, lorsqu’elles sont appliquées, font l’objet d’une information préalable précisant leur montant.</p>
+<h3 class="ctr-article">Article 3 — Prix et modalités de paiement</h3>
+<p>Le loyer applicable à la présente location est celui en vigueur au moment de la commande et indiqué dans les Conditions particulières du présent contrat. Grille tarifaire TTC : Go — 2 jours : 130 €, 3 jours : 159 €, 7 jours : 210 € ; Pro — 2 jours : 170 €, 3 jours : 219 €, 7 jours : 259 € ; Carbon — 2 jours : 240 €, 3 jours : 279 €, 7 jours : 350 € ; Ultra — 2 jours : 340 €, 3 jours : 390 €, 7 jours : 462 €.</p>
+<p>Le paiement est exigible intégralement à la commande, préalablement à l'expédition de l'appareil.</p>
+<p>Le dépôt de garantie dépend du modèle loué et de la souscription éventuelle de l’Option Sérénité Exoboost : Go : 500 € sans Option Sérénité / 250 € avec Option Sérénité ; Pro : 600 € / 300 € ; Carbon : 900 € / 450 € ; Ultra : 1 200 € / 600 €. Le montant applicable à la présente location est celui indiqué dans les Conditions particulières. Le dépôt est prélevé au moment de la commande et son solde est restitué dans un délai de 7 (sept) jours ouvrés maximum à compter de la réception et de la vérification du retour, sous réserve des sommes restant éventuellement dues au titre du présent contrat.</p>
+<h3 class="ctr-article">Article 4 — Frais complémentaires imputés sur le dépôt de garantie</h3>
+<p>Les sommes dues au titre des frais complémentaires suivants, dûment justifiées par le Loueur, sont imputées en priorité sur le dépôt de garantie :</p>
+<p>Jours de location supplémentaires ou pénalités de retard dûment calculés ;</p>
+<p>Frais de dommages constatés au retour ;</p>
+<p>Frais de nettoyage en cas de retour sale ;</p>
+<p>Frais de remplacement d'accessoires manquants ;</p>
+<p>Service de traitement de contraventions éventuelles ;</p>
+<p>Toute autre somme contractuellement due et expressément prévue au présent contrat.</p>
+<p>Chaque retenue ou facturation fera l'objet d'un justificatif détaillé envoyé à l'adresse email du Locataire.</p>
+<h3 class="ctr-article">Article 5 — Droit de rétractation</h3>
+<p>Conformément aux articles L.221-18 et suivants du Code de la consommation, le Locataire dispose d’un délai de 14 (quatorze) jours à compter de la validation de la commande pour exercer son droit de rétractation, sans avoir à motiver sa décision.</p>
+<p>L’appareil est expédié de manière à permettre le respect de la date de début de location choisie par le Locataire lors de sa commande.</p>
+<p>Lorsque la date de début de location intervient avant l’expiration du délai légal de rétractation, le Locataire demande expressément que l’exécution du contrat commence avant la fin de ce délai.</p>
+<p>Si le Locataire exerce son droit de rétractation avant le commencement de l’exécution de la location, les sommes versées au titre de la location lui sont remboursées conformément aux dispositions légales applicables.</p>
+<p>Si le Locataire exerce son droit de rétractation alors que l’exécution de la location a déjà commencé, à sa demande expresse, avant l’expiration du délai de rétractation, il reste redevable d’un montant correspondant à la prestation effectivement fournie jusqu’à la communication de sa décision de se rétracter. Ce montant est calculé proportionnellement au prix total de la prestation convenue.</p>
+<p>Lorsque la prestation de location a été entièrement exécutée avant l’expiration du délai de rétractation, le droit de rétractation ne peut plus être exercé si le Locataire avait préalablement donné son accord exprès pour le commencement de l’exécution et reconnu qu’il perdrait son droit de rétractation une fois la prestation entièrement exécutée.</p>
+<p>La rétractation doit être notifiée par email à contact@exoboost.fr en précisant le numéro de commande, ou au moyen du formulaire type de rétractation joint en Annexe 3.</p>
+<h3 class="ctr-article">Article 6 — Modalités d'annulation et de modification</h3>
+<p>6.1 Annulation par le Locataire<br><br>Les dispositions du présent article s’appliquent hors exercice du droit légal de rétractation prévu à l’article 5 du présent contrat.</p>
+<p>Lorsque le délai légal de rétractation est expiré ou que ce droit n’est plus applicable, toute demande d’annulation par le Locataire est soumise aux conditions suivantes :</p>
+<table class="ctr-table">
+<tr><td>Délai avant départ</td><td>Modalité de remboursement</td></tr>
+<tr><td>Plus de 7 jours avant le départ</td><td>Remboursement de 90 % du montant de la location</td></tr>
+<tr><td>Entre 2 et 7 jours avant le départ</td><td>Remboursement de 50 % du montant de la location</td></tr>
+<tr><td>Moins de 48h avant le départ ou non-présentation</td><td>Aucun remboursement — loyer intégralement dû</td></tr>
+</table>
+<p>Toute annulation doit être notifiée par email à contact@exoboost.fr. La date et l'heure d'envoi de l'email font foi.</p>
+<h4>6.2 Retour anticipé</h4>
+<p>En cas de retour de l'appareil avant la date de fin contractuelle, pour quelque motif que ce soit (choix du locataire, impossibilité d'utilisation non imputable au Loueur), le loyer reste intégralement dû pour la totalité de la durée prévue au contrat. Aucun remboursement proratisé ne sera accordé. Par exception, en cas de force majeure dûment justifiée rendant l'utilisation de l'appareil impossible (hospitalisation du Locataire, décès d'un proche au premier degré, catastrophe naturelle), le Locataire pourra solliciter un remboursement proratisé des jours non utilisés en adressant un justificatif à contact@exoboost.fr dans un délai de 48 heures suivant la survenance de l'événement. L'appréciation de la situation relève du Loueur, qui statue dans un délai de 5 jours ouvrés.</p>
+<h3 class="ctr-article">Article 7 — Expédition, réception et état des lieux à l'arrivée</h3>
+<p>L'appareil est expédié en boîte de transport EPP sécurisée, accompagné d’un chargeur, du câble USB-C de charge, du guide d'utilisation locataire et de l'étiquette de retour prépayée.</p>
+<p>Exoboost réalise un état des lieux photographique avant toute expédition. Ces photographies datées constituent la référence contractuelle de l'état de l'appareil au départ.</p>
+<p>Le Locataire dispose d'un délai de 72 heures à compter de la réception du colis pour signaler par email toute anomalie, dommage ou pièce manquante. Passé ce délai, l'appareil est réputé reçu en état conforme à l'état des lieux de départ.</p>
+<p>En cas de colis visiblement endommagé à la livraison, le Locataire doit émettre des réserves écrites au transporteur et en informer Exoboost dans les 24 heures.</p>
+<p>Le transfert des risques s'opère au moment de la prise en charge effective du colis par le Locataire, attestée par la livraison du transporteur. En cas de perte ou de dommage lors du transport retour, le Locataire est couvert dès lors qu'il a remis le colis au transporteur désigné via l'étiquette prépayée fournie par Exoboost et qu'il dispose du récépissé de dépôt. Dans ce cas, c'est le transporteur qui est responsable et Exoboost engage les démarches de réclamation.</p>
+<h3 class="ctr-article">Article 8 — Obligations du Locataire</h3>
+<p>Le Locataire s'engage à :</p>
+<p>Utiliser l'appareil conformément au guide d'utilisation remis et aux règles d'usage de l'Annexe 1.</p>
+<p>Ne pas prêter, sous-louer, céder ou partager l'appareil avec un tiers.</p>
+<p>Ne pas tenter de démonter, modifier, réparer ou ouvrir l'appareil.</p>
+<p>Utiliser exclusivement les accessoires fournis ou officiellement compatibles Hypershell.</p>
+<p>Conserver l'appareil en bon état et le restituer dans l'état de réception, compte tenu de l'usure normale liée à un usage conforme.</p>
+<p>Signaler sans délai tout incident, dommage ou dysfonctionnement constaté pendant la location.</p>
+<p>Restituer l'appareil propre, rangé dans son étui et accompagné de tous ses accessoires (câble de charge, sangles, batteries). Tout accessoire manquant est facturé au prix de remplacement.</p>
+<p>Disposer d'une assurance responsabilité civile valide couvrant les dommages corporels et matériels pouvant être causés à des tiers lors de l'utilisation d'un engin motorisé de loisir. Le Locataire atteste expressément en disposer avant toute utilisation et reconnaît qu'à défaut, sa responsabilité personnelle est engagée.</p>
+<p>Ne pas activer la fonction « Accès exclusif » ou toute fonctionnalité équivalente dans l'application Hypershell+ pendant toute la durée de la location, cette activation pouvant rendre l'appareil inutilisable par le Loueur après restitution et entraîner des frais de réinitialisation à la charge du Locataire.</p>
+<p>Le non-respect de ces obligations peut entraîner la déchéance des garanties prévues à l'article 13.</p>
+<h3 class="ctr-article">Article 9 — Éligibilité et déclaration de santé</h3>
+<p>Le Locataire déclare avoir complété le formulaire d'éligibilité en ligne disponible sur exoboost.fr, préalablement à toute commande. Ce formulaire liste l'ensemble des contre-indications médicales et critères d'éligibilité applicables. En signant le présent contrat, le Locataire atteste :</p>
+<p>Être âgé d'au moins 18 ans et être en mesure de le justifier sur demande d'Exoboost.</p>
+<p>Ne présenter aucune des contre-indications médicales listées dans le formulaire d'éligibilité.</p>
+<p>Que ses mensurations corporelles sont compatibles avec les plages d'utilisation de l'appareil.</p>
+<p>Ne pas être enceinte.</p>
+<p>Ne pas être porteur d'un dispositif électronique implanté (pacemaker, défibrillateur) susceptible d'interférer avec les champs électromagnétiques émis par l'appareil.</p>
+<p>Toute fausse déclaration entraîne le transfert intégral de responsabilité sur le Locataire.</p>
+<h3 class="ctr-article">Article 10 — Responsabilité du Loueur et assurance</h3>
+<h4>10.1 Responsabilité du Loueur</h4>
+<p>Exoboost garantit que l'appareil est mis à disposition en bon état de fonctionnement, conforme au marquage CE, et accompagné de sa documentation. Exoboost est couvert par une assurance Responsabilité Civile Professionnelle (police MMA PRO-PME n° 150489632) incluant la responsabilité du fait des produits défectueux.</p>
+<p>La responsabilité d'Exoboost est exclue en cas de dommage résultant d'une utilisation non conforme, d'une fausse déclaration d'éligibilité, du non-respect des règles d'usage ou d'un cas de force majeure.</p>
+<h4>10.2 Responsabilité du Locataire</h4>
+<p>Le Locataire est gardien de l'appareil dès la réception du colis et jusqu'à la prise en charge effective par le transporteur désigné lors du dépôt retour en point relais, attestée par le service de livraison. À ce titre, il est responsable de tout dommage survenu pendant cette période, qu'il en soit l'auteur direct ou non.</p>
+<h4>10.3 Option Sérénité Exoboost</h4>
+<p>L'Option Sérénité n'est pas une assurance au sens du Code des assurances. Il s'agit d'une option commerciale permettant au Locataire de réduire de moitié le montant de son dépôt de garantie moyennant une contribution forfaitaire.</p>
+<p>Montant de l'option : Go 39 € | Pro 39 € | Carbon 49 € | Ultra 49 €</p>
+<p>En souscrivant l'Option Sérénité, le dépôt de garantie est réduit comme suit :</p>
+<p>Go : 500 € → 250 € | Pro : 600 € → 300 € | Carbon : 900 € → 450 € | Ultra : 1200 € → 600 €</p>
+<p>En cas de dommage constaté au retour, Exoboost retient sur le dépôt de garantie réduit le montant correspondant selon le barème de l'article 12. Le solde éventuel est restitué au Locataire dans un délai de 7 jours ouvrés maximum. Le Locataire n'est redevable d'aucun montant au-delà de son dépôt de garantie réduit.</p>
+<p>Sans Option Sérénité, le dépôt de garantie plein est retenu à hauteur des frais constatés selon le barème de l'article 12. Si le coût des dommages excède le dépôt de garantie, la différence est facturée séparément au Locataire.</p>
+<h3 class="ctr-article">Article 11 — Limitation de responsabilité</h3>
+<p>En tout état de cause, la responsabilité du Loueur pour des dommages matériels ou immatériels indirects (perte d'exploitation, préjudice moral, etc.) est limitée au montant total du loyer de la location concernée, sauf faute lourde ou dol du Loueur.</p>
+<p>Conformément aux articles R.212-1 et suivants du Code de la consommation, cette limitation ne s'applique pas aux dommages corporels causés à des consommateurs. La responsabilité du Loueur pour les dommages corporels n'est pas limitée.</p>
+<h3 class="ctr-article">Article 12 — Barème de dommages — Pertes et vol</h3>
+<table class="ctr-table">
+<tr><td>Type de dommage</td><td>Retenu sur la caution</td></tr>
+<tr><td>Rayure superficielle / marque d'usage</td><td>60 €</td></tr>
+<tr><td>Dommage sangle ou tissu</td><td>100 €</td></tr>
+<tr><td>Dommage mécanique (levier, pince...)</td><td>180 €</td></tr>
+<tr><td>Dommage structure / articulation</td><td>400 €</td></tr>
+<tr><td>Perte ou vol de l'appareil</td><td>Valeur de remplacement selon le modèle : Go 720 € · Pro 832 € · Carbon 1 279 € · Ultra 1 500 €</td></tr>
+<tr><td>Perte de la batterie</td><td>140 €</td></tr>
+<tr><td>Câble ou chargeur manquant</td><td>10 €</td></tr>
+</table>
+<p>En cas de perte ou de vol, le Locataire doit déposer une déclaration auprès des autorités compétentes et en transmettre copie à Exoboost dans les 48 heures à contact@exoboost.fr.</p>
+<h3 class="ctr-article">Article 13 — Déchéance des garanties — Cas d'exclusion</h3>
+<p>Le Locataire sera déchu de tout bénéfice lié à l'Option Sérénité et sera redevable de la totalité des frais de réparation ou de la valeur de remplacement dans les cas suivants :</p>
+<p>Fausse déclaration d'identité ou d'éligibilité au moment de la commande.</p>
+<p>Utilisation de l'appareil par une personne non identifiée au contrat.</p>
+<p>Dommage causé volontairement ou résultant d'une faute inexcusable ou d'une négligence caractérisée.</p>
+<p>Non-respect des règles d'usage listées à l'Annexe 1 (activités incompatibles, conditions environnementales hors plages, etc.).</p>
+<p>Tentative de démontage, modification, réparation ou ouverture de l'appareil.</p>
+<p>Utilisation d'accessoires ou de composants non officiels Hypershell.</p>
+<p>Surcharge de l'appareil au-delà des spécifications techniques du fabricant.</p>
+<p>Utilisation sous l'influence d'alcool, de médicaments altérant les réflexes ou de substances psychoactives.</p>
+<p>Erreur sur le type de chargeur ou de câble utilisé entraînant un dommage.</p>
+<p>Dommage survenu après la date de fin de location, sauf autorisation écrite de prolongation.</p>
+<p>Non-restitution de l'appareil sans motif légitime (assimilable à une soustraction de bien confié).</p>
+<p>Altération ou destruction du système de numéro de série ou de traçabilité de l'appareil.</p>
+<p>Dans ces cas, le dépôt de garantie est encaissé en intégralité et, si le coût des dommages dépasse son montant, la différence est facturée séparément au Locataire.</p>
+<h3 class="ctr-article">Article 14 — Retour de l'appareil</h3>
+<p>L'appareil doit être retourné au plus tard à la date de fin de location indiquée en page de garde. Le retour s'effectue exclusivement via l'étiquette prépayée fournie, en dépôt dans un point relais du transporteur désigné.</p>
+<p>Un état des lieux photographique est réalisé par Exoboost dès réception du retour. Le Locataire invité à contester dans les 72 h  par écrit les constatations effectuées à contact@exoboost.fr.</p>
+<h3 class="ctr-article">Article 14bis — Non-restitution de l'appareil — Mesures conservatoires</h3>
+<p>En cas de non-restitution de l'appareil dans un délai de 5 (cinq) jours calendaires suivant la date de fin de location contractuelle, Exoboost adresse au Locataire une mise en demeure par email à l'adresse renseignée au contrat. Si cette mise en demeure reste sans effet dans un délai de 48 heures, Exoboost se réserve le droit d'engager les mesures suivantes :</p>
+<p>Conserver l'intégralité du dépôt de garantie et facturer par email au Locataire le solde correspondant à la valeur de remplacement du modèle loué telle qu'indiquée à l'article 12, si celle-ci excède le montant du dépôt conservé, exigible sous 14 jours ;</p>
+<p>Déposer une plainte auprès des autorités compétentes pour abus de confiance au sens de l'article 314-1 du Code pénal.</p>
+<p>Ces mesures sont cumulatives et ne constituent pas un choix exclusif d'un mode de recouvrement. En cas de restitution ultérieure de l'appareil en bon état, Exoboost remboursera au Locataire les sommes perçues au titre de la valeur de remplacement, déduction faite des frais de retard et de tous dommages constatés.</p>
+<h3 class="ctr-article">Article 15 — Règles d'usage et activités incompatibles</h3>
+<p>Le Locataire reconnaît avoir pris connaissance des règles détaillées en Annexe 1 et s'engage notamment à ne pas utiliser l'appareil dans les situations suivantes :</p>
+<p>Dans l'eau, sous la neige intense, ou dans tout environnement susceptible de provoquer une immersion.</p>
+<p>Pour le ski, le surf, le skateboard ou tout sport non officiellement validé par Hypershell.</p>
+<p>En dépassant la vitesse maximale recommandée (20 km/h selon le mode actif).</p>
+<p>Sous l'influence d'alcool, de médicaments ou de substances psychoactives.</p>
+<p>Sans port de vêtements entre la peau et l'appareil.</p>
+<p>Si une LED d'état indique une erreur critique non résolue.</p>
+<p>À des températures inférieures à -10 °C ou supérieures à +45 °C pour le modèle Go, et inférieures à -20 °C ou supérieures à +60 °C pour les modèles Pro, Carbon et Ultra.</p>
+<h3 class="ctr-article">Article 16 — Panne, dysfonctionnement et assistance</h3>
+<h4>16.1 Assistance Exoboost</h4>
+<p>Exoboost s'engage à fournir une assistance technique disponible et réactive pendant toute la durée de la location. Cet engagement de disponibilité est un engagement de moyens.</p>
+<h4>Contact assistance : contact@exoboost.fr</h4>
+<h4>16.2 Panne ou dysfonctionnement en cours de location</h4>
+<p>En cas de panne ou de dysfonctionnement survenant pendant la période de location, le Locataire doit contacter Exoboost sans délai en décrivant les symptômes, en joignant si possible photos ou vidéo.</p>
+<p>Si la panne est imputable à un défaut de l'appareil (et non à un usage non conforme du Locataire), Exoboost applique le protocole suivant :</p>
+<p>Exoboost tente d'abord de résoudre le problème à distance via son équipe support.</p>
+<p>Si le problème ne peut être résolu à distance dans un délai de 24 heures ouvrées, Exoboost propose au Locataire, selon disponibilité : le remplacement par un appareil équivalent ou un remboursement proratisé des jours non utilisés.</p>
+<p>En cas de remplacement, les frais de transport aller-retour sont pris en charge par Exoboost.</p>
+<p>Si la panne est due à un usage non conforme du Locataire, le loyer reste dû pour la totalité de la durée contractuelle, sans proratisation.</p>
+<h4>16.3 Panne à réception</h4>
+<p>Le Locataire dispose d'un délai de 72 heures à compter de la réception pour signaler tout défaut de fonctionnement. Ce signalement doit être fait par email à contact@exoboost.fr avec description précise et justificatif photographique ou vidéo. Passé ce délai et en l’absence de signalement, l’appareil est réputé avoir été reçu dans un état conforme à l’état des lieux de départ transmis au Locataire.</p>
+<h4>16.4 Continuité du loyer</h4>
+<p>Sauf panne avérée imputable à Exoboost dans les conditions de l'article 16.2, le loyer est dû pour l'intégralité de la durée contractuelle, y compris en cas d'immobilisation ou de non-utilisation de l'appareil, quelle qu'en soit la cause.</p>
+<h4>16.5 Procédure selon le type d'incident</h4>
+<p>Panne technique : consulter la FAQ du guide. Si le problème persiste, cesser l'utilisation et contacter Exoboost.</p>
+<p>Dommage matériel : cesser l'utilisation, documenter par photos, contacter Exoboost sous 24h. Ne pas tenter de réparer.</p>
+<p>Accident corporel : en cas de blessure, appeler le 15 (SAMU) ou le 112. Informer Exoboost dès que possible.</p>
+<p>Perte ou vol : déclaration auprès des autorités sous 48h et copie transmise à contact@exoboost.fr.</p>
+<p>Le non-respect des délais de signalement peut entraîner la perte du bénéfice de l'Option Sérénité.</p>
+<h3 class="ctr-article">Article 17 — Protection des données personnelles et télémétrie</h3>
+<h4>17.1 Données personnelles</h4>
+<p>Les données collectées dans le cadre du présent contrat (identité, adresse, email, données de santé issues du formulaire d'éligibilité) sont traitées par 36blue en qualité de responsable de traitement, sur la base légale de l'exécution du contrat (art. 6.1.b RGPD) et du consentement explicite pour les données de santé (art. 9.2.a RGPD).</p>
+<p>Les données de santé sont traitées aux seules fins de vérification d'éligibilité et de sécurité d'usage. Elles ne sont ni revendues, ni transmises à des tiers sans consentement, ni utilisées à des fins commerciales.</p>
+<p>Durées de conservation : données contractuelles — 5 ans à compter de la fin du contrat ; données de santé — durée du contrat + délais de prescription en matière de responsabilité corporelle (10 ans).</p>
+<h4>17.2 Télémétrie et logs d'usage</h4>
+<p>Les appareils Hypershell X Series et l'application mobile Hypershell+ sont susceptibles de collecter et de transmettre des données d'usage (logs d'activité, données de capteurs, historique de charge). Exoboost peut avoir accès à ces données dans le cadre de la gestion de la location.</p>
+<p>Ces données peuvent être utilisées par Exoboost aux fins suivantes :</p>
+<p>Vérification de la conformité d'usage (respect des règles de l'Annexe 1).</p>
+<p>Établissement d'un état des lieux en cas de litige sur des dommages.</p>
+<p>Amélioration du service et analyse statistique anonymisée.</p>
+<p>La base légale de ce traitement est l'intérêt légitime du Loueur (vérification du respect des obligations contractuelles) et l'exécution du contrat. Le Locataire est informé de ce suivi et y consent par sa signature.</p>
+<h4>17.3 Droits du Locataire</h4>
+<p>Le Locataire dispose des droits d'accès, de rectification, d'effacement, de limitation et de portabilité de ses données, exerçables par email à contact@exoboost.fr. En cas de réclamation non résolue, il peut saisir la CNIL (www.cnil.fr).</p>
+<h3 class="ctr-article">Article 18 — Force majeure</h3>
+<p>Le Loueur ne saurait être tenu responsable de tout retard d'expédition, de non-livraison ou d'impossibilité d'exécution résultant d'un événement de force majeure au sens de l'article 1218 du Code civil, notamment : grève de transporteurs, catastrophe naturelle, épidémie, décision administrative, panne d'infrastructures hors de son contrôle.</p>
+<p>En cas de force majeure empêchant la mise à disposition de l'appareil, le Loueur en informe le Locataire dans les meilleurs délais. Si l'appareil n'a pas été expédié, le Locataire est remboursé intégralement. Si l'appareil est en cours d'utilisation, les parties conviennent d'un arrangement amiable.</p>
+<h3 class="ctr-article">Article 19 — Juridiction compétente — Droit applicable</h3>
+<p>Le présent contrat est régi par le droit français.</p>
+<p>Conformément à l'article R.631-3 du Code de la consommation, le Locataire peut saisir, outre l'une des juridictions territorialement compétentes en vertu du Code de procédure civile, la juridiction du lieu où il demeurait au moment de la conclusion du contrat ou de la survenance du fait dommageable.</p>
+<p>Aucune stipulation du présent contrat ne peut avoir pour effet de priver le Locataire des règles impératives de compétence juridictionnelle dont il bénéficie en qualité de consommateur.</p>
+<h3 class="ctr-article">Article 20 — Dispositions diverses</h3>
+<p>Le présent contrat constitue l'intégralité de l'accord entre les parties et prévaut sur tout échange antérieur.</p>
+<p>La nullité d'une clause n'affecte pas la validité des autres clauses.</p>
+<p>Le fait de ne pas se prévaloir d'une clause ne constitue pas une renonciation à celle-ci.</p>
+<p>Toute modification du contrat doit faire l'objet d'un avenant écrit signé par les deux parties.</p>
+<h2 class="ctr-annexe">ANNEXE 1 — RÈGLES D'USAGE</h2>
+<p>Les règles ci-dessous font partie intégrante du contrat. Leur non-respect engage la responsabilité du Locataire et peut entraîner la déchéance des garanties (art. 13).</p>
+<h4>Conditions d'utilisation</h4>
+<p>Utiliser l'appareil uniquement pour un usage personnel et sportif de loisir.</p>
+<p>Ne pas prêter, sous-louer ou céder l'appareil à un tiers.</p>
+<p>Ne pas utiliser sous l'influence d'alcool, de médicaments ou de toute substance altérant les réflexes.</p>
+<p>Ne pas utiliser en cas de douleur, gêne inhabituelle ou blessure en cours.</p>
+<p>Ne pas utiliser pendant la charge.</p>
+<p>Arrêter immédiatement si l'appareil émet une odeur de brûlé, un son anormal, ou s'arrête de façon imprévue.</p>
+<p>Toujours porter l'appareil par-dessus des vêtements adaptés — jamais en contact direct avec la peau nue.</p>
+<p>Ne pas dépasser la vitesse maximale recommandée (20 km/h en mode Éco/Hyper).</p>
+<h4>Activités incompatibles</h4>
+<p>Ski, skateboard, surf, et tout sport non officiellement validé par Hypershell.</p>
+<p>Natation, sports nautiques, ou tout usage en milieu aquatique.</p>
+<p>Escalade, via ferrata, trampoline ou tout terrain à risque de chute majeur.</p>
+<p>Première utilisation dans un environnement extérieur à risque — débuter toujours dans un espace sûr et dégagé.</p>
+<h4>Conditions environnementales</h4>
+<p>Température d'utilisation : -10 °C à +45 °C (Go) / -20 °C à +60 °C (Pro, Carbon, Ultra).</p>
+<p>Température de stockage : 0 °C à 40 °C.</p>
+<p>Résistance aux éclaboussures légères uniquement (IPX4) — ne pas exposer à la pluie intense, à la neige ou à l'immersion.</p>
+<p>Ne pas exposer à la lumière directe du soleil de façon prolongée ni à des sources de chaleur directe.</p>
+<p>Ne pas utiliser dans des environnements à forte électricité statique, à champ magnétique intense, très poussiéreux ou sableux.</p>
+<h4>Intégrité de l'appareil</h4>
+<p>Ne pas démonter, modifier, réparer ou tenter d'ouvrir l'appareil.</p>
+<p>Ne pas utiliser une batterie endommagée ou modifiée.</p>
+<p>Ne pas utiliser d'accessoires ou de composants non officiels Hypershell.</p>
+<p>Ne pas appliquer de force excessive sur les articulations, leviers ou sangles.</p>
+<p>Signaler immédiatement à Exoboost tout dommage avant de continuer l'utilisation.</p>
+<h4>Électromagnétisme</h4>
+<p>L'appareil émet des champs électromagnétiques susceptibles d'interférer avec les pacemakers, défibrillateurs ou implants électroniques médicaux. Ne pas utiliser en cas de port de tels dispositifs.</p>
+<h2 class="ctr-annexe">ANNEXE 2 — CHECKLIST DE RETOUR</h2>
+<p>À compléter par le Locataire avant d'emballer l'appareil pour le retour. La non-conformité de ces points peut entraîner des frais supplémentaires.</p>
+<p>L'appareil est éteint.</p>
+<p>La structure du boîtier a été nettoyée (chiffon doux humide, séché à l'air).</p>
+<p>Les tissus doux ont été nettoyés (chiffon + détergent léger, séchés à l'air).</p>
+<p>Les bras latéraux sont rétractés à leur position initiale.</p>
+<p>Le levier de jambe gauche est replié en premier, puis le droit.</p>
+<p>Les deux leviers sont pivotés vers l'extérieur — appareil replié.</p>
+<p>L'appareil est placé dans la boîte EPP dans le bon sens (gauche en premier).</p>
+<p>Le câble USB-C et tous les accessoires fournis sont inclus dans le colis.</p>
+<p>La boîte est fermée et sécurisée avec du scotch.</p>
+<p>L'étiquette de retour prépayée est collée par-dessus l'ancienne adresse.</p>
+<p>Le récépissé de dépôt en point relais est conservé.</p>
+<p>La fonction « Accès exclusif à l'appareil » n'a pas été activée dans l'application Hypershell+ pendant la location.</p>
+<p>Signature du Locataire + date : _________________________________________________</p>
+<h2 class="ctr-annexe">ANNEXE 3 — FORMULAIRE TYPE DE RÉTRACTATION</h2>
+<p>À l'attention de :</p>
+<p>36blue — Exoboost  —  25 rue Tronchet 75008 Paris  —  contact@exoboost.fr</p>
+<h4>FORMULAIRE DE RÉTRACTATION</h4>
+<p>Je/Nous (*) vous notifie/notifions (*) par la présente ma/notre (*) rétractation du contrat de location de l'exosquelette Hypershell X conclu le :</p>
+<p>Date de commande : _________________________________________</p>
+<p>Nom du/des consommateur(s) : _________________________________________</p>
+<p>Adresse du/des consommateur(s) : _________________________________________</p>
+<p>Signature du/des consommateur(s) (uniquement en cas de notification du présent formulaire sur papier) :</p>
+<h4>Date : ___________________________________</h4>
+<p>(*) Rayez la mention inutile.</p>
+<p>Ce formulaire doit être envoyé à contact@exoboost.fr avec pour objet « Rétractation — [numéro de commande] ». Le droit de rétractation peut également être exercé par tout autre écrit non équivoque.</p>

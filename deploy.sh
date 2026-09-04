@@ -38,7 +38,9 @@ scp -q server.js shopify-sync.js sender.js cache.js demo-pipeline.js Dockerfile 
 # rental.js et scheduler.js ont failli manquer : server.js les require au demarrage,
 # le conteneur aurait boucle sur un crash. Ajouter ici tout nouveau fichier de public/.
 scp -q public/app.js public/rental.js public/scheduler.js public/index.html \
-       public/login.html public/styles.css public/logo.png exoboost:/opt/exoboost-crm/public/
+       public/login.html public/styles.css public/logo.png \
+       public/signature.html public/signature.js public/contrat-x-series-v13.html \
+       exoboost:/opt/exoboost-crm/public/
 
 # Garde-fou : tout ce que server.js require localement doit exister sur le VPS.
 echo "2b/4 verification des dependances locales de server.js"

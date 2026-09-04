@@ -290,10 +290,29 @@
    * Une variable inconnue reste visible telle quelle : un trou dans un message doit se
    * voir a la relecture, pas se remplacer silencieusement par du vide. */
   function remplir(texte, vars) {
-    return String(texte || '').replace(/\{\{(\w+)\}\}/g, (brut, cle) => {
+    // \s* tolere une espace parasite dans les accolades ({{date_signature }}, deux fois
+    // dans le contrat V13, piege documente dans contrat-x-series-v13.md) : sans ca la
+    // variable ne matche jamais et reste visible telle quelle dans un contrat signe par
+    // un vrai client, ce qui n'est acceptable nulle part contrairement a un message interne.
+    return String(texte || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (brut, cle) => {
       const v = vars[cle];
       return v === undefined || v === null || v === '' ? brut : String(v);
     });
+  }
+
+  /* remplir() sert partout a du texte brut (SMS, email) : jamais echappe, ca casserait
+   * les accents. La page de signature injecte, elle, dans du HTML via innerHTML — un nom
+   * ou une adresse client qui contiendrait "<" partirait alors comme balise, pas comme
+   * texte. Cette variante echappe chaque VALEUR avant de la poser dans le gabarit, le
+   * gabarit lui-meme (deja du HTML de confiance) n'est pas touche. Utilisee par le serveur
+   * ET le navigateur, pour que le hash calcule cote serveur corresponde a ce qui s'affiche. */
+  function echapperHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function remplirHtml(gabarit, vars) {
+    const echappees = {};
+    for (const [k, v] of Object.entries(vars)) echappees[k] = v === undefined || v === null ? v : echapperHtml(v);
+    return remplir(gabarit, echappees);
   }
 
   const dateFr = (iso) => {
@@ -301,6 +320,35 @@
     const [a, m, j] = String(iso).slice(0, 10).split('-');
     return `${j}/${m}/${a}`;
   };
+
+  /* Les 15 variables du contrat V13 (docs/sources/contrat-x-series-v13.md, table "Champs
+   * de fusion"), en un seul endroit pour que la page de signature et un futur appelant
+   * server-side lisent la meme regle. `dateSignature` : null tant que le client n'a pas
+   * encore clique Signer (previsualisation), sinon la date reelle de signature.
+   *
+   * `date_naissance` et `numero_serie_batterie` sont abandonnes (Gauthier, 02/09) : le
+   * contrat les affiche encore, mais le CRM ne les remplit plus. Un tiret plutot qu'un
+   * {{champ}} laisse visible : ce document part chez un vrai client, pas seulement en
+   * lecture interne, un motif brise dans un contrat signe serait inacceptable. */
+  function varsSignature(loc, client, machine, dateSignature) {
+    return {
+      nom_prenom_locataire: client ? `${client['Prénom'] || ''} ${client['Nom'] || ''}`.trim() : '',
+      date_naissance: '—',
+      adresse_locataire: client ? (client['Adresse'] || '') : '',
+      email_locataire: client ? (client['Email'] || '') : '',
+      telephone_locataire: client ? (client['Téléphone'] || '') : '',
+      numero_serie_appareil: machine ? (machine['N° série'] || '') : '',
+      modele: machine ? machine['Modèle'] : (loc['Modèle commandé'] || ''),
+      numero_serie_batterie: '—',
+      date_debut: dateFr(loc['Date début']),
+      date_fin: dateFr(loc['Date fin prévue']),
+      duree_jours: loc['Durée (jours)'] ?? '',
+      loyer_total_ttc: loc['Prix location'] ?? '',
+      depot_garantie: cautionAttendue(loc) ?? '',
+      option_serenite_souscrite: loc['Option Sérénité'] ? 'Oui' : 'Non',
+      date_signature: dateSignature ? dateFr(dateSignature) : '(à signer)',
+    };
+  }
 
   /* Deux champs de signature coexistent : « Signature statut » (l'axe cree le 22/08) et
    * « Contrat signé » (l'ancienne case). Le select fait autorite des qu'il est rempli, la
@@ -675,7 +723,7 @@
     ETAPES_V15, CLOSED_V15, versV15,
     fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, shiftOuvres, pointRelais, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
-    remplir, dateFr, signatureEtat, auMoment, PAIEMENTS_VALIDES, estPaye,
+    remplir, remplirHtml, dateFr, signatureEtat, varsSignature, auMoment, PAIEMENTS_VALIDES, estPaye,
     montantDu, plafond, planRecuperation,
     chronologie, derniereAction, enAttente,
   };

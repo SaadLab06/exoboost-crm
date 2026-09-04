@@ -955,8 +955,13 @@ function fillTemplate(text, loc) {
     extensions_dispo: !t || dispo === null ? '(extensions)'
       : dispo.length ? dispo.map(n => `+${n} jour${n > 1 ? 's' : ''} ${eur(t.ext[n])}`).join(', ')
       : 'aucune extension disponible',
+    // location.origin : l'utilisateur regarde deja le CRM depuis la bonne adresse
+    // publique, pas besoin d'une variable d'environnement cote navigateur.
+    lien_signature: `${location.origin}/signature.html?loc=${loc.id}`,
   };
-  return text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
+  // \s* tolere l'espace parasite de {{date_signature }} (contrat V13), meme piege que
+  // cote serveur (voir Rental.remplir).
+  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
 }
 
 /* Un champ du volet. `opts.label` renomme l'etiquette sans toucher au nom du champ
