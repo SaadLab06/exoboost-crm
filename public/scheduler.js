@@ -101,7 +101,7 @@
        * la livraison ». Aucun webhook Chronopost n'existe encore : le signal de livraison
        * est le passage de la location a l'etape v15 « 6. En location ». La fenetre ne
        * s'ouvre que la veille du debut, sinon une etape avancee trop tot ferait partir le
-       * message des la commande — le client recevrait « votre exo est arrivé » avant que
+       * message des la commande : le client recevrait « votre exo est arrivé » avant que
        * le carton ne soit fait.
        * SMS 2 si le contrat est signe, SMS 2 bis sinon : le bis rappelle la signature, et
        * envoyer les deux serait deux SMS pour la meme arrivee. */

@@ -98,7 +98,7 @@ check('les modeles SMS ont ete mesures', sms.length > 0);
  *
  * Le trou du 04/09 : les 5 modeles SMS passaient tous le controle ci-dessus, et le SMS 2
  * partait quand meme en 2 segments. Le caractere fautif n'etait pas dans le modele, il
- * arrivait par la variable — « Point Relais · Nantes », ou le « · » (U+00B7) est hors
+ * arrivait par la variable : « Point Relais · Nantes », ou le « · » (U+00B7) est hors
  * alphabet GSM. Gauthier a compte lui-meme : 113 caracteres, UCS-2, 2 segments.
  * Mesurer les modeles ne suffit donc pas, il faut mesurer ce qui part vraiment. */
 console.log('');

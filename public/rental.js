@@ -71,7 +71,7 @@
    * crons, questionnaires) arrivent avec l'implementation etape par etape. */
   const ETAPES_V15 = [
     /* Etape 0, demandee par Gauthier le 04/09 : le panier abandonne au checkout. Elle est
-     * AVANT la commande, donc avant tout ce que le CRM sait faire — pas de N° commande,
+     * AVANT la commande, donc avant tout ce que le CRM sait faire : pas de N° commande,
      * pas de paiement, pas d'unite. La source est le fichier Sheets qui collecte les
      * abandons ; tant qu'il n'est pas branche, la colonne reste vide et c'est honnete :
      * elle montre la structure du process, elle n'invente pas de dossier. */
@@ -86,7 +86,7 @@
     /* Numeros V15 : SMS 2 / 2 bis ici et SMS 3 a l'etape 7. Les libelles portaient encore
      * SMS 4 / 4 bis et SMS 5, l'ancienne numerotation, alors que le mapping interne etait
      * deja juste (Gauthier, 04/09). Declencheur : « dès que livré, à partir de J-1 avant
-     * la livraison » — pas de webhook Chronopost encore, le signal est le passage a
+     * la livraison ». Pas de webhook Chronopost encore, le signal est le passage a
      * l'etape « 5. En location ». */
     ['6. En location', 'Livré au point relais (dès livraison, à partir de J-1) → MAIL 3 + 4 PJ · SMS 2 ou 2 bis selon signature · accord tacite 72h (art. 7)'],
     ['7. Fin demain', 'Cron 18h la veille de la fin → MAIL 4 + SMS 3 · dépôt attendu avant 18h'],
@@ -205,7 +205,7 @@
 
   /* Meme chose, mais en JOURS OUVRES : samedi et dimanche ne comptent pas. Sert au
    * MAIL 10 « votre avis compte », que Gauthier veut a J+10 ouvres apres la cloture
-   * (04/09) et non a J+10 calendaires — deux semaines pleines d'ecart de comportement
+   * (04/09) et non a J+10 calendaires, deux semaines pleines d'ecart de comportement
    * sur une annee. Les jours feries ne sont pas geres : il faudrait un calendrier, et
    * la demande d'avis n'est pas un courrier opposable.
    * ponytail: week-ends seulement, ajouter les feries si un delai contractuel s'en sert. */

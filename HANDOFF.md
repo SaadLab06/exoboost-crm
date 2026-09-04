@@ -9,7 +9,7 @@ Reprise de contexte pour une nouvelle session. Lire en entier avant de toucher a
 > numérotation SMS affichée, et la colonne « 0. Relance abandon » (vide, sa source Sheets
 > n'est pas branchée). Airtable porte 20 modèles Email/SMS. **Rien n'est déployé.**
 >
-> Avant cela : `docs/SESSION-2026-09-02.md`, sections 8 à 13 — contrat V13 et CGV V5 devenus
+> Avant cela : `docs/SESSION-2026-09-02.md`, sections 8 à 13 : contrat V13 et CGV V5 devenus
 > la référence juridique, renumérotation V15 injectée dans Airtable.
 
 ---
