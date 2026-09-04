@@ -2,11 +2,15 @@
 
 Reprise de contexte pour une nouvelle session. Lire en entier avant de toucher au code.
 
-> **Le plus récent d'abord : `docs/SESSION-2026-09-02.md`, sections 8 à 13.** Le 02/09 au soir,
-> le contrat V13 et les CGV V5 sont devenus la référence juridique, la renumérotation V15 des
-> mails et SMS a été injectée dans Airtable (18 modèles), et la suite est verte (24 tests).
-> **Quatre commits en local, rien de déployé, le VPS n'a pas été touché.** Ce qui reste ouvert
-> est listé en section 13 de ce fichier de session.
+> **Le plus récent d'abord : `docs/SESSION-2026-09-04.md`.** Le 04/09, les 7 retours de
+> Gauthier sur l'aperçu du 02/09 ont été appliqués : le « · » du point relais qui coûtait un
+> segment de SMS à chaque arrivée, le déclenchement de MAIL 3 / SMS 2 à la livraison, le lien
+> d'état des lieux revenu à l'étape 10, le nouveau MAIL 4, le MAIL 10 à J+10 **ouvrés**, la
+> numérotation SMS affichée, et la colonne « 0. Relance abandon » (vide, sa source Sheets
+> n'est pas branchée). Airtable porte 20 modèles Email/SMS. **Rien n'est déployé.**
+>
+> Avant cela : `docs/SESSION-2026-09-02.md`, sections 8 à 13 — contrat V13 et CGV V5 devenus
+> la référence juridique, renumérotation V15 injectée dans Airtable.
 
 ---
 
