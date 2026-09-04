@@ -50,6 +50,57 @@ function htmlDepuisTexte(texte) {
     .replace(/\r?\n/g, '<br>');
 }
 
+/* Un lien nu dans le texte Airtable doit rester cliquable une fois dans le mail :
+ * les modeles collent des URL brutes (« 👉 https://.../signature.html?loc=... ») et
+ * un client mail ne les transforme pas toujours de lui-meme. On le fait apres
+ * l'echappement, donc sur du HTML sain, et on s'arrete au premier caractere qui ne
+ * peut pas appartenir a une URL (le <br> issu du saut de ligne, notamment). */
+function lienstexteEnHtml(html) {
+  return html.replace(/https?:\/\/[^\s<]+/g, (u) =>
+    `<a href="${u}" style="color:#307CF9;text-decoration:underline;word-break:break-all">${u}</a>`);
+}
+
+/* Charte ExoBoost : bleu #307CF9, gris de texte #555, filets #ebebeb, fond #f4f4f4.
+ * Ce sont les valeurs deja utilisees par le CRM et la boutique, pas une invention.
+ *
+ * Tableaux et styles en ligne : Outlook ignore <style> dans <head> et ne connait ni
+ * flex ni grid. C'est laid a lire et c'est la seule chose qui s'affiche partout.
+ * Le logo est servi publiquement par le CRM (PUBLIC contient '/logo.png'), donc
+ * aucune piece jointe ni hebergement tiers.
+ */
+function gabaritEmail(texte, env) {
+  const base = String(env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+  const corps = lienstexteEnHtml(htmlDepuisTexte(texte));
+  const logo = base
+    ? `<img src="${base}/logo.png" width="132" alt="ExoBoost"
+           style="display:block;border:0;width:132px;max-width:132px;height:auto">`
+    : '<span style="font:700 20px Arial,sans-serif;color:#0d0d0d">ExoBoost</span>';
+
+  return `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExoBoost</title></head>
+<body style="margin:0;padding:0;background:#f4f4f4">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f4">
+<tr><td align="center" style="padding:32px 16px">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"
+         style="width:600px;max-width:100%;background:#ffffff;border:1px solid #ebebeb;border-radius:12px">
+    <tr><td style="height:4px;background:#307CF9;border-radius:12px 12px 0 0;font-size:0;line-height:0">&nbsp;</td></tr>
+    <tr><td style="padding:28px 32px 20px;border-bottom:1px solid #ebebeb">${logo}</td></tr>
+    <tr><td style="padding:32px;font:400 16px/1.65 Arial,Helvetica,sans-serif;color:#555">
+      ${corps}
+    </td></tr>
+    <tr><td style="padding:20px 32px 28px;border-top:1px solid #ebebeb;
+                   font:400 13px/1.6 Arial,Helvetica,sans-serif;color:#8d8d8d">
+      ExoBoost &middot; Location d'exosquelettes<br>
+      <a href="mailto:contact@exoboost.fr" style="color:#8d8d8d;text-decoration:underline">contact@exoboost.fr</a>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body></html>`;
+}
+
 // SMSFactor attend "33612345678" : indicatif sans +, sans le 0 initial, sans espaces.
 // Airtable melange "0781678469", "+33618374396" et "06 61 84 56 00" (verifie le 04/09) :
 // normaliser une fois ici plutot que de laisser passer un numero que SMSFactor refuse.
@@ -127,7 +178,7 @@ const CANAUX = {
             // d'objet : mieux vaut un sujet generique qu'un envoi rejete.
             subject: msg.objet || msg.titre || 'Message ExoBoost',
             textContent: msg.texte,
-            htmlContent: htmlDepuisTexte(msg.texte),
+            htmlContent: gabaritEmail(msg.texte, env),
           }),
         },
       };

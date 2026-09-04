@@ -125,12 +125,37 @@ console.log('# le verrou : rien ne part par defaut');
   t = espion({ ok: true, status: 201, text: async () => '' });
   await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'ligne A\nligne B' }, { env: ENV_EMAIL, transport: t });
   const html = JSON.parse(t.appels[0].options.body).htmlContent;
-  check('Brevo : les sauts de ligne deviennent des <br>', html === 'ligne A<br>ligne B');
+  check('Brevo : les sauts de ligne deviennent des <br>', html.includes('ligne A<br>ligne B'));
+  check('Brevo : le corps est enveloppe dans le gabarit ExoBoost',
+    html.startsWith('<!doctype html>') && html.includes('#307CF9') && html.includes('contact@exoboost.fr'));
+
+  // Le gabarit ne doit pas dependre d'un hebergement tiers : sans PUBLIC_BASE_URL il
+  // retombe sur un logo texte plutot que sur une image cassee.
+  check('Brevo : sans PUBLIC_BASE_URL, pas d image cassee',
+    !html.includes('<img') && html.includes('>ExoBoost<'));
+
+  t = espion({ ok: true, status: 201, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'x' },
+    { env: { ...ENV_EMAIL, PUBLIC_BASE_URL: 'https://crm.exoboost.test/' }, transport: t });
+  check('Brevo : le logo vient du CRM, sans double slash',
+    JSON.parse(t.appels[0].options.body).htmlContent.includes('src="https://crm.exoboost.test/logo.png"'));
 
   t = espion({ ok: true, status: 201, text: async () => '' });
   await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'a & b <c>' }, { env: ENV_EMAIL, transport: t });
   check('Brevo : le HTML est echappe avant tout',
-    JSON.parse(t.appels[0].options.body).htmlContent === 'a &amp; b &lt;c&gt;');
+    JSON.parse(t.appels[0].options.body).htmlContent.includes('a &amp; b &lt;c&gt;'));
+
+  // Les modeles collent des URL brutes : sans ce traitement le client recoit un lien
+  // de signature non cliquable, et le parcours s'arrete la.
+  t = espion({ ok: true, status: 201, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S',
+    texte: 'Signer ici : https://crm.exoboost.test/signature.html?loc=rec123\nMerci' },
+    { env: ENV_EMAIL, transport: t });
+  const htmlLien = JSON.parse(t.appels[0].options.body).htmlContent;
+  check('Brevo : une URL brute devient un lien cliquable',
+    htmlLien.includes('<a href="https://crm.exoboost.test/signature.html?loc=rec123"'));
+  check('Brevo : le lien s arrete au saut de ligne',
+    !htmlLien.includes('rec123<br>Merci"'));
 
   t = espion({ ok: true, status: 201, text: async () => '' });
   await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'x' },
