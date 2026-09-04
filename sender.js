@@ -24,10 +24,31 @@
  * WhatsApp : Evolution API, deja en service sur le meme VPS pour le workflow n8n
  * « exoboost rent ». Rien a souscrire, l'instance existe. URL et instance dans .env.
  *
- * Email et SMS : aucun fournisseur choisi. Les fonctions existent et decrivent le
- * contrat attendu, elles refusent tant que la configuration est vide. Ecrire un
- * adaptateur pour un fournisseur non choisi serait deviner son API.
+ * SMS : SMSFactor, choisi par Lukas (https://www.smsfactor.com/). Endpoint fixe,
+ * un seul jeton a fournir. Compte demande le 04/09, pas encore cree : configure()
+ * rend false tant que SMS_KEY est vide, exactement comme avant.
+ *
+ * Email : Klaviyo, choisi par Saad (https://www.klaviyo.com/). Compte demande le
+ * 04/09. Klaviyo n'a PAS d'endpoint « envoie ce texte a cette adresse maintenant » :
+ * l'API ne fait qu'enregistrer un evenement sur le profil du client, c'est un Flow
+ * cree a la main dans Klaviyo qui ecoute cet evenement et envoie le mail. Cote
+ * Klaviyo, une fois le compte pret :
+ *   1. creer un Flow declenche par la metrique EMAIL_KLAVIYO_METRIC (defaut ci-dessous) ;
+ *   2. l'action Email de ce Flow doit utiliser {{ event.properties.subject }} et
+ *      {{ event.properties.text }} comme sujet et corps.
+ * Sans ce Flow, l'evenement part et la reponse est 202, mais aucun mail ne sort :
+ * l'API ne peut pas le detecter, c'est un reglage a verifier a la main au premier essai.
  */
+const EMAIL_KLAVIYO_METRIC_DEFAUT = 'Message CRM Exoboost';
+
+// SMSFactor attend "33612345678" : indicatif sans +, sans le 0 initial, sans espaces.
+// Airtable melange "0781678469", "+33618374396" et "06 61 84 56 00" (verifie le 04/09) :
+// normaliser une fois ici plutot que de laisser passer un numero que SMSFactor refuse.
+function numeroSmsFactor(brut) {
+  const chiffres = String(brut || '').replace(/\D/g, '');
+  return chiffres.startsWith('0') ? '33' + chiffres.slice(1) : chiffres;
+}
+
 const CANAUX = {
   WhatsApp: {
     configure: (env) => !!(env.WHATSAPP_URL && env.WHATSAPP_INSTANCE),
@@ -46,33 +67,59 @@ const CANAUX = {
     },
   },
   SMS: {
-    configure: (env) => !!(env.SMS_URL && env.SMS_KEY),
-    manque: 'SMS_URL et SMS_KEY (aucun fournisseur SMS choisi a ce jour)',
+    configure: (env) => !!env.SMS_KEY,
+    manque: 'SMS_KEY (jeton API SMSFactor, cree sur https://my.smsfactor.com/developers/api-tokens)',
     requete(env, msg) {
       return {
-        url: String(env.SMS_URL),
+        url: 'https://api.smsfactor.com/send',
         options: {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.SMS_KEY}` },
-          body: JSON.stringify({ to: msg.destinataire, text: msg.texte, from: env.SMS_EXPEDITEUR || 'ExoBoost' }),
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${env.SMS_KEY}`,
+          },
+          body: JSON.stringify({
+            sms: {
+              message: { text: msg.texte, sender: env.SMS_EXPEDITEUR || '' },
+              recipients: { gsm: [{ value: numeroSmsFactor(msg.destinataire) }] },
+            },
+          }),
         },
       };
     },
+    // SMSFactor peut repondre HTTP 200 pour un echec logique (credit epuise, numero
+    // rejete...) : le vrai signal est status===1 dans le corps, pas le code HTTP.
+    verifier(corps) {
+      try { return JSON.parse(corps).status === 1; } catch { return false; }
+    },
   },
   Email: {
-    configure: (env) => !!(env.EMAIL_URL && env.EMAIL_KEY && env.EMAIL_EXPEDITEUR),
-    manque: 'EMAIL_URL, EMAIL_KEY et EMAIL_EXPEDITEUR (aucun fournisseur email choisi a ce jour)',
+    configure: (env) => !!env.EMAIL_KEY,
+    manque: 'EMAIL_KEY (cle API privee Klaviyo, cree sur https://www.klaviyo.com/settings/account/api-keys)',
     requete(env, msg) {
       return {
-        url: String(env.EMAIL_URL),
+        url: 'https://a.klaviyo.com/api/events',
         options: {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.EMAIL_KEY}` },
+          headers: {
+            'Content-Type': 'application/vnd.api+json',
+            Accept: 'application/vnd.api+json',
+            Authorization: `Klaviyo-API-Key ${env.EMAIL_KEY}`,
+            // Revision figee : verifier qu'elle est encore active sur
+            // https://developers.klaviyo.com/en/reference/api_overview avant un vrai envoi.
+            revision: '2024-10-15',
+          },
           body: JSON.stringify({
-            from: env.EMAIL_EXPEDITEUR,
-            to: msg.destinataire,
-            subject: msg.objet || msg.titre || '',
-            text: msg.texte,
+            data: {
+              type: 'event',
+              attributes: {
+                properties: { subject: msg.objet || msg.titre || '', text: msg.texte },
+                metric: { data: { type: 'metric', attributes: { name: env.EMAIL_KLAVIYO_METRIC || EMAIL_KLAVIYO_METRIC_DEFAUT } } },
+                profile: { data: { type: 'profile', attributes: { email: msg.destinataire } } },
+                time: new Date().toISOString(),
+              },
+            },
           }),
         },
       };
@@ -82,6 +129,24 @@ const CANAUX = {
   // Le declarer ici evite qu'il tombe dans « canal inconnu », qui est une vraie erreur.
   Appel: { manuel: true },
 };
+
+/* Mode test : redirige un envoi reel vers un numero/email a nous, sans jamais toucher
+ * le vrai client. Sert a faire avancer un VRAI dossier a travers tout le pipeline pour
+ * verifier chaque automatisation, sans risquer qu'un message parte a un client.
+ *
+ * Ne contourne PAS ENVOI_ACTIF : le verrou principal reste entier, ceci ne fait que
+ * remplacer la destination une fois qu'il est leve. Actif canal par canal, seulement
+ * si la variable correspondante est posee, pour pouvoir tester un canal a la fois. */
+const TEST_VARS = { SMS: 'SMS_TEST_NUMERO', WhatsApp: 'WHATSAPP_TEST_NUMERO', Email: 'EMAIL_TEST_ADRESSE' };
+
+function redirigeVersTest(msg, env) {
+  const cle = TEST_VARS[msg.canal];
+  const adresseTest = cle && env[cle];
+  if (!adresseTest) return msg;
+  // Le vrai destinataire reste visible dans le texte : on teste le pipeline, pas la
+  // memoire de qui aurait du recevoir quoi.
+  return { ...msg, destinataire: adresseTest, texte: `[TEST pour ${msg.destinataire}] ${msg.texte}` };
+}
 
 /* Pourquoi ce message ne peut pas partir, ou null s'il le peut.
  * Separee de envoyer() pour que le CRM puisse l'afficher sans rien tenter. */
@@ -111,17 +176,26 @@ async function envoyer(msg, deps) {
   const raison = blocage(msg, env);
   if (raison) return { envoye: false, raison, canal: msg && msg.canal };
 
-  const { url, options } = CANAUX[msg.canal].requete(env, msg);
+  const msgEnvoye = redirigeVersTest(msg, env);
+  const test = msgEnvoye !== msg;
+  const canal = CANAUX[msg.canal];
+  const { url, options } = canal.requete(env, msgEnvoye);
   const transport = d.transport || fetch;
   try {
     const res = await transport(url, options);
     if (!res.ok) {
       const corps = await res.text().catch(() => '');
-      return { envoye: false, canal: msg.canal, raison: `${msg.canal} a repondu ${res.status}`, corps: corps.slice(0, 500) };
+      return { envoye: false, canal: msg.canal, raison: `${msg.canal} a repondu ${res.status}`, corps: corps.slice(0, 500), test };
     }
-    return { envoye: true, canal: msg.canal, statut: res.status };
+    if (canal.verifier) {
+      const corps = await res.text().catch(() => '');
+      if (!canal.verifier(corps)) {
+        return { envoye: false, canal: msg.canal, raison: `${msg.canal} a rendu ${res.status} mais signale un echec`, corps: corps.slice(0, 500), test };
+      }
+    }
+    return { envoye: true, canal: msg.canal, statut: res.status, test };
   } catch (e) {
-    return { envoye: false, canal: msg.canal, raison: `${msg.canal} injoignable : ${e.message}` };
+    return { envoye: false, canal: msg.canal, raison: `${msg.canal} injoignable : ${e.message}`, test };
   }
 }
 
@@ -149,7 +223,9 @@ function destinataire(comm, clients, locations) {
   return { client, adresse };
 }
 
-/* Etat de l'adaptateur, pour l'afficher dans le CRM sans rien tenter. */
+/* Etat de l'adaptateur, pour l'afficher dans le CRM sans rien tenter.
+ * `test` liste les canaux actuellement redirigés et vers quelle adresse, pour que le
+ * mode test soit visible en permanence et que personne ne l'oublie allumé. */
 function etat(env) {
   const e = env || process.env;
   const actif = String(e.ENVOI_ACTIF) === '1';
@@ -157,7 +233,11 @@ function etat(env) {
   for (const [nom, c] of Object.entries(CANAUX)) {
     canaux[nom] = c.manuel ? 'manuel' : (c.configure(e) ? (actif ? 'pret' : 'configure, envoi coupe') : 'non configure');
   }
-  return { actif, canaux };
+  const test = {};
+  for (const [nom, cle] of Object.entries(TEST_VARS)) {
+    if (e[cle]) test[nom] = e[cle];
+  }
+  return { actif, canaux, test };
 }
 
 module.exports = { envoyer, blocage, etat, destinataire, CANAUX };

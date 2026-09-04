@@ -72,6 +72,86 @@ console.log('# le verrou : rien ne part par defaut');
     t.appels[0].url === 'http://exemple:32769/message/sendText/exoboost%20leads');
 
   console.log('');
+  console.log('# SMS : SMSFactor');
+
+  const ENV_SMS = { ENVOI_ACTIF: '1', SMS_KEY: 'tok', SMS_EXPEDITEUR: 'ExoBoost' };
+
+  t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: 1, message: 'OK' }) });
+  r = await envoyer({ canal: 'SMS', destinataire: '0781678469', texte: 'Bonjour' }, { env: ENV_SMS, transport: t });
+  check('SMSFactor : le message part', r.envoye === true);
+  check('SMSFactor : URL fixe', t.appels[0].url === 'https://api.smsfactor.com/send');
+  check('SMSFactor : methode POST', t.appels[0].options.method === 'POST');
+  check('SMSFactor : le jeton passe en Bearer', t.appels[0].options.headers.Authorization === 'Bearer tok');
+  let corpsSms = JSON.parse(t.appels[0].options.body);
+  check('SMSFactor : numero local normalise en 33...',
+    corpsSms.sms.recipients.gsm[0].value === '33781678469');
+  check('SMSFactor : texte et expediteur transmis',
+    corpsSms.sms.message.text === 'Bonjour' && corpsSms.sms.message.sender === 'ExoBoost');
+
+  t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: 1 }) });
+  await envoyer({ canal: 'SMS', destinataire: '+33618374396', texte: 'x' }, { env: ENV_SMS, transport: t });
+  check('SMSFactor : numero deja au format +33 normalise pareil',
+    JSON.parse(t.appels[0].options.body).sms.recipients.gsm[0].value === '33618374396');
+
+  t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: -2, message: 'credit insuffisant' }) });
+  r = await envoyer(MSG_SMS(), { env: ENV_SMS, transport: t });
+  check('SMSFactor : un HTTP 200 avec status different de 1 est un echec',
+    r.envoye === false && /echec/.test(r.raison));
+
+  console.log('');
+  console.log('# Email : Klaviyo');
+
+  const ENV_EMAIL = { ENVOI_ACTIF: '1', EMAIL_KEY: 'privkey' };
+  t = espion({ ok: true, status: 202, text: async () => '' });
+  r = await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'Sujet', texte: 'Corps' }, { env: ENV_EMAIL, transport: t });
+  check('Klaviyo : le message part (evenement 202 accepte)', r.envoye === true);
+  check('Klaviyo : URL evenements', t.appels[0].url === 'https://a.klaviyo.com/api/events');
+  check('Klaviyo : cle privee en entete', t.appels[0].options.headers.Authorization === 'Klaviyo-API-Key privkey');
+  check('Klaviyo : entete revision presente', !!t.appels[0].options.headers.revision);
+  const corpsEmail = JSON.parse(t.appels[0].options.body);
+  const attrs = corpsEmail.data.attributes;
+  check('Klaviyo : metrique par defaut', attrs.metric.data.attributes.name === 'Message CRM Exoboost');
+  check('Klaviyo : profil = destinataire', attrs.profile.data.attributes.email === 'a@b.fr');
+  check('Klaviyo : sujet et texte en properties',
+    attrs.properties.subject === 'Sujet' && attrs.properties.text === 'Corps');
+
+  t = espion({ ok: true, status: 202, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', texte: 'x' },
+    { env: { ...ENV_EMAIL, EMAIL_KLAVIYO_METRIC: 'Autre metrique' }, transport: t });
+  check('Klaviyo : le nom de metrique se surcharge par env',
+    JSON.parse(t.appels[0].options.body).data.attributes.metric.data.attributes.name === 'Autre metrique');
+
+  function MSG_SMS() { return { canal: 'SMS', destinataire: '0612345678', texte: 'x' }; }
+
+  console.log('');
+  console.log('# mode test : rien ne peut atteindre un vrai client');
+
+  t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: 1 }) });
+  r = await envoyer({ canal: 'SMS', destinataire: '0699887766', texte: 'Bonjour vrai client' },
+    { env: { ...ENV_SMS, SMS_TEST_NUMERO: '0611223344' }, transport: t });
+  check('SMS_TEST_NUMERO redirige, le vrai numero n est jamais appele',
+    JSON.parse(t.appels[0].options.body).sms.recipients.gsm[0].value === '33611223344');
+  check('le texte garde le vrai destinataire pour ne pas se perdre',
+    /\[TEST pour 0699887766\]/.test(JSON.parse(t.appels[0].options.body).sms.message.text));
+  check('la reponse signale que c etait un test', r.test === true);
+
+  t = espion({ ok: true, status: 202, text: async () => '' });
+  r = await envoyer({ canal: 'Email', destinataire: 'client-reel@example.com', texte: 'x' },
+    { env: { ...ENV_EMAIL, EMAIL_TEST_ADRESSE: 'moi@exoboost.test' }, transport: t });
+  check('EMAIL_TEST_ADRESSE redirige, la vraie adresse n est jamais contactee',
+    JSON.parse(t.appels[0].options.body).data.attributes.profile.data.attributes.email === 'moi@exoboost.test');
+  check('reponse Email marquee test', r.test === true);
+
+  t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: 1 }) });
+  r = await envoyer({ canal: 'SMS', destinataire: '0699887766', texte: 'x' }, { env: ENV_SMS, transport: t });
+  check('sans SMS_TEST_NUMERO, le vrai numero est utilise et ce n est pas marque test',
+    JSON.parse(t.appels[0].options.body).sms.recipients.gsm[0].value === '33699887766' && r.test === false);
+
+  const eTest = etat({ ...ENV_SMS, SMS_TEST_NUMERO: '0611223344' });
+  check('l etat affiche le mode test actif, pour ne pas l oublier allume',
+    eTest.test.SMS === '0611223344' && eTest.test.Email === undefined);
+
+  console.log('');
   console.log('# les champs manquants');
 
   t = espion();

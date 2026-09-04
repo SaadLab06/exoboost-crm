@@ -387,11 +387,12 @@ app.post('/api/envoi/:id', async (req, res) => {
         traceEcrite: false,
         canal,
         destinataire: adresse,
+        test: r.test || false,
         error: `Message bien envoyé, mais Airtable n'a pas pu être mis à jour (${e.message}). `
           + 'NE PAS renvoyer : passer le statut à « Envoyé » à la main.',
       });
     }
-    res.json({ envoye: true, traceEcrite: true, canal, destinataire: adresse });
+    res.json({ envoye: true, traceEcrite: true, canal, destinataire: adresse, test: r.test || false });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message, envoye: false });
   }
