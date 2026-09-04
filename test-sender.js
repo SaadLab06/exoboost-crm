@@ -99,27 +99,44 @@ console.log('# le verrou : rien ne part par defaut');
     r.envoye === false && /echec/.test(r.raison));
 
   console.log('');
-  console.log('# Email : Klaviyo');
+  console.log('# Email : Brevo');
 
-  const ENV_EMAIL = { ENVOI_ACTIF: '1', EMAIL_KEY: 'privkey' };
-  t = espion({ ok: true, status: 202, text: async () => '' });
+  const ENV_EMAIL = { ENVOI_ACTIF: '1', EMAIL_KEY: 'xkeysib-test' };
+  t = espion({ ok: true, status: 201, text: async () => '{"messageId":"<abc@brevo>"}' });
   r = await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'Sujet', texte: 'Corps' }, { env: ENV_EMAIL, transport: t });
-  check('Klaviyo : le message part (evenement 202 accepte)', r.envoye === true);
-  check('Klaviyo : URL evenements', t.appels[0].url === 'https://a.klaviyo.com/api/events');
-  check('Klaviyo : cle privee en entete', t.appels[0].options.headers.Authorization === 'Klaviyo-API-Key privkey');
-  check('Klaviyo : entete revision presente', !!t.appels[0].options.headers.revision);
+  check('Brevo : le message part', r.envoye === true);
+  check('Brevo : URL transactionnelle', t.appels[0].url === 'https://api.brevo.com/v3/smtp/email');
+  check('Brevo : methode POST', t.appels[0].options.method === 'POST');
+  check('Brevo : la cle passe dans l entete api-key', t.appels[0].options.headers['api-key'] === 'xkeysib-test');
   const corpsEmail = JSON.parse(t.appels[0].options.body);
-  const attrs = corpsEmail.data.attributes;
-  check('Klaviyo : metrique par defaut', attrs.metric.data.attributes.name === 'Message CRM Exoboost');
-  check('Klaviyo : profil = destinataire', attrs.profile.data.attributes.email === 'a@b.fr');
-  check('Klaviyo : sujet et texte en properties',
-    attrs.properties.subject === 'Sujet' && attrs.properties.text === 'Corps');
+  check('Brevo : destinataire dans to[]', corpsEmail.to[0].email === 'a@b.fr');
+  check('Brevo : sujet transmis', corpsEmail.subject === 'Sujet');
+  check('Brevo : corps texte transmis', corpsEmail.textContent === 'Corps');
+  check('Brevo : expediteur par defaut', corpsEmail.sender.email === 'contact@exoboost.fr');
 
-  t = espion({ ok: true, status: 202, text: async () => '' });
-  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', texte: 'x' },
-    { env: { ...ENV_EMAIL, EMAIL_KLAVIYO_METRIC: 'Autre metrique' }, transport: t });
-  check('Klaviyo : le nom de metrique se surcharge par env',
-    JSON.parse(t.appels[0].options.body).data.attributes.metric.data.attributes.name === 'Autre metrique');
+  // Le sujet vide est un vrai cas (un modele SMS recycle en Email n'a pas d'objet) et
+  // Brevo rejette la requete : le repli evite un envoi perdu pour un champ manquant.
+  t = espion({ ok: true, status: 201, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', texte: 'x' }, { env: ENV_EMAIL, transport: t });
+  check('Brevo : un sujet vide recoit un repli', JSON.parse(t.appels[0].options.body).subject === 'Message ExoBoost');
+
+  // Le piege qui a motive la bascule : sans conversion, les sauts de ligne du modele
+  // Airtable disparaissent dans la partie HTML, celle que la plupart des clients affichent.
+  t = espion({ ok: true, status: 201, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'ligne A\nligne B' }, { env: ENV_EMAIL, transport: t });
+  const html = JSON.parse(t.appels[0].options.body).htmlContent;
+  check('Brevo : les sauts de ligne deviennent des <br>', html === 'ligne A<br>ligne B');
+
+  t = espion({ ok: true, status: 201, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'a & b <c>' }, { env: ENV_EMAIL, transport: t });
+  check('Brevo : le HTML est echappe avant tout',
+    JSON.parse(t.appels[0].options.body).htmlContent === 'a &amp; b &lt;c&gt;');
+
+  t = espion({ ok: true, status: 201, text: async () => '' });
+  await envoyer({ canal: 'Email', destinataire: 'a@b.fr', objet: 'S', texte: 'x' },
+    { env: { ...ENV_EMAIL, EMAIL_EXPEDITEUR: 'sav@exoboost.fr', EMAIL_EXPEDITEUR_NOM: 'SAV' }, transport: t });
+  const exp = JSON.parse(t.appels[0].options.body).sender;
+  check('Brevo : l expediteur se surcharge par env', exp.email === 'sav@exoboost.fr' && exp.name === 'SAV');
 
   function MSG_SMS() { return { canal: 'SMS', destinataire: '0612345678', texte: 'x' }; }
 
@@ -135,11 +152,11 @@ console.log('# le verrou : rien ne part par defaut');
     /\[TEST pour 0699887766\]/.test(JSON.parse(t.appels[0].options.body).sms.message.text));
   check('la reponse signale que c etait un test', r.test === true);
 
-  t = espion({ ok: true, status: 202, text: async () => '' });
+  t = espion({ ok: true, status: 201, text: async () => '' });
   r = await envoyer({ canal: 'Email', destinataire: 'client-reel@example.com', texte: 'x' },
     { env: { ...ENV_EMAIL, EMAIL_TEST_ADRESSE: 'moi@exoboost.test' }, transport: t });
   check('EMAIL_TEST_ADRESSE redirige, la vraie adresse n est jamais contactee',
-    JSON.parse(t.appels[0].options.body).data.attributes.profile.data.attributes.email === 'moi@exoboost.test');
+    JSON.parse(t.appels[0].options.body).to[0].email === 'moi@exoboost.test');
   check('reponse Email marquee test', r.test === true);
 
   t = espion({ ok: true, status: 200, text: async () => JSON.stringify({ status: 1 }) });
@@ -166,15 +183,15 @@ console.log('# le verrou : rien ne part par defaut');
   check('le vrai numero reste lisible dans le texte, pour la tracabilite du test',
     JSON.parse(t.appels[0].options.body).sms.message.text.includes('0699887766'));
 
-  t = espion({ ok: true, status: 202, text: async () => '' });
+  t = espion({ ok: true, status: 201, text: async () => '' });
   r = await envoyer({ canal: 'Email', destinataire: 'henri.bensadoun@example.com', texte: 'Bonjour' },
     { env: { ...ENV_EMAIL, EMAIL_TEST_ADRESSE: 'moi@exoboost.test' }, transport: t });
   check('la vraie adresse n apparait pas dans l URL appelee',
     !t.appels[0].url.includes('henri.bensadoun'));
-  check('la vraie adresse n est JAMAIS le profil destinataire Klaviyo',
-    JSON.parse(t.appels[0].options.body).data.attributes.profile.data.attributes.email !== 'henri.bensadoun@example.com');
+  check('la vraie adresse n est JAMAIS le destinataire Brevo',
+    JSON.parse(t.appels[0].options.body).to[0].email !== 'henri.bensadoun@example.com');
   check('la vraie adresse reste lisible dans le texte, pour la tracabilite du test',
-    JSON.parse(t.appels[0].options.body).data.attributes.properties.text.includes('henri.bensadoun@example.com'));
+    JSON.parse(t.appels[0].options.body).textContent.includes('henri.bensadoun@example.com'));
 
   console.log('');
   console.log('# les champs manquants');

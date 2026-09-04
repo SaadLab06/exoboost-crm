@@ -28,18 +28,27 @@
  * un seul jeton a fournir. Compte demande le 04/09, pas encore cree : configure()
  * rend false tant que SMS_KEY est vide, exactement comme avant.
  *
- * Email : Klaviyo, choisi par Saad (https://www.klaviyo.com/). Compte demande le
- * 04/09. Klaviyo n'a PAS d'endpoint « envoie ce texte a cette adresse maintenant » :
- * l'API ne fait qu'enregistrer un evenement sur le profil du client, c'est un Flow
- * cree a la main dans Klaviyo qui ecoute cet evenement et envoie le mail. Cote
- * Klaviyo, une fois le compte pret :
- *   1. creer un Flow declenche par la metrique EMAIL_KLAVIYO_METRIC (defaut ci-dessous) ;
- *   2. l'action Email de ce Flow doit utiliser {{ event.properties.subject }} et
- *      {{ event.properties.text }} comme sujet et corps.
- * Sans ce Flow, l'evenement part et la reponse est 202, mais aucun mail ne sort :
- * l'API ne peut pas le detecter, c'est un reglage a verifier a la main au premier essai.
+ * Email : Brevo (https://www.brevo.com/), bascule le 04/09 apres une journee perdue
+ * sur Klaviyo. Klaviyo n'a pas d'endpoint « envoie ce texte maintenant » : il enregistre
+ * un evenement, et c'est un Flow construit a la main qui decide d'envoyer. Ce Flow n'a
+ * jamais fait entrer un seul profil malgre une configuration verifiee point par point
+ * (metrique correcte, flow live, consentement SUBSCRIBED, domaine actif, smart sending
+ * coupe), et surtout SANS erreur exploitable : cinq messages disparus, zero trace.
+ * Brevo est un envoyeur transactionnel : un POST = un mail, ou une erreur lisible.
+ * Klaviyo reste en place pour le marketing boutique, il n'est plus dans ce chemin.
+ *
+ * Le corps part en texte ET en HTML. Le HTML est indispensable : la plupart des clients
+ * mail affichent la partie HTML, et sans conversion les 
+ du modele Airtable seraient
+ * ecrases en un seul paragraphe illisible.
  */
-const EMAIL_KLAVIYO_METRIC_DEFAUT = 'Message CRM Exoboost';
+
+// Le « & » doit passer en premier, sinon il reechappe les entites deja produites.
+function htmlDepuisTexte(texte) {
+  return String(texte)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/\r?\n/g, '<br>');
+}
 
 // SMSFactor attend "33612345678" : indicatif sans +, sans le 0 initial, sans espaces.
 // Airtable melange "0781678469", "+33618374396" et "06 61 84 56 00" (verifie le 04/09) :
@@ -96,30 +105,29 @@ const CANAUX = {
   },
   Email: {
     configure: (env) => !!env.EMAIL_KEY,
-    manque: 'EMAIL_KEY (cle API privee Klaviyo, cree sur https://www.klaviyo.com/settings/account/api-keys)',
+    manque: 'EMAIL_KEY (cle API Brevo, commence par xkeysib-, creee sur https://app.brevo.com/settings/keys/api)',
     requete(env, msg) {
       return {
-        url: 'https://a.klaviyo.com/api/events',
+        url: 'https://api.brevo.com/v3/smtp/email',
         options: {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/vnd.api+json',
-            Accept: 'application/vnd.api+json',
-            Authorization: `Klaviyo-API-Key ${env.EMAIL_KEY}`,
-            // Revision figee : verifier qu'elle est encore active sur
-            // https://developers.klaviyo.com/en/reference/api_overview avant un vrai envoi.
-            revision: '2024-10-15',
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            // Brevo attend la cle dans « api-key », pas dans Authorization.
+            'api-key': env.EMAIL_KEY,
           },
           body: JSON.stringify({
-            data: {
-              type: 'event',
-              attributes: {
-                properties: { subject: msg.objet || msg.titre || '', text: msg.texte },
-                metric: { data: { type: 'metric', attributes: { name: env.EMAIL_KLAVIYO_METRIC || EMAIL_KLAVIYO_METRIC_DEFAUT } } },
-                profile: { data: { type: 'profile', attributes: { email: msg.destinataire } } },
-                time: new Date().toISOString(),
-              },
+            sender: {
+              email: env.EMAIL_EXPEDITEUR || 'contact@exoboost.fr',
+              name: env.EMAIL_EXPEDITEUR_NOM || 'ExoBoost',
             },
+            to: [{ email: msg.destinataire }],
+            // Brevo refuse un sujet vide. Un modele SMS recycle en Email n'a pas
+            // d'objet : mieux vaut un sujet generique qu'un envoi rejete.
+            subject: msg.objet || msg.titre || 'Message ExoBoost',
+            textContent: msg.texte,
+            htmlContent: htmlDepuisTexte(msg.texte),
           }),
         },
       };
