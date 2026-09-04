@@ -76,9 +76,13 @@ function gabaritEmail(texte, env) {
            style="display:block;border:0;width:132px;max-width:132px;height:auto">`
     : '<span style="font:700 20px Arial,sans-serif;color:#0d0d0d">ExoBoost</span>';
 
+  /* Pas de <meta viewport> ici, et ce n'est pas un oubli : Brevo encode le corps en
+   * quoted-printable, ou « = » introduit un octet. Dans « width=device-width » le
+   * « =de » est relu comme l'octet 0xDE, invalide en UTF-8, et le mail arrive avec
+   * « width?vice-width » (constate le 04/09 sur un envoi reel). La table porte deja
+   * max-width:100%, le rendu mobile n'en depend pas. Ne pas remettre la balise. */
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ExoBoost</title></head>
 <body style="margin:0;padding:0;background:#f4f4f4">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f4">
