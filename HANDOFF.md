@@ -2,12 +2,19 @@
 
 Reprise de contexte pour une nouvelle session. Lire en entier avant de toucher au code.
 
-> **Le plus récent d'abord : `docs/SESSION-2026-09-04.md`.** Le 04/09, les 7 retours de
-> Gauthier sur l'aperçu du 02/09 ont été appliqués : le « · » du point relais qui coûtait un
-> segment de SMS à chaque arrivée, le déclenchement de MAIL 3 / SMS 2 à la livraison, le lien
-> d'état des lieux revenu à l'étape 10, le nouveau MAIL 4, le MAIL 10 à J+10 **ouvrés**, la
-> numérotation SMS affichée, et la colonne « 0. Relance abandon » (vide, sa source Sheets
-> n'est pas branchée). Airtable porte 20 modèles Email/SMS. **Rien n'est déployé.**
+> **Le plus récent d'abord : `docs/SESSION-2026-09-04-soir.md`.** Trois chantiers, tous
+> déployés en prod (5 déploiements, tous vérifiés en live) : fournisseurs SMS (SMSFactor)
+> et Email (Klaviyo) câblés mais sans compte encore, avec un mode test qui redirige tout
+> envoi vers un numéro/email à nous (posé sur le VPS avec les coordonnées de Gauthier) ;
+> système de signature de contrat en interne (page publique, contrat V13 intégral, preuve
+> SHA-256/IP/UA côté serveur), **relecture juridique du texte encore due** ; table
+> ABANDONS créée nous-mêmes plutôt que d'attendre le Sheets de Gauthier, mais **pas encore
+> branchée** au thème Shopify ni au planificateur de relances. Deux bugs réels trouvés en
+> ouvrant la page live (pas seulement par les tests) et corrigés.
+>
+> Avant cela : `docs/SESSION-2026-09-04.md` (matin), les 7 retours de Gauthier sur
+> l'aperçu du 02/09 appliqués : point relais, déclenchement livraison, lien état des lieux,
+> MAIL 4, MAIL 10 à J+10 ouvrés, numérotation SMS. Airtable portait alors 20 modèles.
 >
 > Avant cela : `docs/SESSION-2026-09-02.md`, sections 8 à 13 : contrat V13 et CGV V5 devenus
 > la référence juridique, renumérotation V15 injectée dans Airtable.
@@ -21,7 +28,7 @@ Il lit les commandes Shopify et les pousse dans Airtable, et sert une interface 
 
 - **Code** : `E:/Saad/shopify/crm-exoboost/` — git, remote `github.com/SaadLab06/exoboost-crm` (privé), branche `master`
 - **Live** : https://exoboost.srv1048592.hstgr.cloud
-- **Base Airtable** : `CRM Locations EXOBOOST` — `app7tXpjXMPS5vRni`, 6 tables
+- **Base Airtable** : `CRM Locations EXOBOOST` — `app7tXpjXMPS5vRni`, 7 tables (ABANDONS ajoutée le 04/09)
 - **Boutique Shopify** : `exoskeletonworld`
 - Dernier commit à la rédaction : `f4390af`
 
