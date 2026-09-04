@@ -78,8 +78,8 @@ const post = (p, body, headers) => fetch(BASE + p, {
 
   r = await get('/api/bootstrap', auth);
   const data = await r.json();
-  check('/api/bootstrap avec session renvoie les 6 tables',
-    r.status === 200 && Object.keys(data).length === 6);
+  check('/api/bootstrap avec session renvoie les 7 tables',
+    r.status === 200 && Object.keys(data).length === 7);
 
   r = await get('/', { Cache: 'x' });
   check('index.html porte Cache-Control no-cache',

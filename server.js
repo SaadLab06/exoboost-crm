@@ -38,6 +38,7 @@ const TABLES = {
   COMMUNICATIONS: 'COMMUNICATIONS',
   CONTROLES: 'CONTROLES ENTRETIENS',
   MODELES: 'MODELES MESSAGES',
+  ABANDONS: 'ABANDONS',
 };
 
 /* ---- Session par cookie signe (page de connexion, plus de popup navigateur) ----
@@ -161,6 +162,36 @@ app.post('/api/signature/:id', async (req, res) => {
     });
     cache.vider('LOCATIONS');
     res.json({ ok: true, dateSignature: maintenant });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+/* Capture d'un abandon : le formulaire d'eligibilite du theme Shopify (eligibility-check.
+ * liquid) appellera ceci quand quelqu'un commence puis n'achete jamais. Publique pour la
+ * meme raison que la signature : appelee depuis le site, jamais depuis le CRM connecte.
+ *
+ * PAS ENCORE BRANCHEE au thème : ce point d'entree existe, mais eligibility-check.liquid
+ * ne l'appelle pas encore. Fait expres, tant que ce cablage-la n'est pas confirme. */
+app.post('/api/abandon', async (req, res) => {
+  try {
+    const { prenom, email, telephone, modele, lien_checkout, source } = req.body || {};
+    if (!modele) return res.status(400).json({ error: 'modele requis' });
+    if (!email && !telephone) return res.status(400).json({ error: 'email ou telephone requis' });
+    const rec = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('ABANDONS')}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        fields: {
+          'Prénom': prenom || '',
+          'Email': email || '',
+          'Téléphone': telephone || '',
+          'Modèle': modele,
+          'Lien checkout': lien_checkout || '',
+          'Date abandon': new Date().toISOString(),
+          'Source': source || 'eligibility-check',
+        },
+      }),
+    });
+    cache.vider('ABANDONS');
+    res.json({ ok: true, id: rec.id });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
