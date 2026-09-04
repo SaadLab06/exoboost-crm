@@ -16,7 +16,10 @@ const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.lo
 
 console.log('# varsSignature() : les 15 variables du contrat V13');
 
-const CLIENT = { 'Prénom': 'Henri', 'Nom': 'Bensadoun', 'Adresse': '17 Allée Lucildo, 33600 Pessac', 'Email': 'henri@example.com', 'Téléphone': '0699887766' };
+// 'Nom' porte le nom COMPLET (cle de rapprochement Shopify), pas le seul nom de famille :
+// c'est ce que la base reelle contient, un fixture avec un nom de famille seul aurait
+// laisse passer le bug "Isabelle Isabelle Yung Serac" trouve en verifiant la page live.
+const CLIENT = { 'Prénom': 'Henri', 'Nom': 'Henri Bensadoun', 'Adresse': '17 Allée Lucildo, 33600 Pessac', 'Email': 'henri@example.com', 'Téléphone': '0699887766' };
 const MACHINE = { 'N° série': 'HSX-ULT-0007', 'Modèle': 'Hypershell X Ultra' };
 const LOC = { 'Modèle commandé': 'Hypershell X Ultra', 'Date début': '2026-08-30', 'Date fin prévue': '2026-09-06', 'Durée (jours)': 7, 'Prix location': 462, 'Option Sérénité': true };
 

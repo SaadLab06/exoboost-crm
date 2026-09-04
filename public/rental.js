@@ -332,7 +332,10 @@
    * lecture interne, un motif brise dans un contrat signe serait inacceptable. */
   function varsSignature(loc, client, machine, dateSignature) {
     return {
-      nom_prenom_locataire: client ? `${client['Prénom'] || ''} ${client['Nom'] || ''}`.trim() : '',
+      // 'Nom' porte deja le nom complet (cle de rapprochement de la synchro Shopify,
+      // voir add-airtable-fields.js) : le concatener avec Prenom doublait le prenom
+      // ("Isabelle Isabelle Yung Serac"), trouve en verifiant la page live le 04/09.
+      nom_prenom_locataire: client ? (client['Nom'] || '') : '',
       date_naissance: '—',
       adresse_locataire: client ? (client['Adresse'] || '') : '',
       email_locataire: client ? (client['Email'] || '') : '',

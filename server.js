@@ -167,7 +167,7 @@ app.post('/api/signature/:id', async (req, res) => {
 // Tout le reste exige une session. Seule la page de connexion et ses ressources passent.
 const PUBLIC = new Set([
   '/login.html', '/logo.png', '/styles.css', '/favicon.ico',
-  '/signature.html', '/signature.js', '/contrat-x-series-v13.html',
+  '/signature.html', '/signature.js', '/contrat-x-series-v13.html', '/rental.js',
 ]);
 app.use((req, res, next) => {
   if (!APP_USER || !APP_PASS) return next();
