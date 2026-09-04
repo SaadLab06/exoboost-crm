@@ -1108,7 +1108,6 @@ function openDrawer(locId) {
       <textarea class="sms-preview" id="mail-preview" placeholder="Corps du mail (modifiable)"></textarea>
       <div class="cell-sub" id="mail-compteur"></div>
       <div class="sms-actions">
-        <button class="btn" id="mail-preview-btn">Prévisualiser</button>
         <button class="btn primary" id="mail-sent">Envoyer &amp; horodater</button>
       </div>
     </section>
@@ -1433,16 +1432,6 @@ function openDrawer(locId) {
   $('#autre-plan').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'À envoyer'));
   $('#autre-sent').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'Envoyé'));
 
-  // Previsualisation du mail : objet + corps tels que le client les recevra.
-  $('#mail-preview-btn').addEventListener('click', () => {
-    const objet = $('#mail-objet').value.trim();
-    const corps = $('#mail-preview').value.trim();
-    if (!corps) { toast('Rien à prévisualiser : choisis un modèle.'); return; }
-    const box = $('#mail-compteur');
-    box.replaceChildren(el('div', { class: 'mail-apercu' },
-      el('strong', { text: objet || '(objet vide)' }),
-      el('div', { class: 'mail-apercu-corps', text: corps })));
-  });
 
   // Les fiches incident et entretien renvoient vers leur onglet.
   $$('.lien-fiche', drawer).forEach(a => a.addEventListener('click', () => {
