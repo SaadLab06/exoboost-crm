@@ -11,7 +11,12 @@
     "SMS 1 : fin « A tres vite, l'equipe Exoboost » coupee (Gauthier 08/09)",
     "SMS 2bis : {{lien_signature}} retire, message trop long (Gauthier 08/09)",
     "Email 7 : « PJ : etat des lieux » retire + signature aeree (Gauthier 08/09)",
-    "Email 5 : sauts de ligne entre paragraphes (Gauthier 08/09)"
+    "Email 5 : sauts de ligne entre paragraphes (Gauthier 08/09)",
+    "SMS 1 : fin « A tres vite, l'equipe Exoboost » coupee (Gauthier 08/09)",
+    "SMS 2bis : {{lien_signature}} retire, message trop long (Gauthier 08/09)",
+    "Email 7 : « PJ : etat des lieux » retire + signature aeree (Gauthier 08/09)",
+    "Email 5 : sauts de ligne entre paragraphes (Gauthier 08/09)",
+    "Email 0, Email 2bis, Email 2ter : meme correction que Email 5, sauts de ligne (Gauthier 08/09, deuxieme passage)"
   ],
   "messages": [
     {
@@ -22,7 +27,7 @@
       "supprimer": false,
       "pieces": "",
       "objet": "Finalisez votre commande pour tester l'hypershell {{modele}}",
-      "texte": "Bonjour {{prenom}},\nVotre demande pour tester le {{modele}} n'a pas été finalisée.\nSi vous souhaitez toujours tenter l'expérience Hypershell, vous pouvez reprendre et finaliser votre commande ici :\n{{lien_checkout}}\nÀ bientôt,\nL'équipe Exoboost"
+      "texte": "Bonjour {{prenom}},\n\nVotre demande pour tester le {{modele}} n'a pas été finalisée.\n\nSi vous souhaitez toujours tenter l'expérience Hypershell, vous pouvez reprendre et finaliser votre commande ici :\n\n{{lien_checkout}}\n\nÀ bientôt,\n\nL'équipe Exoboost"
     },
     {
       "etape": "0. Relance abandon",
@@ -82,7 +87,7 @@
       "supprimer": false,
       "pieces": "",
       "objet": "Rappel — votre contrat de location est à signer",
-      "texte": "Bonjour {{prenom}},\nOn voulait juste vous faire un petit rappel : votre contrat de location n'est pas encore signé.\nPas d'inquiétude, ça reste simple et rapide : {{lien_signature}}\nUne question ? On est là.\nL'équipe Exoboost"
+      "texte": "Bonjour {{prenom}},\n\nOn voulait juste vous faire un petit rappel : votre contrat de location n'est pas encore signé.\n\nPas d'inquiétude, ça reste simple et rapide : {{lien_signature}}\n\nUne question ? On est là.\n\nL'équipe Exoboost"
     },
     {
       "etape": "2. Contrat",
@@ -92,7 +97,7 @@
       "supprimer": false,
       "pieces": "",
       "objet": "Votre contrat de location est toujours en attente de signature",
-      "texte": "Bonjour {{prenom}},\nVotre contrat attend toujours votre signature, 3 jours après son envoi. On préfère vous le rappeler pour que tout soit en règle avant le début de votre location.\n👉 {{lien_signature}}\nÀ bientôt,\nL'équipe Exoboost"
+      "texte": "Bonjour {{prenom}},\n\nVotre contrat attend toujours votre signature, 3 jours après son envoi. On préfère vous le rappeler pour que tout soit en règle avant le début de votre location.\n\n👉 {{lien_signature}}\n\nÀ bientôt,\n\nL'équipe Exoboost"
     },
     {
       "etape": "6. En location",

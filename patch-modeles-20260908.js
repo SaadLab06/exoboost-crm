@@ -1,12 +1,15 @@
 /* Retours de Gauthier du 08/09 sur les modeles de messages.
  *
- * Quatre corrections, toutes demandees mot pour mot dans son message :
+ * Quatre corrections demandees mot pour mot dans son message, plus trois de suite
+ * (08/09, deuxieme passage) : Email 0, Email 2bis et Email 2ter portent le MEME defaut
+ * que Email 5 (un seul saut de ligne entre les paragraphes), repere en relisant tous les
+ * modeles apres son retour sur Email 5. Il a dit oui a leur ajout.
  *   SMS 1     : couper « A tres vite, l'equipe Exoboost » a la fin.
  *   SMS 2bis  : retirer le lien de signature, « c'est trop long ».
  *   Email 7   : retirer « PJ : etat des lieux » (« c'est ma faute ») et aerer la
  *               signature, d'apres le texte cible qu'il a colle.
- *   Email 5   : « il manque les sauts de ligne » : un seul saut entre les paragraphes,
- *               le gabarit HTML les rend alors colles.
+ *   Email 5, Email 0, Email 2bis, Email 2ter : sauts de ligne entre paragraphes,
+ *               meme transformation, factorisee dans `aererParagraphes`.
  *
  * Pourquoi des transformations chirurgicales et pas du texte retape : les modeles
  * melangent apostrophes droites et typographiques et des accents hors GSM-7. Retaper
@@ -37,6 +40,11 @@ const JSON_SOURCE = path.join(__dirname, 'docs', 'sources', 'modeles-v15.json');
 const TABLE = encodeURIComponent('MODELES MESSAGES');
 
 const NL = String.fromCharCode(10);
+
+/* Un saut ISOLE devient un paragraphe. Un double saut deja present ne doit pas doubler
+ * encore : d'ou les deux gardes, rien avant et rien apres. Partagee par Email 5, Email 0,
+ * Email 2bis et Email 2ter : meme defaut, meme correction. */
+const aererParagraphes = (t) => t.replace(/(?<!\n)\n(?!\n)/g, NL + NL);
 
 /* Chaque correction : ou la trouver dans le json (etape + canal + numero), son id
  * Airtable, et la transformation. `attendu` est le fragment qui doit exister avant :
@@ -70,9 +78,28 @@ const CORRECTIONS = [
     nom: 'Email 5 - Retard',
     cle: { etape: '8. En retard', canal: 'Email', numero: '5' },
     attendu: 'son retour.' + NL + 'Si vous',
-    /* Un saut ISOLE devient un paragraphe. Un double saut deja present ne doit pas
-     * doubler encore : d'ou les deux gardes, rien avant et rien apres. */
-    transforme: (t) => t.replace(/(?<!\n)\n(?!\n)/g, NL + NL),
+    transforme: aererParagraphes,
+  },
+  {
+    id: 'recod2SKcQukfpjil',
+    nom: 'Email 0 - Relance',
+    cle: { etape: '0. Relance abandon', canal: 'Email', numero: '0' },
+    attendu: 'finalisée.' + NL + 'Si vous',
+    transforme: aererParagraphes,
+  },
+  {
+    id: 'recwGgvd5CTSE9BuW',
+    nom: 'Email 2bis - Relance J+1',
+    cle: { etape: '2. Contrat', canal: 'Email', numero: '2bis' },
+    attendu: 'signé.' + NL + "Pas d'inquiétude",
+    transforme: aererParagraphes,
+  },
+  {
+    id: 'recXv1OYP1HNtAeNF',
+    nom: 'Email 2ter - Relance J+3',
+    cle: { etape: '2. Contrat', canal: 'Email', numero: '2ter' },
+    attendu: '{{prenom}},' + NL + 'Votre contrat attend',
+    transforme: aererParagraphes,
   },
 ];
 
@@ -81,6 +108,7 @@ const NOTES_PATCH = [
   'SMS 2bis : {{lien_signature}} retire, message trop long (Gauthier 08/09)',
   'Email 7 : « PJ : etat des lieux » retire + signature aeree (Gauthier 08/09)',
   'Email 5 : sauts de ligne entre paragraphes (Gauthier 08/09)',
+  'Email 0, Email 2bis, Email 2ter : meme correction que Email 5, sauts de ligne (Gauthier 08/09, deuxieme passage)',
 ];
 
 async function patchAirtable(id, champs) {
