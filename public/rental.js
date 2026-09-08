@@ -105,36 +105,62 @@
   ];
   const CLOSED_V15 = ['13. Clôturée', 'Annulée'];
 
-  function versV15(loc, locs, aujourdHui) {
+  /* La colonne v15 est CALCULEE, jamais saisie. Elle depend du champ Étape, mais aussi
+   * de l'unite attribuee, de la signature, du N° de suivi aller, des dates et de la
+   * caution. Gauthier (08/09) a place un dossier sur « 1. Commande » et l'a vu rester
+   * en colonne 2 : c'est ce calcul qui parle, pas un enregistrement rate.
+   *
+   * D'ou `placeV15`, qui rend la colonne ET la raison en clair. Le volet l'affiche sous
+   * le selecteur, pour que l'operateur lise ce qui retient le dossier au lieu de le
+   * deviner. Toutes les conditions restent ici, une seule fois : dupliquer la raison
+   * cote affichage, c'est se garantir qu'elle mentira au premier changement de regle. */
+  function placeV15(loc, locs, aujourdHui) {
+    const col = (colonne, raison) => ({ colonne, raison });
     const etape = loc['Étape'] || '';
-    if (etape === 'Annulée') return 'Annulée';
+    if (etape === 'Annulée') return col('Annulée', 'étape « Annulée »');
     const v11 = VERS_V11[etape] || '';
     const fin = finEffective(loc, locs);
     switch (v11) {
       case '1. Commande':
       case '2. Contrat':
-        if (!(loc['Machine envoyée'] || []).length) return '1. Payée';
-        if (signatureEtat(loc) !== 'Signé') return '2. Contrat';
-        return loc['N° suivi aller'] ? '4. Carton à préparer' : '3. Étiquette à créer';
+        if (!(loc['Machine envoyée'] || []).length) return col('1. Payée', 'aucune unité attribuée');
+        if (signatureEtat(loc) !== 'Signé') return col('2. Contrat', 'unité attribuée, contrat pas encore signé');
+        return loc['N° suivi aller']
+          ? col('4. Carton à préparer', 'contrat signé et N° de suivi aller saisi')
+          : col('3. Étiquette à créer', 'contrat signé, pas encore de N° de suivi aller');
       case '3. Préparation':
-        return loc['N° suivi aller'] ? '4. Carton à préparer' : '3. Étiquette à créer';
+        return loc['N° suivi aller']
+          ? col('4. Carton à préparer', 'N° de suivi aller saisi')
+          : col('3. Étiquette à créer', 'pas encore de N° de suivi aller');
       case '4. Expédition':
-        return '5. Livraison';
+        return col('5. Livraison', 'étape « 4. Expédié »');
       case '6. Pendant la location':
-        if (fin && fin < aujourdHui && encoreDehors(loc)) return '8. En retard';
-        if (fin && (fin === aujourdHui || fin === shiftYmd(aujourdHui, 1))) return '7. Fin demain';
-        return '6. En location';
+        if (fin && fin < aujourdHui && encoreDehors(loc)) {
+          return col('8. En retard', 'date de fin dépassée, appareil pas encore déposé');
+        }
+        if (fin && (fin === aujourdHui || fin === shiftYmd(aujourdHui, 1))) {
+          return col('7. Fin demain', 'la location se termine aujourd\'hui ou demain');
+        }
+        return col('6. En location', 'location en cours');
       case '7. Retour':
-        return etape === 'Retard retour (7.1)' ? '8. En retard' : '9. Retour en transit';
+        return etape === 'Retard retour (7.1)'
+          ? col('8. En retard', 'étape « Retard retour (7.1) »')
+          : col('9. Retour en transit', 'étape « 7. Retour déposé »');
       case '8. Contrôle retour':
-        return '10. Réception';
+        return col('10. Réception', 'étape « 8. Retour reçu / contrôle »');
       case '9. Clôture':
-        return ['Oui', 'Partielle'].includes(loc['Caution remboursée'] || '') ? '13. Clôturée' : '11. Caution à rembourser';
+        return ['Oui', 'Partielle'].includes(loc['Caution remboursée'] || '')
+          ? col('13. Clôturée', 'clôturée, caution remboursée')
+          : col('11. Caution à rembourser', 'clôturée, caution pas encore remboursée');
       case '10. Facturation finale (si retenue)':
-        return '12. Retenue à valider';
+        return col('12. Retenue à valider', 'étape « Litige état (9.1) »');
       default:
-        return '1. Payée';
+        return col('1. Payée', 'étape non reconnue, dossier placé au début');
     }
+  }
+
+  function versV15(loc, locs, aujourdHui) {
+    return placeV15(loc, locs, aujourdHui).colonne;
   }
 
   /* Grille du 22/08 (doc Pricing_Scenarios_V1) pour rallonge et extensions.
@@ -723,7 +749,7 @@
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS, VALEURS_REMPLACEMENT, BAREME_ART12,
     CAUTIONS, cautionAttendue,
     ETAPES_V11, VERS_V11, CLOSED_V11, jalons,
-    ETAPES_V15, CLOSED_V15, versV15,
+    ETAPES_V15, CLOSED_V15, versV15, placeV15,
     fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, shiftOuvres, pointRelais, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, remplirHtml, dateFr, signatureEtat, varsSignature, auMoment, PAIEMENTS_VALIDES, estPaye,

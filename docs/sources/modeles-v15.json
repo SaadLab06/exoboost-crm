@@ -7,7 +7,11 @@
     "Email 2bis : objet ajoute (Gauthier 02/09 16:14, manquant du docx)",
     "Email 2ter : objet ajoute (Gauthier 02/09 16:14, manquant du docx)",
     "MAIL 4 : texte remplace, {{lien_extension}} retire (Gauthier 04/09 09:43)",
-    "MAIL 0 + SMS 0 « relance abandon » ajoutes, absents du docx V15 (Gauthier 04/09 09:43)"
+    "MAIL 0 + SMS 0 « relance abandon » ajoutes, absents du docx V15 (Gauthier 04/09 09:43)",
+    "SMS 1 : fin « A tres vite, l'equipe Exoboost » coupee (Gauthier 08/09)",
+    "SMS 2bis : {{lien_signature}} retire, message trop long (Gauthier 08/09)",
+    "Email 7 : « PJ : etat des lieux » retire + signature aeree (Gauthier 08/09)",
+    "Email 5 : sauts de ligne entre paragraphes (Gauthier 08/09)"
   ],
   "messages": [
     {
@@ -48,7 +52,7 @@
       "supprimer": false,
       "pieces": "",
       "objet": "",
-      "texte": "Votre {{modele}} est bien réservé ! Le contrat à signer vous attend dans votre boite mail. A très vite, l'équipe Exoboost"
+      "texte": "Votre {{modele}} est bien réservé ! Le contrat à signer vous attend dans votre boite mail !"
     },
     {
       "etape": "2. Contrat",
@@ -118,7 +122,7 @@
       "supprimer": false,
       "pieces": "",
       "objet": "",
-      "texte": "{{prenom}}, votre {{modele}} est arrivé ! Pensez à signer votre contrat pour en profiter dès maintenant ! : {{lien_signature}}"
+      "texte": "{{prenom}}, votre {{modele}} est arrivé ! Pensez à signer votre contrat pour en profiter dès maintenant !"
     },
     {
       "etape": "7. Fin demain",
@@ -158,7 +162,7 @@
       "supprimer": false,
       "pieces": "",
       "objet": "Retour de votre Hypershell en attente",
-      "texte": "Bonjour {{prenom}},\n\nNous ne constatons pas encore la remise de votre {{modele}} au transporteur pour son retour.\nSi vous ne l’avez pas encore déposé, merci de régulariser la situation au plus vite. Dans le cas contraire, des pénalités de retard pourront s’appliquer conformément aux conditions de votre location.\nSi vous avez déjà remis le colis au transporteur, vous pouvez ignorer ce message.\nL’équipe Exoboost"
+      "texte": "Bonjour {{prenom}},\n\nNous ne constatons pas encore la remise de votre {{modele}} au transporteur pour son retour.\n\nSi vous ne l’avez pas encore déposé, merci de régulariser la situation au plus vite. Dans le cas contraire, des pénalités de retard pourront s’appliquer conformément aux conditions de votre location.\n\nSi vous avez déjà remis le colis au transporteur, vous pouvez ignorer ce message.\n\nL’équipe Exoboost"
     },
     {
       "etape": "8. En retard",
@@ -198,7 +202,7 @@
       "supprimer": false,
       "pieces": "état des lieux retour",
       "objet": "Tout est en ordre, merci pour cette location !",
-      "texte": "Bonjour {{prenom}},\n\nBonne nouvelle : votre {{modele}} est bien rentré, et tout est nickel ! Votre caution va vous être restituée sous 7 jours ouvrés.\n\nMerci pour le soin apporté à l'appareil, à très bientôt on l'espère,\nL'équipe Exoboost\n\nPJ : état des lieux"
+      "texte": "Bonjour {{prenom}},\n\nBonne nouvelle : votre {{modele}} est bien rentré, et tout est nickel ! Votre caution va vous être restituée sous 7 jours ouvrés.\n\nMerci pour le soin apporté à l'appareil, à très bientôt on l'espère,\n\nL'équipe Exoboost"
     },
     {
       "etape": "11. Caution à rembourser",

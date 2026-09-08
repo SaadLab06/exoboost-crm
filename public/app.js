@@ -1049,6 +1049,11 @@ function openDrawer(locId) {
   const comms = DB.COMMUNICATIONS.filter(m => (m['Location'] || []).includes(loc.id));
   const controles = DB.CONTROLES.filter(k => (k['Location'] || []).includes(loc.id));
   const ext = rallonges(loc);
+  /* Le selecteur ci-dessous ecrit le champ Étape ; la colonne du pipeline, elle, est
+   * calculee (unite, signature, N° de suivi, dates, caution). Les deux ne coincident
+   * pas toujours, et sans cette ligne l'operateur ne voit pas pourquoi. Les deux
+   * valeurs passent par esc() a l'insertion, comme le reste du volet. */
+  const place = Rental.placeV15(loc, DB.LOCATIONS, ymdLocal());
 
   drawer.innerHTML = `
     <div class="drawer-head">
@@ -1078,6 +1083,7 @@ function openDrawer(locId) {
         </div>
         <div class="field"><label>Étape</label>
           <select data-lf="Étape">${STEPS.map(s => `<option ${s === loc['Étape'] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+          <div class="r-sub">Colonne du pipeline : « ${esc(place.colonne)} » (${esc(place.raison)})</div>
         </div>
       </div>
     </section>
