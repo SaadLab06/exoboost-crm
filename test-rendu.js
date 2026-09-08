@@ -270,5 +270,40 @@ check('le formulaire de reception se construit',
 check('l anomalie y a sa place (elle ouvre un incident)', tIntake.includes('Anomalie constatée'));
 
 console.log('');
+console.log('# Enregistrer ne renvoie que ce qui a ete touche');
+
+/* Le bug que ceci empeche : un onglet ouvert depuis un moment affiche une Étape
+ * perimee, et Enregistrer la reecrivait par-dessus la vraie valeur d'Airtable.
+ * On decrit ici des elements tels que le navigateur les expose apres rendu. */
+const inputRendu = (rendu, saisi) => ({ tagName: 'INPUT', defaultValue: rendu, value: saisi });
+const selectRendu = (rendu, choisi, opts) => ({
+  tagName: 'SELECT',
+  value: choisi,
+  options: opts.map(o => ({ value: o, defaultSelected: o === rendu })),
+});
+const ETAPES_T = ['1. Commande', '7. Retour déposé', '9. Clôturée'];
+
+check('un champ texte non touche n est pas renvoye', !app.aChange(inputRendu('Paris', 'Paris')));
+check('un champ texte modifie est renvoye', app.aChange(inputRendu('Paris', 'Lyon')));
+check('un champ vide est renvoye (effacement volontaire)', app.aChange(inputRendu('Paris', '')));
+check('une etape affichee et non touchee n est pas renvoyee',
+  !app.aChange(selectRendu('7. Retour déposé', '7. Retour déposé', ETAPES_T)));
+check('une etape reellement changee est renvoyee',
+  app.aChange(selectRendu('7. Retour déposé', '9. Clôturée', ETAPES_T)));
+/* Le cas qui ecrasait les donnees : rien de preselectionne, le navigateur retombe sur
+ * la premiere option. Sans ce garde, Enregistrer ecrivait « 1. Commande ». */
+check('un select sans option preselectionnee ne renvoie rien',
+  !app.aChange(selectRendu(null, '1. Commande', ETAPES_T)));
+
+console.log('');
+console.log('# le volet porte les champs etiquette de Jay (etape 3 v15)');
+const srcVolet = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
+check('le lien etiquette aller est saisissable',
+  srcVolet.includes("drawerField(loc, 'Étiquette aller', 'url'"));
+check('le lien etiquette retour est saisissable',
+  srcVolet.includes("drawerField(loc, 'Étiquette retour', 'url'"));
+check('drawerField sait poser un placeholder', srcVolet.includes('opts.placeholder'));
+
+console.log('');
 console.log(ok + ' verifications OK. Le rendu reste a regarder a l oeil, ceci prouve seulement');
 console.log('que le code tourne et que le texte attendu sort.');

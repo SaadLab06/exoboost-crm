@@ -462,6 +462,9 @@ function lignes15(loc, step) {
        * numeros de suivi (Gauthier, 02/09 16:32). Les deux champs URL ont ete crees dans
        * LOCATIONS le 02/09, c'est la que Jay depose les PDF. Le numero de suivi reste
        * affiche en dessous quand il existe : il sert au support, le lien sert a imprimer.
+       * Les deux champs se saisissent dans le bloc Livraison du volet (ajoutes le 08/09,
+       * demande de Gauthier) : ils existaient depuis le 02/09 mais aucun ecran ne les
+       * proposait, Jay devait ouvrir Airtable pour deposer ses liens.
        * Tant que Jay n'a rien depose, la ligne reste grise, elle ne ment pas. */
       const dep = [
         loc['Étiquette aller'] ? `Étiquette aller : ${loc['Étiquette aller']}` : '',
@@ -974,10 +977,28 @@ function fillTemplate(text, loc) {
  * Airtable (maquette Gauthier du 01/09 : « Prix location » devient « Loyer initial »).
  * `opts.readonly` grise le champ mais GARDE data-lf : les valeurs calculees (loyer final,
  * jours de retard) doivent continuer a partir a l'enregistrement. */
+/* Le champ a-t-il ete touche depuis le rendu du volet ? Le navigateur garde deja la
+ * reponse : defaultValue pour un input, defaultSelected pour l'option ecrite avec
+ * `selected`. Aucun etat a tenir a cote.
+ *
+ * Sert a n'enregistrer QUE ce que l'operateur a change. Avant, Enregistrer renvoyait
+ * tous les champs du volet tels qu'ils etaient AFFICHES. Sur un onglet ouvert depuis un
+ * moment, l'affichage est en retard sur Airtable (cache de 10 min cote serveur, et la
+ * base du navigateur date du dernier chargement) : un simple Enregistrer remettait
+ * alors l'Étape et les dates a leur ancienne valeur, sans rien dire a personne.
+ *
+ * Rien de preselectionne dans un select = le rendu ne portait pas la valeur du dossier.
+ * On ne devine pas, on n'ecrit pas. */
+function aChange(el) {
+  if (el.tagName !== 'SELECT') return el.value !== el.defaultValue;
+  const rendu = [...el.options].find(o => o.defaultSelected);
+  return rendu ? el.value !== rendu.value : false;
+}
+
 function drawerField(loc, name, type = 'text', opts = {}) {
   const val = opts.value !== undefined ? opts.value : (loc[name] ?? '');
   return `<div class="field"><label>${esc(opts.label || name)}</label>
-    <input type="${type}" data-lf="${esc(name)}" value="${esc(val)}"${opts.readonly ? ' readonly' : ''}></div>`;
+    <input type="${type}" data-lf="${esc(name)}" value="${esc(val)}"${opts.readonly ? ' readonly' : ''}${opts.placeholder ? ` placeholder="${esc(opts.placeholder)}"` : ''}></div>`;
 }
 
 /* Une ligne « Incidents : ... » ou « Entretiens : ... » de la maquette du 01/09.
@@ -1094,6 +1115,8 @@ function openDrawer(locId) {
         <div class="field"><label>Date de livraison</label>
           <input type="text" value="" placeholder="à créer, scan Chronopost" readonly title="Champ demandé par la maquette du 01/09. Il n'existe pas encore dans Airtable : il sera écrit par le webhook Chronopost « livré au point relais » et fera partir le compteur 72h d'accord tacite." ></div>
         ${drawerField(loc, 'Point relais')}
+        ${drawerField(loc, 'Étiquette aller', 'url', { label: 'Lien étiquette aller', placeholder: 'https://... (étiquette Chronopost)' })}
+        ${drawerField(loc, 'Étiquette retour', 'url', { label: 'Lien étiquette retour', placeholder: 'https://... (étiquette prépayée)' })}
       </div>
     </section>
     <section>
@@ -1408,33 +1431,51 @@ function openDrawer(locId) {
     catch { toast('Copie impossible, sélectionne le texte à la main.'); }
   });
 
-  /* Enregistre une ligne COMMUNICATIONS. « Envoyer & horodater » de la maquette horodate
-   * a l'instant du clic, c'est le sens de la mention « horodatage à l'envoi » du bloc
-   * Communications ; le champ « Date d'envoi » manuel a disparu avec elle.
-   * Rien ne part vers le client ici : l'envoi reel reste le bouton « Envoyer maintenant »
-   * de la liste Communications, verrouille tant que l'adaptateur est coupe. */
-  const saveComm = async (pref, canal, statut) => {
+  /* Enregistre une ligne COMMUNICATIONS, et pour « Envoyer & horodater » l'envoie dans la
+   * foulee. L'envoi passe par /api/envoi, jamais en direct : c'est le seul chemin qui
+   * respecte ENVOI_ACTIF, la configuration du canal, la redirection de test et le garde-fou
+   * anti double-envoi. La ligne est donc creee « À envoyer » puis c'est le serveur qui la
+   * bascule en « Envoyé » avec SON horodatage, celui de l'envoi reel et pas celui du clic.
+   * Si l'envoi est refuse (canal coupe, adresse manquante), la ligne reste en file et
+   * garde son bouton « Envoyer maintenant » : rien n'est perdu, rien n'est ecrit en trop. */
+  const saveComm = async (pref, canal, statut, envoiDirect) => {
     const t = byId('MODELES', $(`#${pref}-template`).value);
     const texte = $(`#${pref}-preview`).value.trim();
     if (!texte) { toast('Le message est vide : choisis un modèle ou écris le texte.'); return; }
     const champObjet = $(`#${pref}-objet`);
     const objet = champObjet ? champObjet.value.trim() : '';
     try {
-      await createRecord('COMMUNICATIONS', {
+      const rec = await createRecord('COMMUNICATIONS', {
         'Titre': objet || `${t ? t['Nom'] : canal} - ${loc['Référence'] || ''}`,
         'Canal': canal,
-        'Statut': statut,
+        'Statut': envoiDirect ? 'À envoyer' : statut,
         'Date': new Date().toISOString(),
         'Contenu': texte,
         'Location': [loc.id],
         'Client': client ? [client.id] : [],
       });
-      toast(statut === 'Envoyé' ? 'Message enregistré comme envoyé.' : 'Message mis en file.');
+      if (envoiDirect) {
+        try {
+          const r = await api(`/api/envoi/${rec.id}`, { method: 'POST' });
+          // 207 : le message est parti chez le client mais Airtable n'a pas suivi. On le dit
+          // tel quel, sinon quelqu'un renverra un message deja recu.
+          if (r.traceEcrite === false) toast(r.error);
+          else toast(r.test
+            ? `TEST — redirigé vers l'adresse de test, pas envoyé à ${r.destinataire}.`
+            : `Envoyé en ${r.canal} à ${r.destinataire}.`);
+        } catch (e) {
+          // Rien n'est parti : la ligne reste en file et son bouton la reprendra.
+          toast(`Mis en file, non envoyé : ${e.message}`);
+        }
+        await load();
+      } else {
+        toast(statut === 'Envoyé' ? 'Message enregistré comme envoyé.' : 'Message mis en file.');
+      }
       openDrawer(loc.id);
     } catch (e) { toast(`Erreur : ${e.message}`); }
   };
   $('#sms-sent').addEventListener('click', () => saveComm('sms', 'SMS', 'Envoyé'));
-  $('#mail-sent').addEventListener('click', () => saveComm('mail', 'Email', 'Envoyé'));
+  $('#mail-sent').addEventListener('click', () => saveComm('mail', 'Email', 'Envoyé', true));
   $('#autre-plan').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'À envoyer'));
   $('#autre-sent').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'Envoyé'));
 
@@ -1444,12 +1485,18 @@ function openDrawer(locId) {
     closeDrawer(); showView(a.dataset.goto);
   }));
 
+
   $('#save-loc').addEventListener('click', async () => {
     const fields = {};
     $$('[data-lf]', drawer).forEach(el => {
+      // readOnly = valeur calculee (loyer final, caution) : elle est recrite a chaque
+      // enregistrement pour ne pas se perimer, c'est son role.
+      if (!el.readOnly && !aChange(el)) return;
       fields[el.dataset.lf] = el.value === '' ? null : el.value;
     });
-    $$('[data-lf-bool]', drawer).forEach(x => { fields[x.dataset.lfBool] = x.value === '1'; });
+    $$('[data-lf-bool]', drawer).forEach(x => {
+      if (aChange(x)) fields[x.dataset.lfBool] = x.value === '1';
+    });
     // valeur calculee : on la recrit a chaque enregistrement pour qu'elle ne se perime pas
     const jr = joursRetard(loc);
     if (jr !== null) fields['Jours de retard'] = jr;
@@ -1545,7 +1592,7 @@ function remplirComms(slot, comms) {
           // explicite, le toast dirait « envoye a +33[vrai client] » alors que rien n'est
           // parti la-bas : de quoi faire douter a raison que la redirection marche.
           toast(r.test
-            ? `TEST — redirigé vers vous, pas envoyé à ${r.destinataire}.`
+            ? `TEST — redirigé vers l'adresse de test, pas envoyé à ${r.destinataire}.`
             : `Envoyé en ${r.canal} à ${r.destinataire}.`);
           await load();
           openDrawer((m['Location'] || [])[0]);
@@ -2400,7 +2447,7 @@ if ($('#parc-nouvel-appareil')) $('#parc-nouvel-appareil').addEventListener('cli
 
 /* Export pour les tests Node (ignoré par le navigateur, qui n'a pas de `module`). */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DB, carte15, lignes15, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
+  module.exports = { DB, aChange, carte15, lignes15, machineLocs, machineControles, lastBy, machineLastLoc, machineLastEntretien, statutBadge,
     rallonges, finEffective, joursRetard, statutCalcule, statutRaison, gsmInfo, signatureEtat, nonSigne,
     chronologie, derniereAction, enAttente, dateEv, controleFields, CHECKLIST,
     remplirChrono, remplirComms, remplirRegul, controleSection, cardChrono, remplirJournal, cardLabel, parcIntake, venteLignes, cardStrip };
