@@ -163,6 +163,65 @@
     return placeV15(loc, locs, aujourdHui).colonne;
   }
 
+  /* L'inverse de placeV15 : ce qu'il faut ECRIRE sur un dossier pour qu'il tombe dans
+   * une colonne donnee.
+   *
+   * Demande de Gauthier (08/09) : « sans pouvoir mettre le dossier dans l'etape choisie
+   * je n'ai pas pu verifier toutes les etapes ». Poser l'Étape ne suffit pas, plusieurs
+   * colonnes ne se distinguent que par une date de fin, un N° de suivi ou la caution.
+   *
+   * C'est un outil de TEST, pas de gestion. Y placer un dossier ECRASE ces champs, et
+   * sur une vraie location changer la date de fin change la duree, donc le loyer. Le
+   * volet enumere les champs et fait confirmer avant d'ecrire.
+   *
+   * `manque` remplace le patch quand la colonne est hors d'atteinte : « 2. Contrat »
+   * suppose une unite attribuee, et en inventer une serait pire que refuser. */
+  function patchPourColonne(colonne, loc, aujourdHui) {
+    const unite = (loc['Machine envoyée'] || []).length > 0;
+    // Les trois colonnes « pendant la location » ne different QUE par la date de fin.
+    const enLocation = (fin) => ({
+      'Étape': '5. En location', 'Date fin prévue': fin, 'Date retour effective': null,
+    });
+    switch (colonne) {
+      case '1. Payée':
+        // Seule route possible : la branche 1/2 ne rend « 1. Payée » que sans unite.
+        return { 'Étape': '1. Commande', 'Machine envoyée': [] };
+      case '2. Contrat':
+        return unite
+          ? { 'Étape': '2. Contrat', 'Signature statut': 'Non envoyé', 'Contrat signé': false }
+          : { manque: 'attribuer une unité au dossier avant de le placer ici' };
+      case '3. Étiquette à créer':
+        return { 'Étape': '3. Préparation', 'N° suivi aller': null };
+      case '4. Carton à préparer':
+        // Un vrai N° de suivi deja saisi est garde : ecraser un suivi Chronopost reel
+        // par un faux serait la seule perte irrattrapable de cet outil.
+        return { 'Étape': '3. Préparation', 'N° suivi aller': loc['N° suivi aller'] || 'TEST-ALLER' };
+      case '5. Livraison':
+        return { 'Étape': '4. Expédié' };
+      case '6. En location':
+        return enLocation(shiftYmd(aujourdHui, 7));
+      case '7. Fin demain':
+        return enLocation(shiftYmd(aujourdHui, 1));
+      case '8. En retard':
+        return enLocation(shiftYmd(aujourdHui, -1));
+      case '9. Retour en transit':
+        return { 'Étape': '7. Retour déposé' };
+      case '10. Réception':
+        return { 'Étape': '8. Retour reçu / contrôle' };
+      case '11. Caution à rembourser':
+        return { 'Étape': '9. Clôturée', 'Caution remboursée': 'Non' };
+      case '12. Retenue à valider':
+        return { 'Étape': 'Litige état (9.1)' };
+      case '13. Clôturée':
+        return { 'Étape': '9. Clôturée', 'Caution remboursée': 'Oui' };
+      case 'Annulée':
+        return { 'Étape': 'Annulée' };
+      default:
+        // « 0. Relance abandon » vit dans la table ABANDONS, pas dans une location.
+        return { manque: `« ${colonne} » ne se pose pas depuis une location` };
+    }
+  }
+
   /* Grille du 22/08 (doc Pricing_Scenarios_V1) pour rallonge et extensions.
    * `jour` (le jour de retard) : arbitrage Lukas 30/08, l'ancienne majoration est morte
    * avec le contrat V6 ; un jour de retard = le tarif 1 jour derive du tarif 2 jours,
@@ -749,7 +808,7 @@
     STEPS, CLOSED, ALERT_STEPS, RENDUES, TARIFS, VALEURS_REMPLACEMENT, BAREME_ART12,
     CAUTIONS, cautionAttendue,
     ETAPES_V11, VERS_V11, CLOSED_V11, jalons,
-    ETAPES_V15, CLOSED_V15, versV15, placeV15,
+    ETAPES_V15, CLOSED_V15, versV15, placeV15, patchPourColonne,
     fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, shiftOuvres, pointRelais, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, remplirHtml, dateFr, signatureEtat, varsSignature, auMoment, PAIEMENTS_VALIDES, estPaye,

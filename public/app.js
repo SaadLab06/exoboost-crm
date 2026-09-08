@@ -6,6 +6,9 @@
  * seule definition pour les deux, c'est tout l'interet du fichier. */
 const Rental = typeof require === 'function' ? require('./rental.js') : self.Rental;
 const { STEPS, CLOSED, ALERT_STEPS, TARIFS, shiftYmd } = Rental;
+/* Colonnes que l'outil de test sait atteindre depuis une location. « 0. Relance abandon »
+ * en est exclue : elle vit dans la table ABANDONS, aucune location ne s'y range. */
+const COLONNES_TEST = Rental.ETAPES_V15.map(([nom]) => nom).filter(n => n !== '0. Relance abandon');
 
 const EXT_JOURS = [1, 2, 3, 7];
 const eur = n => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
@@ -1201,6 +1204,18 @@ function openDrawer(locId) {
           <button class="btn primary" id="autre-sent">Marquer envoyé</button>
         </div>
       </section>
+      <section>
+        <h3>Placer dans une colonne <span class="h3-note mut">outil de test</span></h3>
+        <div class="field-grid">
+          <div class="field"><label>Colonne visée</label>
+            <select id="forcer-colonne">${COLONNES_TEST.map(c =>
+              `<option ${c === place.colonne ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        </div>
+        <div class="cell-sub">Écrit les champs dont la colonne dépend (étape, dates, N° de suivi,
+          caution) pour que le dossier y tombe vraiment. Sur une vraie location ces champs sont
+          écrasés, et changer la date de fin change la durée donc le loyer.</div>
+        <div class="sms-actions"><button class="btn" id="forcer-placer">Placer le dossier ici</button></div>
+      </section>
       <section id="chrono-slot"></section>
       <section id="journal-slot"></section>
     </details>
@@ -1511,6 +1526,33 @@ function openDrawer(locId) {
     try {
       await patchRecord('LOCATIONS', loc.id, fields);
       toast('Location enregistrée.');
+      renderAll();
+      openDrawer(loc.id);
+    } catch (e) { toast(`Erreur : ${e.message}`); }
+  });
+
+  /* Outil de test demande par Gauthier le 08/09 : derouler le process de bout en bout
+   * sans attendre qu'un vrai colis bouge. Il ECRASE de vrais champs, donc il enumere ce
+   * qu'il va ecrire et fait confirmer, plutot que d'agir sur un simple clic.
+   *
+   * Le message final relit la colonne obtenue au lieu de l'annoncer : une rallonge dont
+   * la date de fin depasse celle qu'on vient de poser garderait le dossier ailleurs, et
+   * l'operateur doit le voir tout de suite, pas le decouvrir en cherchant sa carte. */
+  $('#forcer-placer').addEventListener('click', async () => {
+    const cible = $('#forcer-colonne').value;
+    const patch = Rental.patchPourColonne(cible, loc, ymdLocal());
+    if (patch.manque) { toast(`Impossible : ${patch.manque}`); return; }
+
+    const lisible = (v) => (v === null ? '(vidé)' : Array.isArray(v) ? '(aucune)' : String(v));
+    const resume = Object.entries(patch).map(([k, v]) => `  ${k} = ${lisible(v)}`).join('\n');
+    if (!confirm(`Placer « ${loc['Référence'] || ''} » dans « ${cible} » va écrire :\n\n${resume}\n\nCes champs seront écrasés. Continuer ?`)) return;
+
+    try {
+      await patchRecord('LOCATIONS', loc.id, patch);
+      const obtenue = Rental.placeV15(loc, DB.LOCATIONS, ymdLocal());
+      toast(obtenue.colonne === cible
+        ? `Dossier placé dans « ${cible} ».`
+        : `Écrit, mais le dossier est dans « ${obtenue.colonne} » (${obtenue.raison}).`);
       renderAll();
       openDrawer(loc.id);
     } catch (e) { toast(`Erreur : ${e.message}`); }
