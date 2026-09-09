@@ -16,7 +16,9 @@
     "SMS 2bis : {{lien_signature}} retire, message trop long (Gauthier 08/09)",
     "Email 7 : « PJ : etat des lieux » retire + signature aeree (Gauthier 08/09)",
     "Email 5 : sauts de ligne entre paragraphes (Gauthier 08/09)",
-    "Email 0, Email 2bis, Email 2ter : meme correction que Email 5, sauts de ligne (Gauthier 08/09, deuxieme passage)"
+    "Email 0, Email 2bis, Email 2ter : meme correction que Email 5, sauts de ligne (Gauthier 08/09, deuxieme passage)",
+    "Email 8 : objet et texte remplaces, devient le mail de cloture des deux branches, porte {{montant_retenu}} et {{montant_restant}} (Gauthier 09/09)",
+    "Email 9 : Declencheur « Pieces jointes : etat des lieux retour » ajoute (Gauthier 09/09)"
   ],
   "messages": [
     {
@@ -216,8 +218,8 @@
       "libelle": "Caution remboursée",
       "supprimer": false,
       "pieces": "facture",
-      "objet": "Votre facture, location {{modele}}",
-      "texte": "Bonjour {{prenom}},\n\nVotre caution de {{montant_restant}} € vient d'être restituée sur votre moyen de paiement.\n\n\nMerci encore pour votre confiance,\nL'équipe Exoboost"
+      "objet": "Votre location Hypershell est finalisée",
+      "texte": "Bonjour {{prenom}},\n\nVotre dossier de location est maintenant finalisé.\n\nMontant retenu sur votre caution : {{montant_retenu}} €\nMontant restitué : {{montant_restant}} €\n\nVotre facture finale est jointe à cet email.\n\nMerci encore pour votre confiance,\n\nL'équipe Exoboost"
     },
     {
       "etape": "12. Retenue à valider",
@@ -225,7 +227,7 @@
       "numero": "9",
       "libelle": "Retenu sur caution ·",
       "supprimer": false,
-      "pieces": "",
+      "pieces": "état des lieux retour",
       "objet": "Récapitulatif de votre retour, retenue sur caution",
       "texte": "Bonjour {{prenom}},\n\nSuite à la vérification de votre retour, nous avons constaté les éléments suivants : {{liste_dommages_barème}} (photos jointes).\n\nRetenue sur caution : {{montant_retenu}} €\nCaution restituée : {{montant_restant}} €\n\nVous disposez de 72h pour nous faire part de toute remarque.\n\nL'équipe Exoboost."
     },
