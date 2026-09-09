@@ -251,9 +251,36 @@ async function rangFactureSuivant(annee) {
  *
  * PAS ENCORE BRANCHEE au thème : ce point d'entree existe, mais eligibility-check.liquid
  * ne l'appelle pas encore. Fait expres, tant que ce cablage-la n'est pas confirme. */
-app.post('/api/abandon', async (req, res) => {
+/* Le theme Shopify appelle cette route depuis le navigateur du client, donc en
+ * cross-origin. Deux consequences, et elles expliquent tout ce bloc :
+ *
+ * 1. Le corps arrive en `text/plain` et non en JSON. C'est deliberatif cote theme : une
+ *    requete POST en text/plain est « simple » au sens CORS et ne declenche AUCUN
+ *    preflight OPTIONS. Meme choix que l'appel n8n existant du meme fichier. Express ne
+ *    parse pas text/plain, d'ou le JSON.parse ici.
+ * 2. Les en-tetes CORS sont poses pour que le navigateur ne hurle pas dans la console du
+ *    client. La reponse n'est de toute facon pas lue (envoi en fire-and-forget), mais une
+ *    erreur rouge sur la page d'un client qui achete n'est pas acceptable.
+ *
+ * Cette route ne fait qu'ENREGISTRER. Elle n'envoie rien a personne : aucun modele de
+ * message d'abandon n'existe (verifie en direct le 09/09, 33 modeles, aucun sur ce sujet),
+ * et ecrire soi-meme le texte d'une relance commerciale n'est pas une decision technique. */
+const corpsAbandon = (req) => {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+  try { return JSON.parse(String(req.body || '{}')); } catch { return {}; }
+};
+
+app.options('/api/abandon', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.sendStatus(204);
+});
+
+app.post('/api/abandon', express.text({ type: 'text/*', limit: '64kb' }), async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
   try {
-    const { prenom, email, telephone, modele, lien_checkout, source } = req.body || {};
+    const { prenom, email, telephone, modele, lien_checkout, source } = corpsAbandon(req);
     if (!modele) return res.status(400).json({ error: 'modele requis' });
     if (!email && !telephone) return res.status(400).json({ error: 'email ou telephone requis' });
     const rec = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('ABANDONS')}`, {
