@@ -297,4 +297,198 @@ try {
 }
 fs.rmSync(tmpEnr, { force: true });
 
+console.log('\n# fiche() : le document dans le PLAN de la fiche papier (09/09, correction Saad)');
+/* blocs() (teste plus haut) n'est pas le document demande : Gauthier a envoye sa fiche
+ * papier comme reference du fichier a produire, et le premier rendu de fiche() ne la
+ * suivait pas. fiche() est la fonction qui compte a partir d'ici. Source verbatim :
+ * docs/sources/fiche-etat-des-lieux-papier.md. */
+const MDF = fs.readFileSync(path.join(__dirname, 'docs', 'sources', 'fiche-etat-des-lieux-papier.md'), 'utf8');
+
+const etatFiche = {
+  reference: 'LOC-2026-014', serie: 'HS-X-0042', modele: 'Hypershell X Pro',
+  client: 'Isabelle Yung Serac', telephone: '06 12 34 56 78', email: 'isabelle@exemple.test',
+  contratCommande: '#1019', dateDepartEffective: '01/09/2026', dateRetourEffective: '08/09/2026',
+  dateDepartPrevue: '01/09/2026', dateRetourPrevue: '08/09/2026', dureeJours: 7,
+  controleParRetour: 'Lumecav', date: '09/09/2026 14:32', motorise: true,
+  points: {
+    'structure.coques': 'signale',
+    'batterie.chargeur': 'signale', 'batterie.cable': 'signale',
+    'proprete.nettoyage_fait': 'ok',
+  },
+  precisions: { 'batterie.chargeur': 'Manquant' },
+  photos: { 'structure.coques': 'https://exemple.test/coques.jpg', 'batterie.cable': 'https://exemple.test/cable.jpg' },
+  saisies: { niveau_batterie: 61 },
+  reponses: { pret_relocation: 'Non', pret_relocation_raisons: ['Accessoire / pièce manquante'] },
+  // Doit matcher MOT POUR MOT une option de RETOUR.conclusion.options (voir fiche()) :
+  // c'est une comparaison de chaine, pas une recherche floue.
+  conclusion: 'Réserves — dommage ou élément manquant constaté',
+  retenue: { lignes: ['rayure', 'cable'], total: 70, libelle: 'Retenue proposée (non validée)' },
+  depart: { points: {}, saisies: { niveau_batterie: 88 } },
+};
+const flat = EDL.fiche(etatFiche);
+
+// Aides pour lire la nouvelle forme de bloc (bandeau/sousbandeau/tableau, voir pdf.js) :
+// un « tableau » est ['tableau', { colonnes, entetes?, aligne? }, lignes], et une cellule
+// est soit du texte, soit { texte, gras }, soit { case: bool } pour une case a cocher.
+const tranche = (arr, debut, fin) => {
+  const i0 = arr.findIndex(b => b[0] === 'bandeau' && b[1].startsWith(debut));
+  const i1 = fin ? arr.findIndex(b => b[0] === 'bandeau' && b[1].startsWith(fin)) : -1;
+  return arr.slice(i0, i1 === -1 ? arr.length : i1);
+};
+const texteCase = (v) => (v && typeof v === 'object' && v.texte !== undefined ? v.texte : v);
+
+console.log('\n# en-tete : les 13 champs de la fiche papier, mot pour mot');
+const tabEntete = flat.find(b => b[0] === 'tableau');
+for (const [, libelle] of [
+  ['telephone', 'Téléphone'], ['email', 'E-mail'], ['modele', "Modèle d'exosquelette"],
+  ['serie', 'N° de série'], ['client', 'Client (nom / société)'],
+  ['dateDepartEffective', 'Date départ effective'], ['controleParDepart', 'Contrôlé par (départ)'],
+  ['contratCommande', 'N° de contrat / commande'], ['dateRetourEffective', 'Date retour effective'],
+  ['controleParRetour', 'Contrôlé par (retour)'], ['dateDepartPrevue', 'Date départ prévue'],
+  ['dateRetourPrevue', 'Date retour prévue'], ['dureeJours', 'Durée (jours)'],
+]) {
+  check(`en-tete · « ${libelle} » verbatim de la fiche papier`, MDF.includes(libelle));
+  check(`en-tete · « ${libelle} » est bien rendu`, tabEntete[2].some(row => texteCase(row[0]) === libelle));
+}
+
+console.log('\n# les 9 sections numerotees de la fiche sont presentes, dans l\'ordre');
+const titresBandeaux = flat.filter(b => b[0] === 'bandeau').map(b => b[1]);
+const numeros = titresBandeaux.filter(t => /^\d+\./.test(t)).map(t => Number(t.match(/^(\d+)\./)[1]));
+check('sections 2 a 10 toutes presentes (motorise=true)',
+  [2, 3, 4, 5, 6, 7, 8, 9, 10].every(n => numeros.includes(n)));
+check('les numeros de section sont dans l\'ordre croissant',
+  numeros.every((n, i) => i === 0 || n >= numeros[i - 1]));
+// Le titre rendu utilise « : » (regle globale : jamais d'em dash dans le contenu ecrit),
+// la fiche papier source (transcription verbatim) garde son em dash d'origine : le
+// verbatim se verifie sur les MOTS, pas sur ce seul signe de ponctuation.
+check('section 2 verbatim (mots)', titresBandeaux.includes('2. Contrôle général : structure et mécanique')
+  && MDF.includes('Contrôle général') && MDF.includes('structure et mécanique'));
+check('section 8 verbatim (barème, art. 12)',
+  titresBandeaux.includes('8. Barème de dommages : rappel contractuel (art. 12)'));
+
+console.log('\n# aucune section 11 : la signature client est retiree, decision du 09/09');
+check('pas de section 11 « Traçabilité et signatures »', !numeros.includes(11));
+const platFiche = JSON.stringify(flat);
+check('aucune mention du client qui signe', !/reconnais l.{0,3}état du matériel/i.test(platFiche));
+check('« Contrôlé par » remplace les blocs de signature technicien, deja dans l\'en-tete',
+  tabEntete[2].some(row => texteCase(row[0]) === 'Contrôlé par (retour)'));
+
+console.log('\n# les sections 2 a 5 comparent depart et retour, deux tableaux empiles');
+const section2 = tranche(flat, '2.', '3.');
+const tabsSection2 = section2.filter(b => b[0] === 'tableau');
+const entetesAttendus = ['Point de contrôle', 'OK', 'À signaler', 'Observations'];
+check('section 2 : deux tableaux (AU DÉPART puis AU RETOUR)', tabsSection2.length === 2);
+check('section 2 : sous-bandeaux AU DÉPART / AU RETOUR, dans l\'ordre',
+  section2.filter(b => b[0] === 'sousbandeau').map(b => b[1]).join('|') === 'AU DÉPART|AU RETOUR');
+check('section 2 : en-tete Point de contrôle / OK / À signaler / Observations',
+  tabsSection2.every(t => JSON.stringify(t[1].entetes) === JSON.stringify(entetesAttendus)));
+check('section 2 : 5 points par tableau (depart et retour)',
+  tabsSection2.every(t => t[2].length === 5));
+// etatFiche.depart existe (rappel d'une location precedente) sans rien de signale : chaque
+// point y est donc OK par defaut. Seul le point « coques » est signale, au RETOUR seulement.
+const [tabDepart2, tabRetour2] = tabsSection2;
+const ligneCoquesDepart = tabDepart2[2].find(r => r[0].startsWith('Pièces plastiques et coques'));
+const ligneCoquesRetour = tabRetour2[2].find(r => r[0].startsWith('Pièces plastiques et coques'));
+check('un point signale au retour se distingue du depart, propre',
+  ligneCoquesDepart[1].case === true && ligneCoquesDepart[2].case === false
+  && ligneCoquesRetour[1].case === false && ligneCoquesRetour[2].case === true);
+check('le point signale porte son observation (photo)',
+  ligneCoquesRetour[3].includes('https://exemple.test/coques.jpg'));
+
+console.log('\n# premiere location du numero de serie : pas de rappel possible, aucune case cochee en depart');
+const flatSansDepart = EDL.fiche({ ...etatFiche, depart: undefined });
+const tabDepartVide = tranche(flatSansDepart, '2.', '3.').filter(b => b[0] === 'tableau')[0];
+check('sans depart connu, ni OK ni À signaler ne sont coches (pas de « OK » invente)',
+  tabDepartVide[2].every(r => r[1].case === false && r[2].case === false));
+
+console.log('\n# section 4 : motorise uniquement, fusion chargeur+cable, niveau de charge');
+const section4 = tranche(flat, '4.', '5.');
+const tabsSection4 = section4.filter(b => b[0] === 'tableau');
+const [, tabRetour4] = tabsSection4;
+const lignesFusionRetour = tabRetour4[2].filter(r => /^Chargeur et câble/.test(r[0]));
+check('chargeur + câble : UNE seule ligne fusionnee, pas deux', lignesFusionRetour.length === 1);
+check('la fusion est signalee (au moins un des deux points signale l\'est)', lignesFusionRetour[0][2].case === true);
+check('niveau de charge : depart et retour affiches separement (88 % / 61 %)',
+  section4.some(b => b[0] === 'ligne' && /Niveau de charge \(départ\) : 88 %/.test(b[1]))
+  && section4.some(b => b[0] === 'ligne' && /Niveau de charge \(retour\) : 61 %/.test(b[1])));
+check('la note sur la recharge est verbatim',
+  section4.some(b => b[0] === 'ligne' && /Pas de recharge exigée/.test(b[1]))
+  && MDF.includes('Pas de recharge exigée du client au retour'));
+
+const ficheSansMoteur = EDL.fiche({ ...etatFiche, motorise: false });
+check('modele non motorise : la section 4 disparait entierement',
+  !ficheSansMoteur.some(b => b[0] === 'bandeau' && b[1].startsWith('4.')));
+
+console.log('\n# section 5 : chargeur/cable pas redemande, deja couvert section 4');
+const tabsSection5 = tranche(flat, '5.', '6.').filter(b => b[0] === 'tableau');
+check('section 5 : 4 points seulement (pas 5), chargeur_cable omis',
+  tabsSection5.every(t => t[2].length === 4));
+check('aucune mention de "Chargeur" en section 5',
+  !tabsSection5.some(t => t[2].some(r => /[Cc]hargeur/.test(r[0] || ''))));
+
+console.log('\n# section 6 : retour uniquement, pas de colonne depart');
+const section6 = tranche(flat, '6.', '7.');
+const tabsSection6 = section6.filter(b => b[0] === 'tableau');
+check('section 6 : un seul tableau (pas de comparaison depart/retour)', tabsSection6.length === 1);
+check('section 6 : 4 lignes (3 points + la question pret-relocation)', tabsSection6[0][2].length === 4);
+check('« pas prêt » cite sa raison', tabsSection6[0][2].some(r => /Accessoire \/ pièce manquante/.test(r[3] || '')));
+
+console.log('\n# section 7 : comparatif, uniquement les points signales, sans doublon de fusion');
+const tabSection7 = tranche(flat, '7.', '8.').find(b => b[0] === 'tableau');
+// 2 points signales dans ce jeu : structure.coques, et la fusion chargeur+cable (1 ligne).
+check('section 7 : exactement 2 zones (pas 3, la fusion ne double pas)', tabSection7[2].length === 2);
+check('section 7 : le libelle fusionne est celui de la fiche, pas celui du questionnaire',
+  tabSection7[2].some(r => /^Chargeur et câble : présents, fonctionnels, non endommagés$/.test(r[0])));
+check('section 7 : « Nouveau dommage » et « Photo prise » coches (rien de deja connu au depart)',
+  tabSection7[2].every(r => r[3].case === true && r[4].case === true));
+
+const etatPropre = { reference: 'X', serie: 'Y', motorise: true, points: {}, conclusion: 'Matériel conforme — aucun nouveau dommage' };
+check('retour sans aucun defaut : section 7 absente',
+  !EDL.fiche(etatPropre).some(b => b[0] === 'bandeau' && b[1].startsWith('7.')));
+
+console.log('\n# section 8 (bareme) toujours presente, section 9 (retenue) seulement si due');
+const ficheP = EDL.fiche(etatPropre);
+const tabBaremeP = tranche(ficheP, '8.', '9.').find(b => b[0] === 'tableau');
+check('section 8 : toujours les 6 lignes du bareme, meme sur un retour propre', tabBaremeP[2].length === 6);
+check('section 9 absente sur un retour propre',
+  !ficheP.some(b => b[0] === 'bandeau' && b[1].startsWith('9.')));
+const tabFrais = tranche(flat, '9.', '10.').find(b => b[0] === 'tableau');
+check('section 9 presente et totalisee quand une retenue existe',
+  !!tabFrais && tabFrais[2].some(r => texteCase(r[0]).startsWith('TOTAL') && texteCase(r[1]) === '70 €'));
+
+console.log('\n# section 10 : conclusion cochee, doit matcher le champ Airtable au caractere pres');
+const tabConclusion = tranche(flat, '10.').find(b => b[0] === 'tableau');
+check('la case "Réserves" (2e option) est cochee, les deux autres non',
+  tabConclusion[2][0][0].case === false
+  && tabConclusion[2][1][0].case === true
+  && tabConclusion[2][2][0].case === false);
+
+console.log('\n# fiche() se rend en PDF et se relit');
+const docFiche = require('./pdf.js').pdf(flat, { titre: 'Fiche', marque: EDL.MARQUE_FICHE });
+check('le PDF de la fiche se genere', Buffer.isBuffer(docFiche) && docFiche.length > 2000);
+const brutFiche = docFiche.toString('latin1');
+check('le PDF contient des bandeaux colores en bleu de marque (remplissage)',
+  /0\.188 0\.486 0\.976 rg/.test(brutFiche));
+check('le PDF contient des cases a cocher tracees (rectangles)',
+  (brutFiche.match(/ re S\n/g) || []).length >= 20);
+const tmpFiche = path.join(require('os').tmpdir(), `exo-fiche-${process.pid}.pdf`);
+fs.writeFileSync(tmpFiche, docFiche);
+try {
+  const texteFiche = require('child_process').execFileSync(
+    'pdftotext', ['-enc', 'UTF-8', tmpFiche, '-'], { encoding: 'utf8' });
+  check('le titre de la fiche se relit', texteFiche.includes("Fiche d'état des lieux"));
+  check('la marque EXOBOOST et le titre de document sont dans l\'en-tete de page',
+    texteFiche.includes('EXOBOOST') && texteFiche.includes("FICHE D'ÉTAT DES LIEUX"));
+  check('le nom du client se relit', texteFiche.includes('Isabelle Yung Serac'));
+  check('la section 8 (bareme) se relit avec ses 6 montants',
+    ['60 €', '100 €', '180 €', '400 €', '10 €', '140 €'].every(m => texteFiche.includes(m)));
+  check('le total de retenue (70 €) se relit', texteFiche.includes('70 €'));
+  check('aucune mention de signature client dans le texte final',
+    !/reconnais/i.test(texteFiche));
+} catch (e) {
+  if (e.code === 'ENOENT') console.log('  SAUTE : pdftotext indisponible.');
+  else throw e;
+}
+fs.rmSync(tmpFiche, { force: true });
+
 console.log(`\n${ok} verifications OK.`);

@@ -220,10 +220,15 @@ async function rendreEtatDesLieux(id) {
   if (!rec) return null;
   const locId = (rec['Location'] || [])[0];
   const loc = locId ? await getRecord('LOCATIONS', locId) : null;
-  const donnees = EDL.depuisEnregistrement(rec, loc ? loc['Référence'] : null);
-  const blocs = EDL.blocs(donnees);
+  const client = (loc?.['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+  const machine = (loc?.['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
+  // `depart` (dernier retour valide du meme numero de serie, sur une AUTRE location) n'est
+  // pas encore recherche ici : la requete Airtable pour le trouver reste a ecrire. En son
+  // absence, fiche() affiche « - » dans la colonne DEPART au lieu du vrai rappel, ce qui est
+  // correct (voir depuisEnregistrement) mais incomplet.
+  const donnees = EDL.depuisEnregistrement(rec, { referenceLocation: loc?.['Référence'], location: loc, client, machine });
   const titre = `État des lieux ${donnees.sens} · ${donnees.reference || id}`;
-  return pdf(blocs, { titre });
+  return pdf(EDL.fiche(donnees), { titre, marque: EDL.MARQUE_FICHE });
 }
 
 app.get('/api/etat-des-lieux/:id/pdf', async (req, res) => {

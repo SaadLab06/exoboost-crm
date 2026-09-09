@@ -18,7 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { pdf, largeur, couper, litteral, LARGEUR, COL_CLE } = require('./pdf.js');
+const { pdf, largeur, couper, litteral, LARGEUR, COL_CLE, COL3_LABEL, COL3_VAL } = require('./pdf.js');
 
 let ok = 0;
 const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
@@ -113,6 +113,47 @@ for (const c of cles) {
 }
 check('la cle est en gras, la valeur en normal', valeurs.every(v => v.police === 'F1'));
 check('rien ne deborde de la page', positions.every(p => p.x >= 0 && p.x < 595 && p.y > 0 && p.y < 842));
+
+console.log('\n# cle3 (trois colonnes : point de controle / depart / retour)');
+/* La fiche etat des lieux confronte deux etats sur chaque ligne. Le piege reel, trouve en
+ * construisant la fiche : un libelle de point mesure souvent plus de 280pt a lui seul
+ * (« Structure / châssis : absence de fissure, déformation ou casse ») contre 230pt de
+ * colonne. Sans decouper le libelle LUI AUSSI, il deborde tel quel sur les colonnes de
+ * valeurs. */
+const long3 = 'Articulations et charnières : mouvement fluide, sans jeu anormal ni blocage';
+const doc3 = pdf([
+  ['titre', 'Test'],
+  ['cle3', long3, 'OK', 'OK'],
+  ['cle3', 'Court', 'OK', 'À signaler'],
+], { titre: 'Test' });
+const pos3 = [...doc3.toString('latin1').matchAll(
+  /BT \/(F\d) ([\d.]+) Tf 1 0 0 1 ([\d.]+) ([\d.]+) Tm \((.*?)\) Tj ET/g)]
+  .map(m => ({ police: m[1], taille: Number(m[2]), x: Number(m[3]), y: Number(m[4]), texte: m[5] }));
+check('le libelle long est coupe sur plusieurs lignes (pas un debordement)',
+  pos3.filter(p => p.x === 56).length > 2); // 56 = MARGE dans pdf.js, non exportee individuellement
+const ligneCourte = pos3.filter(p => p.x === 56 && p.texte === 'Court');
+check('« Court » a ses deux valeurs sur la meme ligne de base', ligneCourte.length === 1
+  && pos3.some(p => Math.abs(p.y - ligneCourte[0].y) < 0.01 && p.x === 56 + COL3_LABEL && p.texte === 'OK')
+  && pos3.some(p => Math.abs(p.y - ligneCourte[0].y) < 0.01 && p.x === 56 + COL3_LABEL + COL3_VAL));
+check('rien ne deborde de la page pour autant', pos3.every(p => p.x >= 0 && p.x < 595));
+const tmp3 = path.join(os.tmpdir(), `exo-cle3-${process.pid}.pdf`);
+fs.writeFileSync(tmp3, doc3);
+try {
+  const texte3 = execFileSync('pdftotext', ['-enc', 'UTF-8', tmp3, '-'], { encoding: 'utf8' });
+  /* Pas de recherche de sous-chaine contigue : sur trois colonnes, l'ordre de lecture de
+   * pdftotext en mode texte simple zigzague entre la fin d'une ligne de libelle coupee et
+   * la valeur assise a la meme hauteur (verifie : « OK » s'intercale entre les deux
+   * lignes du libelle). Deja prouve correct par coordonnees plus haut ; ici on verifie
+   * seulement qu'aucun MOT du libelle n'a disparu a la coupure. */
+  const mots = long3.split(/\s+/);
+  check('aucun mot du libelle coupe ne manque a la relecture',
+    mots.every(mot => texte3.includes(mot)));
+  check('« À signaler » se relit', texte3.includes('signaler'));
+} catch (e) {
+  if (e.code === 'ENOENT') console.log('  SAUTE : pdftotext indisponible.');
+  else throw e;
+}
+fs.rmSync(tmp3, { force: true });
 
 console.log('\n# pagination');
 const beaucoup = [];
