@@ -1431,6 +1431,9 @@ function openDrawer(locId) {
         if (!t) continue;
         await createRecord('COMMUNICATIONS', {
           'Titre': fillTemplate(t['Objet'] || t['Nom'] || '', loc),
+          // Le Titre est l'objet du mail, pas le nom du modele : sans ce champ l'envoi
+          // ne saurait pas quelles pieces jointes accompagnent ce message.
+          'Modèle': t['Nom'] || '',
           'Canal': 'Email', 'Statut': 'À envoyer', 'Date': new Date().toISOString(),
           'Contenu': fillTemplate(t['Texte'] || '', loc),
           'Location': [loc.id], 'Client': client ? [client.id] : [],
@@ -1468,6 +1471,9 @@ function openDrawer(locId) {
     try {
       const rec = await createRecord('COMMUNICATIONS', {
         'Titre': objet || `${t ? t['Nom'] : canal} - ${loc['Référence'] || ''}`,
+        // Vide si l'operateur a ecrit le texte a la main sans partir d'un modele : dans
+        // ce cas il n'y a pas de piece jointe attendue, et c'est la bonne reponse.
+        'Modèle': t ? (t['Nom'] || '') : '',
         'Canal': canal,
         'Statut': envoiDirect ? 'À envoyer' : statut,
         'Date': new Date().toISOString(),

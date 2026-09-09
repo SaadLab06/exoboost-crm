@@ -18,6 +18,72 @@
  * honnete de tester un envoyeur sans jamais risquer un envoi reel.
  */
 'use strict';
+const fs = require('fs');
+const path = require('path');
+
+/* Pieces jointes, par nom de modele.
+ *
+ * Gauthier, 08/09 : « les pieces jointes ne sont pas presentes dans les mails ». Elles
+ * ne l'ont jamais ete, sender.js ne savait pas joindre un fichier. Six modeles en
+ * annoncent dans leur champ Declencheur ; ces deux-la sont les seuls dont les fichiers
+ * existent aujourd'hui. Les autres (contrat, contrat signe, etat des lieux, facture)
+ * attendent des documents que le CRM doit produire lui-meme, ce qui est un autre
+ * chantier. Un modele absent de cette table part sans piece jointe, sans bruit : c'est
+ * le comportement d'avant, et c'est le bon defaut.
+ *
+ * La cle est le champ « Modèle » de COMMUNICATIONS, pas le Titre : voir
+ * add-champ-modele.js pour pourquoi le Titre ne peut pas servir de cle.
+ *
+ * Le second element est le nom vu par le client dans sa boite mail. Les fichiers sur
+ * disque portent des noms ASCII courts (accents et parentheses dans un nom de fichier
+ * se paient tot ou tard en shell et en Docker), le client, lui, voit un nom lisible.
+ *
+ * base64 et pas { url } : la variante URL fait telecharger le fichier par Brevo depuis
+ * notre VPS au moment de l'envoi. C'est une dependance reseau de plus a un instant ou
+ * l'on ne peut rien rattraper, sur une infrastructure qu'on sait deja capricieuse.
+ * Verifie le 09/09 : un PDF reel envoye en base64 arrive bien (statut delivered). */
+const PJ_DIR = path.join(__dirname, 'pj');
+const PIECES_JOINTES = {
+  'Email 3 - Exo arrivé + guides': [
+    ['guide-utilisation.pdf', "Guide d'utilisation Hypershell.pdf"],
+    ['guide-demarrage.pdf', 'Guide de demarrage Exoboost.pdf'],
+    ['guide-retour.pdf', 'Guide de retour Exoboost.pdf'],
+  ],
+  // « Plaquette retour » dans le modele. Le guide de retour EST la procedure de retour
+  // en 4 etapes ; a confirmer par Gauthier si un document distinct existe.
+  'Email 4 - Rappel': [
+    ['guide-retour.pdf', 'Guide de retour Exoboost.pdf'],
+  ],
+};
+
+// Brevo refuse une piece jointe de plus de 4 Mo et plafonne le mail entier a 20 Mo.
+// On coupe a 4 Mo par fichier : mieux vaut un mail sans la piece qu'un envoi rejete.
+const PJ_MAX_OCTETS = 4 * 1024 * 1024;
+
+/* Rend les pieces jointes d'un modele, au format attendu par Brevo.
+ * Ne leve jamais : un fichier manquant ou trop lourd est signale dans les logs et le
+ * mail part sans lui. Un guide absent ne doit pas empecher un client d'etre prevenu
+ * que son exosquelette est arrive. */
+function piecesJointes(nomModele) {
+  const liste = PIECES_JOINTES[nomModele || ''];
+  if (!liste) return [];
+  const jointes = [];
+  for (const [fichier, nomAffiche] of liste) {
+    let donnees;
+    try {
+      donnees = fs.readFileSync(path.join(PJ_DIR, fichier));
+    } catch {
+      console.warn(`PJ absente, ignoree : pj/${fichier} (modele « ${nomModele} »)`);
+      continue;
+    }
+    if (donnees.length > PJ_MAX_OCTETS) {
+      console.warn(`PJ trop lourde (${Math.round(donnees.length / 1024)} Ko > 4 Mo), ignoree : pj/${fichier}`);
+      continue;
+    }
+    jointes.push({ content: donnees.toString('base64'), name: nomAffiche });
+  }
+  return jointes;
+}
 
 /* Ce que chaque canal sait faire.
  *
@@ -162,6 +228,7 @@ const CANAUX = {
     configure: (env) => !!env.EMAIL_KEY,
     manque: 'EMAIL_KEY (cle API Brevo, commence par xkeysib-, creee sur https://app.brevo.com/settings/keys/api)',
     requete(env, msg) {
+      const pj = piecesJointes(msg.modele);
       return {
         url: 'https://api.brevo.com/v3/smtp/email',
         options: {
@@ -183,6 +250,8 @@ const CANAUX = {
             subject: msg.objet || msg.titre || 'Message ExoBoost',
             textContent: msg.texte,
             htmlContent: gabaritEmail(msg.texte, env),
+            // Omis quand il n'y en a pas : Brevo refuse un tableau attachment vide.
+            ...(pj.length ? { attachment: pj } : {}),
           }),
         },
       };
@@ -303,4 +372,4 @@ function etat(env) {
   return { actif, canaux, test };
 }
 
-module.exports = { envoyer, blocage, etat, destinataire, CANAUX };
+module.exports = { envoyer, blocage, etat, destinataire, CANAUX, piecesJointes, PIECES_JOINTES };

@@ -414,6 +414,9 @@ async function runRelances({ dry } = {}) {
     lignes.push({
       fields: {
         'Titre': d.titre,
+        // Le Titre porte le nom du modele en sous-chaine, pas exploitable comme cle.
+        // Ce champ, lui, l'est : c'est lui qui decide des pieces jointes a l'envoi.
+        'Modèle': modele['Nom'] || '',
         'Canal': modele['Canal'],
         'Statut': 'À envoyer',
         'Date': d.date,
@@ -475,7 +478,13 @@ app.post('/api/envoi/:id', async (req, res) => {
       return res.status(409).json({ error: `Le client n'a pas ${canal === 'Email' ? "d'email" : 'de téléphone'} renseigné.` });
     }
 
-    const msg = { canal, destinataire: adresse, texte: comm['Contenu'] || '', titre: comm['Titre'] || '' };
+    // `modele` decide des pieces jointes (sender.js, PIECES_JOINTES). Vide sur les
+    // messages mis en file avant l'ajout du champ, et sur ceux ecrits a la main :
+    // dans les deux cas rien n'est joint, ce qui est le comportement d'avant.
+    const msg = {
+      canal, destinataire: adresse,
+      texte: comm['Contenu'] || '', titre: comm['Titre'] || '', modele: comm['Modèle'] || '',
+    };
     const raison = blocage(msg, process.env);
     if (raison) return res.status(409).json({ error: raison, envoye: false });
 
