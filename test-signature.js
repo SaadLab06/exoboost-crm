@@ -114,7 +114,11 @@ const cleanup = [];
   check('Signature signee le est un horodatage exploitable', !!Date.parse(relu.fields['Signature signée le']));
   check('Signature IP enregistree', !!relu.fields['Signature IP']);
   check('Signature empreinte est un SHA-256 (64 caracteres hexa)', /^[0-9a-f]{64}$/.test(relu.fields['Signature empreinte'] || ''));
-  check('Contrat PDF pointe vers signature.html avec le bon id', (relu.fields['Contrat PDF'] || '').includes(`/signature.html?loc=${loc.id}`));
+  /* Depuis le 09/09 le champ porte le PDF lui-meme, plus la page de signature : celle-ci
+   * renvoyait le client vers un ecran de signature deja consommee, pas vers un document
+   * qu'il puisse garder. Le champ s'appelle « Contrat PDF », il contient un PDF. */
+  check('Contrat PDF pointe vers le PDF du contrat, pas vers la page de signature',
+    (relu.fields['Contrat PDF'] || '').includes(`/api/contrat/${loc.id}/pdf`));
 
   // L'empreinte doit correspondre a EXACTEMENT ce que varsSignature+remplirHtml produisent
   // pour cette location a cet instant : reproduit ici, doit matcher au caractere pres.

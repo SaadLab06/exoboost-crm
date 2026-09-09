@@ -10,7 +10,8 @@ const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
 const EDL = require('./public/etat-des-lieux.js');
-const { pdf } = require('./pdf.js');
+const Contrat = require('./contrat.js');
+const { pdf, LARGEUR } = require('./pdf.js');
 
 /* Pipeline de DEMONSTRATION. Demande de Gauthier le 02/09 : des dossiers fictifs a
  * chaque etape, avec leurs mails et SMS, pour relire le pipeline avant deploiement.
@@ -152,7 +153,11 @@ app.post('/api/signature/:id', async (req, res) => {
     // n'aurait aucune valeur probante (un client pourrait envoyer n'importe quoi).
     const gabarit = fs.readFileSync(path.join(__dirname, 'public', 'contrat-x-series-v13.html'), 'utf8');
     const empreinte = crypto.createHash('sha256').update(remplirHtml(gabarit, vars), 'utf8').digest('hex');
-    const lienContrat = `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`;
+    /* Le champ « Contrat PDF » porte desormais le PDF lui-meme et non plus un lien vers la
+     * page de signature. Le champ portait son propre nom a faux depuis le 04/09 : ce qui y
+     * etait range renvoyait le client vers un ecran de signature deja consommee, pas vers
+     * un document qu'il puisse garder. Meme id, meme modele de securite. */
+    const lienContrat = `${PUBLIC_BASE_URL}/api/contrat/${loc.id}/pdf`;
 
     await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('LOCATIONS')}/${loc.id}`, {
       method: 'PATCH',
@@ -169,6 +174,44 @@ app.post('/api/signature/:id', async (req, res) => {
     });
     cache.vider('LOCATIONS');
     res.json({ ok: true, dateSignature: maintenant });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+/* Le contrat en PDF, rempli pour ce dossier. PUBLIQUE, comme la page de signature et pour
+ * la meme raison : c'est le client (ou Airtable, ou Brevo) qui va le chercher, jamais un
+ * navigateur connecte au CRM. Meme modele de securite que le reste du systeme, l'id
+ * Airtable tient lieu de jeton.
+ *
+ * La date de signature n'est passee que si le contrat EST signe : sur un dossier non
+ * signe, le PDF sort avec un bloc signature vide, ce qui est l'etat reel du dossier. Le
+ * remplissage passe par la meme fonction que la signature (Rental.remplirHtml), donc ce
+ * PDF montre exactement ce que le client a lu et ce sur quoi porte l'empreinte SHA-256.
+ *
+ * Un gabarit dont toutes les variables ne sont pas remplies ne produit PAS de document :
+ * un contrat portant « {{nom_prenom_locataire}} » en clair serait un incident client. */
+app.get('/api/contrat/:id/pdf', async (req, res) => {
+  try {
+    const loc = await getRecord('LOCATIONS', req.params.id);
+    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
+    const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+    const machine = (loc['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
+    const signeLe = loc['Signature statut'] === 'Signé' ? loc['Signature signée le'] : null;
+    const vars = varsSignature(loc, client, machine, signeLe);
+
+    const gabarit = fs.readFileSync(path.join(__dirname, 'public', 'contrat-x-series-v13.html'), 'utf8');
+    const rempli = remplirHtml(gabarit, vars);
+    const manquantes = Contrat.variablesRestantes(rempli);
+    if (manquantes.length) {
+      return res.status(409).json({
+        error: `Contrat incomplet, ${manquantes.length} variable(s) non remplie(s) : ${manquantes.join(', ')}`,
+      });
+    }
+
+    const titre = `Contrat de location · ${loc['Référence'] || req.params.id}`;
+    const doc = pdf(Contrat.blocs(rempli, LARGEUR), { titre, marque: Contrat.MARQUE_CONTRAT });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="contrat-${req.params.id}.pdf"`);
+    res.send(doc);
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
