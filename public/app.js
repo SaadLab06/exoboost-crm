@@ -935,6 +935,7 @@ function fillTemplate(text, loc) {
   const machine = locMachine(loc);
   const t = TARIFS[loc['Modèle commandé']];
   const dispo = extensionsPossibles(loc);
+  const cautionVars = Rental.varsCaution(loc);
   const vars = {
     prenom: firstName(client) || '(prénom)',
     modele: machine ? machine['Modèle'] : (loc['Modèle commandé'] || '(modèle)'),
@@ -948,6 +949,14 @@ function fillTemplate(text, loc) {
      * texte des modeles (« Prix : {{loyer_total_ttc}} € »). */
     adresse_client: (client && client['Adresse']) || '(adresse client)',
     loyer_total_ttc: loc['Prix location'] ?? '(prix location)',
+    /* MAIL 8 et MAIL 9. La regle vit dans rental.js, partagee avec la mise en file :
+     * deux chemins ne doivent pas annoncer deux chiffres au meme client.
+     * « (retenue à valider) » n'est pas une valeur manquante ordinaire, c'est un refus :
+     * une retenue proposee mais pas encore validee ne part pas chez un client. Ecrit en
+     * toutes lettres pour que l'operateur voie ce qui bloque avant d'envoyer. */
+    montant_retenu: cautionVars.aValider ? '(retenue à valider)' : cautionVars.montant_retenu,
+    montant_restant: cautionVars.aValider ? '(retenue à valider)'
+      : (cautionVars.montant_restant ?? '(caution inconnue)'),
     // Tarifs de la grille validée. extensions_dispo ne liste que ce qui est réellement
     // vendable : si la machine est réservée ensuite, la variable le dit au lieu d'un prix.
     prix_rallonge: t ? eur(t.rallonge) : '(rallonge)',

@@ -5,7 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
-const { remplir, remplirHtml, dateFr, pointRelais, varsSignature } = require('./public/rental');
+const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution } = require('./public/rental');
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
@@ -394,6 +394,7 @@ async function runRelances({ dry } = {}) {
     const client = parId.get((loc['Client'] || [])[0]);
     const machine = parId.get((loc['Machine envoyée'] || [])[0]);
 
+    const cautionVars = varsCaution(loc);
     const vars = {
       prenom: client ? String(client['Prénom'] || client['Nom'] || '').split(' ')[0] : '',
       modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
@@ -408,6 +409,13 @@ async function runRelances({ dry } = {}) {
       // file. rental.js (varsSignature) rend deja le nombre nu, c'etait la divergence.
       loyer_total_ttc: loc['Prix location'] ?? '',
       lien_signature: `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`,
+      /* MAIL 8 et MAIL 9, meme regle que le composeur du volet (rental.js). Aucun des
+       * deux n'est mis en file automatiquement aujourd'hui, mais les deux chemins doivent
+       * dire la meme chose le jour ou l'un d'eux le sera : c'est a un client que ces
+       * chiffres s'adressent. Une retenue non validee rend '', donc remplir() laisse
+       * {{montant_retenu}} visible et le message ne peut pas passer pour complet. */
+      montant_retenu: cautionVars.aValider ? '' : cautionVars.montant_retenu,
+      montant_restant: cautionVars.aValider ? '' : (cautionVars.montant_restant ?? ''),
       ...d.variables,
     };
 

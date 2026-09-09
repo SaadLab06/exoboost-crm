@@ -608,6 +608,50 @@
     };
   }
 
+  /* Les deux montants de MAIL 8 (cloture) et MAIL 9 (retenue) : {{montant_retenu}} et
+   * {{montant_restant}}. Ici et pas dans app.js, parce que le composeur du volet et la
+   * mise en file du serveur doivent annoncer le MEME chiffre a un client.
+   *
+   * La regle n'est pas inventee, elle est deja ecrite dans la base : le champ « Montant
+   * retenue proposé » porte « Calcule depuis le bareme. Jamais envoye au client tel
+   * quel », et « Retenue validée le » porte « debloque l envoi de la facture ». La
+   * chronologie de l'etape 12 dit la meme chose : retenue calculee, puis validee par
+   * Lukasz, puis MAIL 9. Les deux mails parlent donc du montant VALIDE.
+   *
+   * D'ou le refus au milieu : une retenue proposee mais pas encore validee rend null.
+   * Rendre 0 dirait au client qu'on ne retient rien, et annoncer la proposition
+   * contredirait la regle du champ. Les deux erreurs portent sur de l'argent et se
+   * decouvriraient apres l'envoi. L'appelant affiche un repere visible, l'operateur voit
+   * qu'il manque une validation.
+   *
+   * Sans unite : les modeles portent deja le « € » (« {{montant_retenu}} € »). L'ajouter
+   * ici redonnerait le « 462 € € » deja corrige une fois sur loyer_total_ttc. */
+  function varsCaution(loc) {
+    const nb = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+    const valide = nb(loc['Montant retenue validé']);
+    const propose = nb(loc['Montant retenue proposé']);
+    const caution = nb(loc['Caution']);
+
+    if (valide === null && propose !== null && propose > 0) {
+      return { montant_retenu: null, montant_restant: null, aValider: true };
+    }
+    const retenu = valide !== null ? valide : 0;
+    /* Calcule depuis la caution, et surtout PAS depuis « Montant remboursé ».
+     *
+     * Ce champ semble etre la bonne source (c'est ce que le client a recu) et ne l'est
+     * pas : il porte le virement ENTIER, caution comprise mais pas seulement. Verifie sur
+     * la base reelle, dossier 1009 - Arnaud, caution de 300 et « Montant remboursé » a
+     * 360, ses Notes expliquant « Go envoye au lieu du Pro commande : 60 EUR rembourses
+     * en plus de la caution ». Le mail aurait annonce « Montant restitué : 360 € » juste
+     * sous « Montant retenu sur votre caution », donc 60 € de caution qui n'ont jamais
+     * existe.
+     *
+     * La phrase du mail parle de la caution : la reponse se calcule sur la caution. */
+    const restant = caution === null ? null
+      : Math.max(0, Math.round((caution - retenu) * 100) / 100);
+    return { montant_retenu: retenu, montant_restant: restant, aValider: false };
+  }
+
   /* Le plafond. La caution borne ce qui peut etre recupere SANS action du client.
    * Au-dela, le lien de paiement est la seule route, et si le client ne clique pas, il n'y
    * a aucun recours automatique. C'est la limite reelle du montage, elle doit etre affichee
@@ -812,7 +856,7 @@
     fenetreLoc, machineOccupee, machineProposee,
     shiftYmd, shiftOuvres, pointRelais, rallonges, finEffective, joursRetard, loyerFinal, encoreDehors,
     remplir, remplirHtml, dateFr, signatureEtat, varsSignature, auMoment, PAIEMENTS_VALIDES, estPaye,
-    montantDu, plafond, planRecuperation,
+    montantDu, plafond, planRecuperation, varsCaution,
     chronologie, derniereAction, enAttente,
   };
 }));

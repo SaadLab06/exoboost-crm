@@ -103,16 +103,15 @@ for (const m of modeles) {
 check(`${auto} modeles automatiques verifies`, auto >= 8);
 
 console.log('\n# chemin MANUEL : les manques sont connus, pas nouveaux');
-/* Etat au 09/09. Ces variables n'existent nulle part dans le code : elles decrivent une
- * retenue sur caution, et la retenue est produite par l'etat des lieux retour, qui n'est
- * pas encore construit (table ETATS DES LIEUX, champs « Retenue proposée / validée »).
- * MAIL 8 en porte deux depuis le changement demande par Gauthier le 09/09.
- * A brancher en meme temps que le generateur d'etat des lieux, PAS avant : inventer un
- * montant serait pire que de laisser le trou visible. */
-const MANQUES_CONNUS = {
-  'Email 8 - Caution remboursée': ['montant_restant', 'montant_retenu'],
-  'Email 9 - Retenu sur caution': ['montant_restant', 'montant_retenu'],
-};
+/* Vide, et c'est le but. {{montant_retenu}} et {{montant_restant}} y ont figure quelques
+ * heures le 09/09 : je les croyais dependants de l'etat des lieux, donc repousses. C'etait
+ * faux, LOCATIONS portait deja « Montant retenue proposé », « Montant retenue validé »,
+ * « Caution » et « Montant remboursé ». Seul le cablage manquait, il est fait
+ * (varsCaution dans rental.js, verifie par test-caution-vars.js).
+ *
+ * Cette table reste la pour la prochaine fois. Y ajouter une ligne doit couter une
+ * justification ecrite, pas un haussement d'epaules. */
+const MANQUES_CONNUS = {};
 /* Troisieme chemin, ni automatique ni compose depuis une location : la relance
  * d'abandon. Email 0 et SMS 0 ne partent pas d'un dossier, ils partent d'une ligne
  * ABANDONS, et leurs variables sont les colonnes de cette table (voir la route
