@@ -6,6 +6,9 @@
  * seule definition pour les deux, c'est tout l'interet du fichier. */
 const Rental = typeof require === 'function' ? require('./rental.js') : self.Rental;
 const { STEPS, CLOSED, ALERT_STEPS, TARIFS, shiftYmd } = Rental;
+/* Meme montage pour les questionnaires d'etat des lieux : la chronologie les affiche,
+ * le serveur les rendra en PDF, et les deux doivent lire la meme liste de points. */
+const EDL = typeof require === 'function' ? require('./etat-des-lieux.js') : self.EtatDesLieux;
 /* Colonnes que l'outil de test sait atteindre depuis une location. « 0. Relance abandon »
  * en est exclue : elle vit dans la table ABANDONS, aucune location ne s'y range. */
 const COLONNES_TEST = Rental.ETAPES_V15.map(([nom]) => nom).filter(n => n !== '0. Relance abandon');
@@ -489,10 +492,11 @@ function lignes15(loc, step) {
       /* Libelle « Carton prêt » seul, pas « · questionnaire 9 étapes » : Gauthier, 02/09
        * 16:32, « tu peux enlever Questionnaire 9 étapes, ça laissera la place à
        * l'horodatage c'est plus important ». Les 9 points restent dans le detail. */
+      /* Les 9 points viennent de etat-des-lieux.js depuis le 09/09 : ils etaient en dur
+       * ici, et la future saisie de l'etat des lieux aller les aurait recopies une
+       * seconde fois. Une seule liste, affichee ici et rendue en PDF ailleurs. */
       add(ligne15('fut', 'Carton prêt', '',
-        ['Batterie chargée à 100 %', 'Appareil fonctionnel (voyant bleu fixe)', 'Exosquelette dans le carton',
-         'Chargeur + câble ajoutés', 'État des lieux papier ajouté', 'Étiquette retour prépayée dans le carton',
-         'Carton fermé', "Étiquette d'envoi collée", 'Photo du carton fermé, étiquette lisible'].map(s => '· ' + s).join('\n')));
+        EDL.ALLER.sections[0].points.map(p => '· ' + p.libelle).join('\n')));
       add(ligne15('fut', 'Lumecav notifié : envoi'));
       break;
     case '5. Livraison':
