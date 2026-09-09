@@ -44,7 +44,7 @@ scp -q server.js shopify-sync.js sender.js cache.js demo-pipeline.js pdf.js Dock
 scp -q public/app.js public/rental.js public/scheduler.js public/index.html \
        public/login.html public/styles.css public/logo.png \
        public/signature.html public/signature.js public/contrat-x-series-v13.html \
-       public/etat-des-lieux.js \
+       public/etat-des-lieux.js public/edl-form.js \
        exoboost:/opt/exoboost-crm/public/
 
 # Les guides joints aux mails. Le Dockerfile fait « COPY pj ./pj » : sans ce dossier sur

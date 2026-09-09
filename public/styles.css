@@ -496,3 +496,52 @@ button, input, select, textarea { font-family: inherit; }
 /* Board pipeline : defilement au glisser, sans fleches (retour Saad 27/08). */
 .kanban { cursor: grab; user-select: none; }
 .kanban:active { cursor: grabbing; }
+
+/* ---- Saisie de l'etat des lieux (edl-form.js) ----
+   Plein ecran plutot qu'un panneau lateral : la saisie est sequentielle, une section a la
+   fois, et l'operateur a les mains prises par l'exosquelette qu'il controle. Tout ce qui
+   n'est pas la section en cours est une occasion de se tromper de ligne. */
+.edl-backdrop { position: fixed; inset: 0; background: rgba(13,13,13,.45); z-index: 60; }
+.edl {
+  position: fixed; inset: 3vh 50% auto auto; transform: translateX(50%);
+  width: min(880px, 94vw); max-height: 94vh; z-index: 61;
+  display: flex; flex-direction: column;
+  background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+}
+.edl-head {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px; border-bottom: 1px solid var(--line);
+}
+.edl-head > div:first-child { display: flex; flex-direction: column; }
+.edl-sub { color: var(--grey-400); font-size: 13px; }
+.edl-etape { margin-left: auto; color: var(--grey-600); font-size: 13px; }
+.edl-body { overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.edl-card { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; }
+.edl-card h3 { margin: 0 0 12px; font-size: 16px; }
+.edl-note { color: var(--grey-600); font-size: 13px; margin: 10px 0 0; }
+.edl-foot {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 18px; border-top: 1px solid var(--line);
+}
+.edl-msg { flex: 1; font-size: 13px; color: var(--warn-ink); }
+
+.edl-point { padding: 10px 0; border-bottom: 1px solid var(--grey-100); }
+.edl-point:last-of-type { border-bottom: 0; }
+.edl-point.sig { background: var(--danger-bg); margin: 0 -16px; padding: 10px 16px; border-radius: var(--radius-sm); }
+.edl-point-haut { display: flex; align-items: center; gap: 14px; }
+.edl-point-lib { flex: 1; }
+.edl-etats { display: flex; gap: 6px; flex-shrink: 0; }
+.edl-etat {
+  border: 1px solid var(--grey-200); background: var(--white); color: var(--grey-600);
+  border-radius: var(--radius-sm); padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.edl-etat.on { background: var(--ok-bg); border-color: var(--ok); color: var(--ok-ink); font-weight: 600; }
+.edl-etat.rouge.on { background: var(--danger-bg); border-color: var(--danger); color: var(--danger-ink); }
+.edl-signale { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.edl-req { color: var(--danger-ink); font-size: 12px; }
+.edl-choix { display: flex; gap: 16px; flex-wrap: wrap; }
+.edl-choix.col { flex-direction: column; gap: 8px; }
+.edl-question { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.edl-question-lib { font-weight: 600; margin-bottom: 8px; }
+.edl-sinon { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.edl-total { margin: 12px 0; padding: 10px 12px; background: var(--blue-light); border-radius: var(--radius-sm); }

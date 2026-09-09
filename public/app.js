@@ -101,6 +101,39 @@ async function patchRecord(table, id, fields) {
   return rec;
 }
 
+/* ---- Etat des lieux : ouverture de la saisie (public/edl-form.js) ----
+ * La fiche la plus recente du bon sens, s'il y en a une. Un « Validé » ne se reprend pas :
+ * il fait deja reference pour le prochain controle du meme numero de serie, le rouvrir en
+ * brouillon le retirerait de cette reference sans que personne ne le voie. */
+function edlDe(loc, sens) {
+  return (DB.EDL || [])
+    .filter(e => (e['Location'] || []).includes(loc.id) && e['Sens'] === sens)
+    .sort((a, b) => new Date(b['Date du contrôle'] || 0) - new Date(a['Date du contrôle'] || 0))[0] || null;
+}
+
+function libelleEdl(loc, sens, libelleNeuf) {
+  const rec = edlDe(loc, sens);
+  if (!rec) return libelleNeuf;
+  return rec['Statut'] === 'Validé' ? `${libelleNeuf} (refaire)` : `${libelleNeuf} (reprendre)`;
+}
+
+function ouvrirEdl(loc, sens) {
+  const machine = byId('FLOTTE', (loc['Machine envoyée'] || [])[0]);
+  const existant = edlDe(loc, sens === 'aller' ? 'Aller' : 'Retour');
+  EdlForm.ouvrir({
+    loc,
+    machine,
+    sens,
+    api,
+    // Un brouillon se reprend la ou il s'est arrete ; un controle deja valide repart a neuf.
+    dejaEnCours: existant && existant['Statut'] !== 'Validé' ? existant : null,
+    /* load() sans `fresh` : les ecritures du formulaire sont passees par le serveur, qui a
+     * mis son cache a jour au passage. Relire Airtable ici couterait des appels de quota
+     * pour des donnees qu'on vient nous-memes d'ecrire. */
+    onFini: () => load(),
+  });
+}
+
 async function createRecord(table, fields) {
   const rec = await api(`/api/records/${table}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1202,6 +1235,8 @@ function openDrawer(locId) {
         ${['5. En location', '6. Rappel J-24h envoyé'].includes(loc['Étape']) ? `<button class="btn" id="btn-depot">Confirmer le dépôt retour</button>` : ''}
         ${loc['Étape'] === '7. Retour déposé' ? `<button class="btn" id="btn-recu">Retour reçu à Lumecav</button>` : ''}
         ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-cloturer">Clôturer, bon état</button>` : ''}
+        ${loc['Étape'] === '3. Préparation' ? `<button class="btn" id="btn-edl-aller">${esc(libelleEdl(loc, 'Aller', 'Préparation du carton'))}</button>` : ''}
+        ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-edl-retour">${esc(libelleEdl(loc, 'Retour', 'État des lieux retour'))}</button>` : ''}
       </div>
       <section>
         <h3>Autre canal <span class="h3-note mut">WhatsApp, appel</span></h3>
@@ -1427,6 +1462,11 @@ function openDrawer(locId) {
       renderAll(); openDrawer(loc.id);
     } catch (e) { btnExp.disabled = false; toast(`Erreur : ${e.message}`); }
   });
+
+  const btnEdlAller = $('#btn-edl-aller');
+  if (btnEdlAller) btnEdlAller.addEventListener('click', () => ouvrirEdl(loc, 'aller'));
+  const btnEdlRetour = $('#btn-edl-retour');
+  if (btnEdlRetour) btnEdlRetour.addEventListener('click', () => ouvrirEdl(loc, 'retour'));
 
   const btnClo = $('#btn-cloturer');
   if (btnClo) btnClo.addEventListener('click', async () => {

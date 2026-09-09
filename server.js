@@ -41,6 +41,11 @@ const TABLES = {
   CONTROLES: 'CONTROLES ENTRETIENS',
   MODELES: 'MODELES MESSAGES',
   ABANDONS: 'ABANDONS',
+  // Depuis le 09/09 : la saisie de l'etat des lieux (public/edl-form.js) ecrit dans cette
+  // table par les routes generiques /api/records/EDL. La mettre ici la fait aussi entrer
+  // dans /api/bootstrap, ce qui donne au CRM l'etat (brouillon / valide) de chaque dossier
+  // sans requete supplementaire.
+  EDL: 'ETATS DES LIEUX',
 };
 
 /* ---- Session par cookie signe (page de connexion, plus de popup navigateur) ----
@@ -245,7 +250,13 @@ async function rendreEtatDesLieux(id) {
   const depart = await dernierDepart(rec['N° de série'] || machine?.['N° série'], locId);
   const donnees = EDL.depuisEnregistrement(rec, { referenceLocation: loc?.['Référence'], location: loc, client, machine, depart });
   const titre = `État des lieux ${donnees.sens} · ${donnees.reference || id}`;
-  return pdf(EDL.fiche(donnees), { titre, marque: EDL.MARQUE_FICHE });
+  /* fiche() rend le formulaire papier de Gauthier, qui est un document de RETOUR : ses
+   * onze sections parlent de comparaison depart/retour, de bareme et de retenue. Un
+   * « Aller » (la preparation du carton, neuf points d'emballage) n'a rien a y faire et
+   * sortirait une fiche vide aux trois quarts. blocs() est le rendu generique qui, lui,
+   * suit le questionnaire reellement rempli. */
+  const rendu = donnees.sens === 'aller' ? EDL.blocs(donnees) : EDL.fiche(donnees);
+  return pdf(rendu, { titre, marque: EDL.MARQUE_FICHE });
 }
 
 app.get('/api/etat-des-lieux/:id/pdf', async (req, res) => {

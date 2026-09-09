@@ -78,8 +78,12 @@ const post = (p, body, headers) => fetch(BASE + p, {
 
   r = await get('/api/bootstrap', auth);
   const data = await r.json();
-  check('/api/bootstrap avec session renvoie les 7 tables',
-    r.status === 200 && Object.keys(data).length === 7);
+  /* Les cles nommees plutot qu'un compte : un « 7 » ne dit pas laquelle manque le jour ou
+   * une table disparait du bootstrap, et il faut le corriger a chaque table ajoutee sans
+   * rien verifier de plus. EDL est arrivee le 09/09 avec la saisie de l'etat des lieux. */
+  const ATTENDUES = ['FLOTTE', 'CLIENTS', 'LOCATIONS', 'COMMUNICATIONS', 'CONTROLES', 'MODELES', 'ABANDONS', 'EDL'];
+  check('/api/bootstrap avec session renvoie toutes les tables du CRM',
+    r.status === 200 && ATTENDUES.every(k => Array.isArray(data[k])));
 
   r = await get('/', { Cache: 'x' });
   check('index.html porte Cache-Control no-cache',
