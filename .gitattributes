@@ -1,0 +1,11 @@
+# Git devine « texte ou binaire » au contenu, et il se trompe sur les PDF surtout
+# textuels : en committant pj/guide-retour.pdf (3,6 Ko, presque que du texte) il a
+# annonce « LF will be replaced by CRLF ». Une conversion de fins de ligne dans un PDF
+# le casse, et le fichier part en piece jointe chez un client. Le blob commite etait
+# encore bon, mais un clone neuf ou un checkout avec core.autocrlf l'aurait abime,
+# silencieusement : rien ne verifie qu'un PDF s'ouvre encore avant de l'envoyer.
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.png   binary
+*.jpg   binary
