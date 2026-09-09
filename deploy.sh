@@ -42,6 +42,12 @@ scp -q public/app.js public/rental.js public/scheduler.js public/index.html \
        public/signature.html public/signature.js public/contrat-x-series-v13.html \
        exoboost:/opt/exoboost-crm/public/
 
+# Les guides joints aux mails. Le Dockerfile fait « COPY pj ./pj » : sans ce dossier sur
+# le VPS le build echoue net, ce qui est le bon comportement. Sans le COPY il aurait
+# reussi et les mails seraient partis sans piece jointe, en silence.
+ssh exoboost "mkdir -p /opt/exoboost-crm/pj"
+scp -q pj/*.pdf exoboost:/opt/exoboost-crm/pj/
+
 # Garde-fou : tout ce que server.js require localement doit exister sur le VPS.
 echo "2b/4 verification des dependances locales de server.js"
 for f in $(grep -oE "require\('\./[^']+'\)" server.js | sed -E "s/require\('\.\/([^']+)'\)/\1/"); do
