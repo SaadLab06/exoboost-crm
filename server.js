@@ -9,6 +9,8 @@ const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution } 
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
+const EDL = require('./public/etat-des-lieux.js');
+const { pdf } = require('./pdf.js');
 
 /* Pipeline de DEMONSTRATION. Demande de Gauthier le 02/09 : des dossiers fictifs a
  * chaque etape, avec leurs mails et SMS, pour relire le pipeline avant deploiement.
@@ -192,6 +194,45 @@ app.post('/api/abandon', async (req, res) => {
     });
     cache.vider('ABANDONS');
     res.json({ ok: true, id: rec.id });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+/* Etat des lieux : le PDF, servi AVANT le garde de session.
+ *
+ * Table ETATS DES LIEUX creee le 09/09 (create-etats-des-lieux-table.js), pas encore dans
+ * TABLES : rien n'ecrit dedans aujourd'hui, aucune saisie n'existe cote navigateur.
+ * getRecord() en lecture directe, meme choix que /api/signature-data/:id juste au-dessus :
+ * une seule fiche a la fois, inutile de faire entrer toute la table dans le cache de
+ * bootstrap pour ca.
+ *
+ * Cette route DOIT rester publique, pour une raison differente des routes de signature :
+ * ce n'est pas un client qui la lit depuis son navigateur, c'est AIRTABLE LUI-MEME qui va
+ * la chercher quand POST /api/etat-des-lieux/:id/generer-pdf (plus bas, celui-la derriere
+ * le garde) lui demande de remplir le champ PDF. Un champ multipleAttachments ne se
+ * remplit pas par upload direct, seulement par une URL qu'Airtable va recuperer lui-meme ;
+ * derriere une session, cette recuperation echouerait en silence (champ PDF vide, aucune
+ * erreur visible depuis le CRM).
+ *
+ * Securite : meme modele documente juste au-dessus pour la signature — l'id Airtable
+ * n'est pas devinable en pratique, « simplest possible » est la regle du systeme. */
+async function rendreEtatDesLieux(id) {
+  const rec = await getRecord('ETATS DES LIEUX', id);
+  if (!rec) return null;
+  const locId = (rec['Location'] || [])[0];
+  const loc = locId ? await getRecord('LOCATIONS', locId) : null;
+  const donnees = EDL.depuisEnregistrement(rec, loc ? loc['Référence'] : null);
+  const blocs = EDL.blocs(donnees);
+  const titre = `État des lieux ${donnees.sens} · ${donnees.reference || id}`;
+  return pdf(blocs, { titre });
+}
+
+app.get('/api/etat-des-lieux/:id/pdf', async (req, res) => {
+  try {
+    const doc = await rendreEtatDesLieux(req.params.id);
+    if (!doc) return res.status(404).json({ error: 'État des lieux introuvable.' });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="etat-des-lieux-${req.params.id}.pdf"`);
+    res.send(doc);
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
@@ -456,6 +497,31 @@ if (Number(process.env.RELANCES_INTERVAL_MIN) > 0) {
     Number(process.env.RELANCES_INTERVAL_MIN) * 60000);
   console.log(`Relances : toutes les ${process.env.RELANCES_INTERVAL_MIN} min, mise en file uniquement.`);
 }
+
+/* ---- Etat des lieux : demande de generation, cote CRM (authentifie) ----
+ * Le rendu lui-meme (rendreEtatDesLieux, GET /api/etat-des-lieux/:id/pdf) vit plus haut
+ * dans ce fichier, AVANT le garde de session : c'est Airtable, pas un navigateur connecte,
+ * qui va chercher ce fichier des que cette route le lui demande. Cette route-ci, elle,
+ * reste derriere le garde : c'est une action operateur qui consomme un appel Airtable. */
+app.post('/api/etat-des-lieux/:id/generer-pdf', async (req, res) => {
+  try {
+    const rec = await getRecord('ETATS DES LIEUX', req.params.id);
+    if (!rec) return res.status(404).json({ error: 'État des lieux introuvable.' });
+    // Verifie AVANT de demander a Airtable de venir chercher le fichier : un rendu casse
+    // doit rester un 500 lisible ici, pas un champ PDF vide sans explication la-bas.
+    await rendreEtatDesLieux(req.params.id);
+
+    const url = `${PUBLIC_BASE_URL}/api/etat-des-lieux/${req.params.id}/pdf`;
+    const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('ETATS DES LIEUX')}/${req.params.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        fields: { PDF: [{ url, filename: `etat-des-lieux-${req.params.id}.pdf` }] },
+        typecast: true,
+      }),
+    });
+    res.json({ id: body.id, pdf: body.fields['PDF'] || null });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
 
 /* ---- Envoi reel d'un message de la file ----
  * Le moteur ci-dessus met en file. CET endpoint est le seul chemin par lequel un message

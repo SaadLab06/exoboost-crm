@@ -496,7 +496,7 @@ function lignes15(loc, step) {
        * ici, et la future saisie de l'etat des lieux aller les aurait recopies une
        * seconde fois. Une seule liste, affichee ici et rendue en PDF ailleurs. */
       add(ligne15('fut', 'Carton prêt', '',
-        EDL.ALLER.sections[0].points.map(p => '· ' + p.libelle).join('\n')));
+        EDL.PREPARATION.sections[0].points.map(p => '· ' + p.libelle).join('\n')));
       add(ligne15('fut', 'Lumecav notifié : envoi'));
       break;
     case '5. Livraison':

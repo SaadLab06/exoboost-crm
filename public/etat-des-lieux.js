@@ -27,19 +27,43 @@
   const OK = 'ok';
   const ATTENTE = 'attente';
 
-  /* ---- Etat des lieux ALLER (etape 4, preparation du carton) ----
+  /* L'etape Commentaire, ajoutee le 09/09 (Gauthier, puis retour de Lukasz : « à faire »).
    *
-   * Ces neuf points existaient en dur dans la chronologie de public/app.js, en simple
-   * texte d'affichage. Ils vivent ici pour que la future saisie et le PDF partent de la
-   * meme liste que la chronologie.
+   * Elle resout une contradiction entre les deux documents. Le questionnaire du 30/08 dit
+   * « Aucun commentaire ou texte n'est demandé », la fiche papier porte une colonne
+   * « Observations » sur chaque section. Gauthier a tranche : « la consigne était
+   * d'alléger le questionnaire au maximum et de ne pas mettre de champs à remplir, mais le
+   * doc en dispose ».
+   *
+   * La sortie est un compromis exact : le commentaire n'apparait QUE sur un point passe a
+   * « À signaler », juste apres la photo obligatoire, et il n'est jamais obligatoire. Le
+   * questionnaire reste donc aussi leger qu'avant pour un retour sans defaut, ou aucun
+   * commentaire n'est demande nulle part. Quand il est rempli, il alimente la case
+   * « Observations » du point concerne dans la fiche. */
+  const COMMENTAIRE = { libelle: 'Un commentaire ?', obligatoire: false };
+
+  /* ---- Preparation du carton (etape 4) ----
+   *
+   * CE N'EST PAS UN ETAT DES LIEUX. C'est la liste d'emballage de Lumecav, et le nom
+   * compte : jusqu'au 09/09 ce bloc s'appelait « État des lieux aller », ce qui laissait
+   * croire que la colonne « AU DÉPART » de la fiche papier se remplissait ici.
+   *
+   * Deux sources concordantes le disent. Gauthier, 09/09 : « les 9 points c'est une liste
+   * pour l'emballage, ils n'ont pas d'incidence dans l'état des lieux. Il s'agit de la TO
+   * DO de lumecav ». Et le document V15 (etape 4) l'appelle « questionnaire Préparation du
+   * carton », a cote et distinct de « l'etat de reference de l'exosquelette », lui repris
+   * du dernier etat des lieux RETOUR valide du meme numero de serie.
+   *
+   * La colonne « AU DÉPART » de la fiche ne se saisit donc JAMAIS : elle est recopiee du
+   * retour precedent. Rien a construire ici pour elle.
    *
    * Note sur le 5e point : « État des lieux papier ajouté » decrit le process ACTUEL,
    * qui glisse la fiche papier Fiche_Etat_Lieux_Exoboost_V11.pdf dans le carton. Le jour
    * ou l'etat des lieux numerique le remplace, ce libelle change de sens. Il n'est pas
    * modifie ici de notre propre chef : c'est une decision de Lukas, pas une correction. */
-  const ALLER = {
-    id: 'aller',
-    titre: 'État des lieux aller · préparation du carton',
+  const PREPARATION = {
+    id: 'preparation',
+    titre: 'Préparation du carton',
     sections: [{
       id: 'carton',
       titre: 'Carton à préparer',
@@ -267,7 +291,7 @@
   const LIBELLE_ETAT = { ok: 'OK', signale: 'À signaler', attente: 'À valider' };
 
   function blocs(etat, questionnaire) {
-    const q = questionnaire || (etat.sens === 'aller' ? ALLER : RETOUR);
+    const q = questionnaire || (etat.sens === 'aller' ? PREPARATION : RETOUR);
     const ctx = { motorise: etat.motorise !== false, sens: etat.sens || 'retour' };
     const out = [['titre', q.titre]];
 
@@ -285,12 +309,14 @@
         // Le libelle du point est la VALEUR, pas la cle : c'est l'etat (« À signaler »)
         // qui doit sauter aux yeux quand on parcourt le document.
         //
-        // Precision et photo ne sortent que sur un point SIGNALE. Un operateur qui coche
-        // « Manquant » puis se ravise et repasse le point a OK laisserait sinon un
-        // « Manquant » dans un document qui peut servir a retenir une caution.
+        // Precision, commentaire et photo ne sortent que sur un point SIGNALE. Un
+        // operateur qui coche « Manquant » puis se ravise et repasse le point a OK
+        // laisserait sinon un « Manquant » dans un document qui peut servir a retenir
+        // une caution.
         const signale = valeur === 'signale';
         const suite = [p.libelle,
           signale ? etat.precisions?.[cle] : '',
+          signale ? etat.commentaires?.[cle] : '',
           signale && etat.photos?.[cle] ? `Photo : ${etat.photos[cle]}` : '',
         ].filter(Boolean).join('\n');
         out.push(['cle', LIBELLE_ETAT[valeur] || String(valeur), suite]);
@@ -302,13 +328,40 @@
         const raisons = etat.reponses?.[`${s.question.id}_raisons`] || [];
         out.push(['cle', s.question.libelle, raisons.length ? `${rep} : ${raisons.join(', ')}` : rep]);
       }
-      for (const vue of s.photos || []) out.push(['cle', vue, etat.photos?.[vue] || 'photo manquante']);
+      /* Les 11 photos generales ne figurent PAS dans le document. Gauthier, 09/09 : « Les
+       * photos n'ont pas besoin d'être incluses dans le cas d'un retour ok. On peut
+       * inclure en annexe les photos prises dans le "à signaler" ». Elles restent prises
+       * et conservees, c'est leur role : devenir la reference du prochain etat des lieux
+       * du meme numero de serie. Elles n'ont juste rien a faire dans une fiche qu'un
+       * client peut recevoir. Le document dit combien ont ete prises, pas leur liste. */
+      if (s.photos) {
+        const prises = s.photos.filter(v => etat.photos?.[v]).length;
+        out.push(['cle', 'Photos de référence', `${prises} / ${s.photos.length} prises`]);
+      }
       if (etat.horodatages?.[s.id]) out.push(['cle', 'Validé le', etat.horodatages[s.id]]);
     }
 
     if (q.conclusion) {
       out.push(['section', q.conclusion.libelle]);
       out.push(['ligne', etat.conclusion || '(non renseignée)']);
+    }
+
+    /* Annexe photos : uniquement les points « À signaler ». Sur un retour sans defaut il
+     * n'y en a aucun, la section n'apparait pas, et c'est exactement la demande de
+     * Gauthier. Regroupees ici plutot que laissees seulement sous leur point : ce sont
+     * elles qui justifient une retenue, celui qui relit la fiche doit les trouver
+     * ensemble sans reparcourir huit sections. */
+    const annexe = [];
+    for (const s of sections(q, ctx)) {
+      for (const p of s.points || []) {
+        const cle = `${s.id}.${p.id}`;
+        if ((etat.points?.[cle] || p.defaut) !== 'signale') continue;
+        if (etat.photos?.[cle]) annexe.push([p.libelle, etat.photos[cle]]);
+      }
+    }
+    if (annexe.length) {
+      out.push(['section', 'Annexe photos · points signalés']);
+      for (const [libelle, url] of annexe) out.push(['cle', libelle, url]);
     }
     // La retenue n'apparait que si elle existe : une section « Retenue : 0 € » sur un
     // retour sans dommage inquiete un client pour rien.
@@ -318,10 +371,58 @@
         const b = BAREME.find(x => x.id === id);
         if (b) out.push(['cle', `${b.montant} €`, b.libelle]);
       }
-      out.push(['cle', 'Total proposé', `${etat.retenue.total} €`]);
+      out.push(['cle', etat.retenue.libelle || 'Total proposé', `${etat.retenue.total} €`]);
     }
     return out;
   }
 
-  return { ALLER, RETOUR, BAREME, sections, points, blocs, LIBELLE_ETAT, OK, ATTENTE };
+  /* Traduit un enregistrement Airtable de la table ETATS DES LIEUX vers l'objet que
+   * blocs() attend. Existe pour une seule raison : le detail point par point vit dans le
+   * champ « Réponses » (JSON), mais les colonnes filtrables de la table (voir
+   * create-etats-des-lieux-table.js) restent la source AUTORITAIRE pour tout ce qui doit
+   * pouvoir se chercher ou se comparer — la reference, le numero de serie, la conclusion,
+   * la retenue. Si les deux se contredisent un jour (bug d'ecriture, ligne modifiee a la
+   * main dans Airtable), les colonnes gagnent : c'est sur elles que se fait la reprise de
+   * l'etat precedent d'un numero de serie, une valeur fausse la` serait pire qu'une valeur
+   * fausse dans un JSON que personne ne consulte directement.
+   *
+   * `referenceLocation` est passe a part : ce module ne parle a aucune base, la reference
+   * de la Location liee doit venir de l'appelant qui, lui, a lu LOCATIONS. */
+  function depuisEnregistrement(record, referenceLocation) {
+    let reponses = {};
+    try { reponses = JSON.parse(record['Réponses'] || '{}'); } catch { reponses = {}; }
+
+    const valide = record['Retenue validée'];
+    const proposee = record['Retenue proposée'];
+    const total = (valide !== undefined && valide !== null && valide !== '') ? valide
+      : (proposee !== undefined && proposee !== null && proposee !== '' ? proposee : null);
+
+    return {
+      ...reponses,
+      sens: record['Sens'] === 'Aller' ? 'aller' : 'retour',
+      reference: referenceLocation || record['Référence'] || '',
+      serie: record['N° de série'] || '',
+      modele: record['Modèle'] || '',
+      controleur: record['Contrôlé par'] || '',
+      date: record['Date du contrôle'] || '',
+      motorise: record['Motorisé'] !== false,
+      conclusion: record['Conclusion'] || '',
+      saisies: { ...(reponses.saisies || {}), niveau_batterie: record['Niveau batterie'] ?? reponses.saisies?.niveau_batterie },
+      /* La retenue n'apparait que si un montant existe. Le libelle dit lequel des deux
+       * c'est : « proposée » quand rien n'est valide encore, ce document reste une piece
+       * de suivi interne et ne doit jamais laisser croire qu'un chiffre non tranche est
+       * definitif. `lignes` (le detail par categorie du bareme) reste dans Réponses, la
+       * table n'a pas de colonne dediee pour un detail multi-lignes. */
+      retenue: total == null ? null : {
+        lignes: reponses.retenue?.lignes || [],
+        total,
+        libelle: (valide !== undefined && valide !== null && valide !== '') ? 'Retenue validée' : 'Retenue proposée (non validée)',
+      },
+    };
+  }
+
+  return {
+    PREPARATION, RETOUR, BAREME, COMMENTAIRE, sections, points, blocs, depuisEnregistrement,
+    LIBELLE_ETAT, OK, ATTENTE,
+  };
 }));

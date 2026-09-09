@@ -15,7 +15,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const EDL = require('./public/etat-des-lieux.js');
-const { ALLER, RETOUR, BAREME, sections, points, OK, ATTENTE } = EDL;
+const { PREPARATION, RETOUR, BAREME, COMMENTAIRE, sections, points, OK, ATTENTE } = EDL;
 
 let ok = 0;
 const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
@@ -95,15 +95,20 @@ check('des montants positifs en euros', BAREME.every(b => Number.isFinite(b.mont
 check('la structure est la ligne la plus chère',
   Math.max(...BAREME.map(b => b.montant)) === BAREME.find(b => b.id === 'structure').montant);
 
-console.log('\n# etat des lieux aller');
-check('9 points a la preparation du carton', ALLER.sections[0].points.length === 9);
+console.log('\n# preparation du carton (etape 4)');
+/* Ce bloc n'est PAS un etat des lieux, c'est la liste d'emballage de Lumecav. Gauthier,
+ * 09/09 : « les 9 points c'est une liste pour l'emballage, ils n'ont pas d'incidence dans
+ * l'état des lieux ». Le nom du symbole porte cette distinction, le test la garde. */
+check('9 points a la preparation du carton', PREPARATION.sections[0].points.length === 9);
+check('le bloc ne se presente plus comme un etat des lieux',
+  !/état des lieux/i.test(PREPARATION.titre) && PREPARATION.id === 'preparation');
 // Ces neuf libelles etaient en dur dans la chronologie de public/app.js. Le test garde
 // les deux en phase : si app.js cesse de lire le module, la ligne disparait de la liste.
 const appjs = fs.readFileSync(path.join(__dirname, 'public', 'app.js'), 'utf8');
 check('app.js ne redeclare plus les 9 points en dur',
   !appjs.includes("'Batterie chargée à 100 %', 'Appareil fonctionnel"));
-for (const p of ALLER.sections[0].points) {
-  check(`aller · « ${p.libelle} »`, typeof p.libelle === 'string' && p.libelle.length > 3);
+for (const p of PREPARATION.sections[0].points) {
+  check(`préparation · « ${p.libelle} »`, typeof p.libelle === 'string' && p.libelle.length > 3);
 }
 
 console.log('\n# l\'anomalie de la source est signalee, pas bouchee');
@@ -131,14 +136,17 @@ const etat = {
 };
 const bl = EDL.blocs(etat);
 check('le rendu commence par le titre du questionnaire', bl[0][0] === 'titre' && bl[0][1] === RETOUR.titre);
-check('les 8 sections sont rendues', bl.filter(b => b[0] === 'section').length === 8 + 2); // + conclusion + retenue
+// 8 sections du questionnaire + conclusion + annexe photos + retenue sur caution.
+check('les 8 sections sont rendues', bl.filter(b => b[0] === 'section').length === 8 + 3);
 const plat = JSON.stringify(bl);
 check('un point signale porte « À signaler »', plat.includes('À signaler'));
 check('un point non renseigne prend sa valeur par defaut',
   bl.some(b => b[0] === 'cle' && b[1] === 'OK' && String(b[2]).startsWith('Structure / châssis')));
 check('la photo du point signale est citee', plat.includes('https://exemple.test/p1.jpg'));
-check('les 10 photos generales manquantes sont signalees comme telles',
-  (plat.match(/photo manquante/g) || []).length === 10);
+// Le decompte remplace l'ancienne liste des 11 vues : la fiche dit combien de photos de
+// reference existent, sans les enumerer (Gauthier, 09/09).
+check('le decompte des photos de reference est exact (1 sur 11 dans ce jeu)',
+  plat.includes('1 / 11 prises'));
 check('le niveau de batterie releve apparait', plat.includes('62 %'));
 check('la precision « Manquant » suit son accessoire signale', plat.includes('Manquant'));
 /* Le piege attrape en ecrivant ce test : un operateur qui coche « Endommagé » puis
@@ -170,5 +178,123 @@ try {
   else throw e;
 }
 fs.rmSync(tmp, { force: true });
+
+console.log('\n# etape Commentaire (Gauthier + Lukasz, 09/09)');
+/* Le compromis entre les deux documents : le questionnaire du 30/08 interdit tout texte,
+ * la fiche papier porte une colonne « Observations ». Le commentaire n'existe donc QUE
+ * sur un point signale, et n'est jamais obligatoire. Un retour sans defaut ne demande
+ * toujours aucun texte nulle part, ce qui etait la consigne d'origine. */
+check('le libelle est celui demande', COMMENTAIRE.libelle === 'Un commentaire ?');
+check('le commentaire n\'est jamais obligatoire', COMMENTAIRE.obligatoire === false);
+
+const avecCommentaire = EDL.blocs({
+  ...etat,
+  commentaires: {
+    'structure.coques': 'Rayure de 3 cm sur la coque droite, déjà présente ?',
+    'sangles.harnais': 'commentaire sur un point OK, ne doit pas sortir',
+  },
+});
+const platCom = JSON.stringify(avecCommentaire);
+check('le commentaire d\'un point signale figure au document', platCom.includes('Rayure de 3 cm'));
+// Meme garde que la precision : un operateur qui commente puis repasse le point a OK ne
+// doit pas laisser son commentaire dans une fiche qui peut justifier une retenue.
+check('un commentaire sur un point OK ne sort pas', !platCom.includes('ne doit pas sortir'));
+check('sans commentaire, rien ne change',
+  JSON.stringify(EDL.blocs({ ...etat, commentaires: {} })) === JSON.stringify(EDL.blocs(etat)));
+
+console.log('\n# photos : annexe des points signales uniquement');
+/* Gauthier, 09/09 : « Les photos n'ont pas besoin d'être incluses dans le cas d'un retour
+ * ok. On peut inclure en annexe les photos prises dans le "à signaler" ». Les 11 photos
+ * generales restent prises et conservees (elles deviennent la reference du prochain
+ * controle), elles n'entrent simplement pas dans la fiche. */
+check('les 11 vues generales ne sont plus listees une par une',
+  !plat.includes('Jambe droite — face intérieure'));
+check('le document dit seulement combien de photos de reference existent',
+  plat.includes('Photos de référence'));
+check('l\'annexe reprend la photo du point signale',
+  plat.includes('Annexe photos') && plat.includes('https://exemple.test/p1.jpg'));
+
+// Retour sans le moindre defaut : aucune annexe, la section n'existe pas du tout.
+const toutOk = EDL.blocs({
+  sens: 'retour', reference: 'LOC-2026-020', serie: 'HS-X-0050', motorise: true,
+  conclusion: 'Matériel conforme — aucun nouveau dommage',
+});
+check('retour sans defaut : aucune annexe photos', !JSON.stringify(toutOk).includes('Annexe photos'));
+check('retour sans defaut : aucune retenue', !JSON.stringify(toutOk).includes('Retenue sur caution'));
+
+console.log('\n# depuisEnregistrement : traduit un enregistrement Airtable en objet blocs()');
+/* La fonction que la route serveur appelle vraiment (server.js, rendreEtatDesLieux). Rien
+ * ne saisit encore dans cette table, donc aucun test bout-en-bout contre un enregistrement
+ * REEL n'existe : ceci verifie la traduction en isolation, avec des enregistrements
+ * fabriques au format exact de create-etats-des-lieux-table.js. */
+const enr = (f) => ({ 'Sens': 'Retour', 'N° de série': 'HS-X-0042', 'Modèle': 'Hypershell X Pro', ...f });
+
+let d = EDL.depuisEnregistrement(enr({ 'Réponses': '' }), 'LOC-2026-014');
+check('Réponses vide ou absent ne fait pas planter', d.sens === 'retour');
+check('la reference vient de l\'appelant (Location liee), pas de la colonne', d.reference === 'LOC-2026-014');
+check('sans reference passee, repli sur la colonne', EDL.depuisEnregistrement(enr({ 'Référence': 'X' })).reference === 'X');
+
+d = EDL.depuisEnregistrement(enr({ 'Réponses': '{n\'est pas du json' }));
+check('un JSON casse dans Réponses ne fait pas planter la traduction (rend un objet vide)', d.serie === 'HS-X-0042');
+
+d = EDL.depuisEnregistrement(enr({ 'Sens': 'Aller' }));
+check('« Aller » devient « aller »', d.sens === 'aller');
+d = EDL.depuisEnregistrement(enr({}));
+check('tout ce qui n\'est pas explicitement « Aller » est un retour', d.sens === 'retour');
+
+console.log('\n# depuisEnregistrement : la retenue suit la meme regle que MAIL 8/9');
+// Meme principe que varsCaution (rental.js, test-caution-vars.js) : le VALIDE prime sur
+// le PROPOSE. Deux sources de la meme regle qui divergeraient serait pire que l'une des
+// deux fautive seule, un operateur les croirait forcement d'accord.
+d = EDL.depuisEnregistrement(enr({}));
+check('aucune retenue : le bloc retenue est absent, pas a zero', d.retenue === null);
+d = EDL.depuisEnregistrement(enr({ 'Retenue proposée': 170 }));
+check('propose seul : le total est celui propose', d.retenue.total === 170);
+check('propose seul : le libelle dit « non validée »', /non validée/.test(d.retenue.libelle));
+d = EDL.depuisEnregistrement(enr({ 'Retenue proposée': 170, 'Retenue validée': 60 }));
+check('les deux presents : le valide gagne', d.retenue.total === 60);
+check('les deux presents : le libelle dit « validée »', d.retenue.libelle === 'Retenue validée');
+d = EDL.depuisEnregistrement(enr({ 'Retenue proposée': 170, 'Retenue validée': 0 }));
+check('une validation a 0 est prise en compte, ce n\'est pas une absence', d.retenue.total === 0);
+
+console.log('\n# depuisEnregistrement : les colonnes priment sur Réponses en cas de conflit');
+/* Les colonnes sont la source AUTORITAIRE (filtrable, comparable). Un JSON Réponses qui
+ * contredirait la colonne — ligne modifiee a la main dans Airtable, bug d'ecriture futur —
+ * ne doit pas gagner : une reference fausse casserait la reprise de l'etat precedent du
+ * meme numero de serie. */
+d = EDL.depuisEnregistrement(enr({
+  'N° de série': 'HS-X-0042',
+  'Réponses': JSON.stringify({ serie: 'HS-X-FAUX', points: { 'structure.coques': 'signale' } }),
+}));
+check('la colonne N° de série gagne sur celle du JSON', d.serie === 'HS-X-0042');
+check('le detail du JSON (points) traverse quand meme', d.points['structure.coques'] === 'signale');
+
+console.log('\n# rendu bout en bout : enregistrement Airtable -> blocs -> PDF');
+const enrComplet = enr({
+  'Référence': 'LOC-2026-014', 'Statut': 'Validé', 'Contrôlé par': 'Lumecav',
+  'Date du contrôle': '09/09/2026 14:32', 'Motorisé': true, 'Niveau batterie': 61,
+  'Conclusion': 'Réserves — dommage ou élément manquant constaté',
+  'Retenue validée': 170,
+  'Réponses': JSON.stringify({
+    points: { 'structure.coques': 'signale' },
+    photos: { 'structure.coques': 'https://exemple.test/p1.jpg' },
+    retenue: { lignes: ['rayure'] },
+  }),
+});
+const docEnr = require('./pdf.js').pdf(EDL.blocs(EDL.depuisEnregistrement(enrComplet, 'LOC-2026-014')), { titre: 'Test' });
+check('le PDF se genere depuis un enregistrement Airtable sans exception', Buffer.isBuffer(docEnr) && docEnr.length > 500);
+const tmpEnr = path.join(require('os').tmpdir(), `exo-edl-enr-${process.pid}.pdf`);
+fs.writeFileSync(tmpEnr, docEnr);
+try {
+  const texteEnr = require('child_process').execFileSync(
+    'pdftotext', ['-enc', 'UTF-8', tmpEnr, '-'], { encoding: 'utf8' });
+  check('la reference (colonne, pas Réponses) se relit dans le PDF final', texteEnr.includes('LOC-2026-014'));
+  check('le niveau de batterie de la colonne se relit', texteEnr.includes('61 %'));
+  check('la retenue validee se relit (170, pas une proposition)', /Retenue validée[\s\S]*170 €/.test(texteEnr));
+} catch (e) {
+  if (e.code === 'ENOENT') console.log('  SAUTE : pdftotext indisponible.');
+  else throw e;
+}
+fs.rmSync(tmpEnr, { force: true });
 
 console.log(`\n${ok} verifications OK.`);
