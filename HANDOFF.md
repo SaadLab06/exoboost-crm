@@ -2,7 +2,17 @@
 
 Reprise de contexte pour une nouvelle session. Lire en entier avant de toucher au code.
 
-> **Le plus récent d'abord : `docs/SESSION-2026-09-04-soir.md`.** Trois chantiers, tous
+> **Le plus récent d'abord : `docs/SESSION-2026-09-09.md`.** Retours de Gauthier des 08 et
+> 09/09 traités et déployés : la colonne du pipeline est calculée et le volet dit désormais
+> pourquoi, un outil place un dossier dans n'importe quelle colonne pour dérouler le process
+> en test, sept textes de modèles corrigés, et les pièces jointes des mails existent enfin
+> (champ `Modèle` sur COMMUNICATIONS, guides dans `pj/`). Deux choses vérifiées plutôt que
+> supposées : le tracking de liens de Brevo ne peut PAS être désactivé (trois contournements
+> testés, tous échoués), et « l'ancien CRM » de Gauthier est une fausse alerte, les 15 vraies
+> locations sont déjà dans le CRM. **La section 5 est le brief du chantier suivant : les
+> questionnaires d'état des lieux (étapes 4 et 10) et la génération de PDF, rien n'existe.**
+>
+> Avant cela : `docs/SESSION-2026-09-04-soir.md`. Trois chantiers, tous
 > déployés en prod (5 déploiements, tous vérifiés en live) : fournisseurs SMS (SMSFactor)
 > et Email (Klaviyo) câblés mais sans compte encore, avec un mode test qui redirige tout
 > envoi vers un numéro/email à nous (posé sur le VPS avec les coordonnées de Gauthier) ;
