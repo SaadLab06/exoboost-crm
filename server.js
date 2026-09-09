@@ -215,6 +215,26 @@ app.post('/api/abandon', async (req, res) => {
  *
  * Securite : meme modele documente juste au-dessus pour la signature — l'id Airtable
  * n'est pas devinable en pratique, « simplest possible » est la regle du systeme. */
+/* Le dernier ETATS DES LIEUX Retour Valide du MEME numero de serie, sur une AUTRE
+ * location : c'est lui qui alimente la colonne AU DÉPART de fiche() (voir le commentaire
+ * de depuisEnregistrement). Un scan complet de la table plutot qu'un filterByFormula :
+ * la table est neuve et petite, et c'est deja le patron de `listAll` utilise ailleurs
+ * dans ce fichier (ex. la boucle des relances) — pas la peine d'introduire une deuxieme
+ * facon d'interroger Airtable pour une table qui tient sans peine en memoire.
+ * ponytail : si la table grossit au point qu'un scan complet coute cher, passer a un
+ * filterByFormula sur `N° de série` + `Sens` + `Statut` a ce moment-la. */
+async function dernierDepart(serie, locationIdActuelle) {
+  if (!serie) return null;
+  const tous = await listAll('ETATS DES LIEUX');
+  const candidats = tous.filter(r => r['N° de série'] === serie
+    && r['Sens'] === 'Retour' && r['Statut'] === 'Validé'
+    && (r['Location'] || [])[0] !== locationIdActuelle);
+  if (!candidats.length) return null;
+  candidats.sort((a, b) => new Date(b['Date du contrôle'] || b.createdTime)
+    - new Date(a['Date du contrôle'] || a.createdTime));
+  return candidats[0];
+}
+
 async function rendreEtatDesLieux(id) {
   const rec = await getRecord('ETATS DES LIEUX', id);
   if (!rec) return null;
@@ -222,11 +242,8 @@ async function rendreEtatDesLieux(id) {
   const loc = locId ? await getRecord('LOCATIONS', locId) : null;
   const client = (loc?.['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
   const machine = (loc?.['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
-  // `depart` (dernier retour valide du meme numero de serie, sur une AUTRE location) n'est
-  // pas encore recherche ici : la requete Airtable pour le trouver reste a ecrire. En son
-  // absence, fiche() affiche « - » dans la colonne DEPART au lieu du vrai rappel, ce qui est
-  // correct (voir depuisEnregistrement) mais incomplet.
-  const donnees = EDL.depuisEnregistrement(rec, { referenceLocation: loc?.['Référence'], location: loc, client, machine });
+  const depart = await dernierDepart(rec['N° de série'] || machine?.['N° série'], locId);
+  const donnees = EDL.depuisEnregistrement(rec, { referenceLocation: loc?.['Référence'], location: loc, client, machine, depart });
   const titre = `État des lieux ${donnees.sens} · ${donnees.reference || id}`;
   return pdf(EDL.fiche(donnees), { titre, marque: EDL.MARQUE_FICHE });
 }
