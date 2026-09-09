@@ -5,12 +5,13 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
-const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution } = require('./public/rental');
+const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution, loyerFinal } = require('./public/rental');
 const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
 const EDL = require('./public/etat-des-lieux.js');
 const Contrat = require('./contrat.js');
+const Facture = require('./facture.js');
 const { pdf, LARGEUR } = require('./pdf.js');
 
 /* Pipeline de DEMONSTRATION. Demande de Gauthier le 02/09 : des dossiers fictifs a
@@ -214,6 +215,35 @@ app.get('/api/contrat/:id/pdf', async (req, res) => {
     res.send(doc);
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
+
+/* Configuration fiscale de la facturation, par variables d'environnement : ce sont des
+ * parametres de l'entreprise, pas du code, et ils changent sans redeploiement.
+ * VIDES AUJOURD'HUI, ET C'EST VOULU : le regime de TVA d'Exoboost n'est ecrit nulle part
+ * (ni contrat V13, ni CGV V5, ni Airtable, verifie le 09/09). Tant qu'ils le restent, la
+ * route ci-dessous refuse de produire une facture et rend la liste des questions. */
+const VARS_FISCALES = {
+  regime: 'FACTURE_REGIME_TVA',
+  tauxTva: 'FACTURE_TAUX_TVA',
+  numeroTvaIntra: 'FACTURE_TVA_INTRACOM',
+  prefixeNumero: 'FACTURE_PREFIXE',
+};
+const configFiscale = () => Object.fromEntries(
+  Object.entries(VARS_FISCALES).map(([cle, envVar]) => [cle, process.env[envVar] || '']),
+);
+
+/* Le rang suivant dans la suite de l'annee. La loi veut une numerotation chronologique et
+ * SANS TROU : le rang se lit donc dans le registre (table FACTURES) et non d'un compteur
+ * en memoire qui repartirait a zero au redemarrage.
+ * ponytail : lecture puis ecriture, sans verrou. Deux factures emises dans la meme
+ * seconde par deux operateurs prendraient le meme rang ; le CRM a un utilisateur, et le
+ * jour ou il en aura plusieurs, ce compteur devra passer par une transaction. */
+async function rangFactureSuivant(annee) {
+  const toutes = await listAll('FACTURES');
+  const rangs = toutes
+    .filter(f => Number(f['Année']) === annee)
+    .map(f => Number(f['Rang']) || 0);
+  return (rangs.length ? Math.max(...rangs) : 0) + 1;
+}
 
 /* Capture d'un abandon : le formulaire d'eligibilite du theme Shopify (eligibility-check.
  * liquid) appellera ceci quand quelqu'un commence puis n'achete jamais. Publique pour la
@@ -573,6 +603,73 @@ if (Number(process.env.RELANCES_INTERVAL_MIN) > 0) {
     Number(process.env.RELANCES_INTERVAL_MIN) * 60000);
   console.log(`Relances : toutes les ${process.env.RELANCES_INTERVAL_MIN} min, mise en file uniquement.`);
 }
+
+app.post('/api/facture/:id', async (req, res) => {
+  try {
+    const config = configFiscale();
+    const manque = Facture.fiscalManquant(config);
+    if (manque.length) {
+      return res.status(409).json({
+        error: 'Facturation non configurée : le régime fiscal doit être tranché avant toute émission.',
+        questions: manque.map(m => m.question),
+        // Le vrai nom de la variable, pas un nom derive de la cle : dire a l'operateur de
+        // renseigner « FACTURE_PREFIXENUMERO » l'enverrait poser une variable que personne
+        // ne lit (trouve en appelant la route pour de vrai).
+        variables: manque.map(m => VARS_FISCALES[m.cle]).filter(Boolean),
+      });
+    }
+
+    const loc = await getRecord('LOCATIONS', req.params.id);
+    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
+    const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+    const locations = await readTable('LOCATIONS');
+    const lf = loyerFinal(loc, locations);
+
+    const annee = new Date().getFullYear();
+    const rang = await rangFactureSuivant(annee);
+    const numero = Facture.numero(config.prefixeNumero, annee, rang);
+
+    const facture = {
+      numero,
+      date: dateFr(new Date().toISOString().slice(0, 10)),
+      reference: loc['Référence'] || '',
+      client: {
+        nom: client ? client['Nom'] : '',
+        adresse: client ? client['Adresse'] : '',
+        email: client ? client['Email'] : '',
+      },
+      lignes: Facture.lignes(loc, lf, []),
+      reglement: 'Payé à la commande',
+    };
+
+    // Le registre s'ecrit AVANT de rendre le document : une facture remise a un client
+    // sans trace dans le registre serait un trou dans la suite, exactement ce que la
+    // numerotation doit empecher.
+    await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('FACTURES')}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        records: [{
+          fields: {
+            'Numéro': numero,
+            'Année': annee,
+            'Rang': rang,
+            'Date': new Date().toISOString(),
+            'Location': [loc.id],
+            'Total TTC': Facture.totaux(facture.lignes, config).ttc,
+          },
+        }],
+        typecast: true,
+      }),
+    });
+
+    const doc = pdf(Facture.blocs(facture, config, LARGEUR), {
+      titre: `Facture ${numero}`, marque: Facture.MARQUE_FACTURE,
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${numero}.pdf"`);
+    res.send(doc);
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
 
 /* ---- Etat des lieux : demande de generation, cote CRM (authentifie) ----
  * Le rendu lui-meme (rendreEtatDesLieux, GET /api/etat-des-lieux/:id/pdf) vit plus haut
