@@ -2,7 +2,17 @@
 
 Reprise de contexte pour une nouvelle session. Lire en entier avant de toucher au code.
 
-> **Le plus récent d'abord : `docs/SESSION-2026-09-09.md`.** Retours de Gauthier des 08 et
+> **11/09, pas de doc de session dediee, lire le log git (`git log --oneline` depuis
+> `9cccedd`) et la memoire Claude (`project_crm_etat_des_lieux_next.md`,
+> `project_crm_drive_photo_upload.md`).** En resume, tout deploye (`deploy-20260911-1105`) :
+> pop-up client reordonne/nettoye selon la demande de Gauthier, journal d'actions qui bouge
+> enfin la colonne du pipeline (dossiers 1011/1019), pieces jointes reelles sur les mails
+> 7/8/9, portail public Lumecav avec QR code (etat des lieux sans compte CRM), et upload de
+> photo direct vers Drive depuis le questionnaire. Seul point encore ouvert : dossier 1011,
+> validation du rachat (aucune UI de validation proposee/approuvee n'existe, a definir avec
+> Gauthier avant de construire).
+>
+> **Le plus récent avant ça : `docs/SESSION-2026-09-09.md`.** Retours de Gauthier des 08 et
 > 09/09 traités et déployés : la colonne du pipeline est calculée et le volet dit désormais
 > pourquoi, un outil place un dossier dans n'importe quelle colonne pour dérouler le process
 > en test, sept textes de modèles corrigés, et les pièces jointes des mails existent enfin
