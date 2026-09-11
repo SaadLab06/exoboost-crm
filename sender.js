@@ -56,6 +56,25 @@ const PIECES_JOINTES = {
   ],
 };
 
+/* Pieces jointes DYNAMIQUES, par nom de modele : contrairement a PIECES_JOINTES ci-dessus,
+ * le fichier n'existe pas sur disque, le CRM doit le PRODUIRE pour CE dossier avant
+ * l'envoi (etat des lieux du client, facture du client). Cette table ne fait que declarer
+ * qui a besoin de quoi ; c'est server.js qui sait produire (EDL.fiche(), facture.js) et
+ * qui fournit le resultat via `msg.pj` avant d'appeler envoyer() — voir plus bas dans ce
+ * fichier ou `msg.pj` est fusionne avec PIECES_JOINTES dans la requete Brevo.
+ *
+ * Gauthier, 09/09 : « le fichier devra être envoyé attaché au mail 7 dans le cas d'un état
+ * des lieux ok ou au mail 9 dans le cas de dommages constatés », puis la boucle du mail 8 :
+ * la facture part avec le mail de cloture dans les deux branches, jamais avec le 9.
+ *
+ * Meme cle que PIECES_JOINTES : le champ « Modèle » de COMMUNICATIONS. Un modele absent
+ * d'ici n'attend rien de dynamique, ce qui reste le comportement par defaut. */
+const PIECES_JOINTES_DYNAMIQUES = {
+  'Email 7 - OK + retour caution 7j': 'etat-des-lieux',
+  'Email 9 - Retenu sur caution': 'etat-des-lieux',
+  'Email 8 - Caution remboursée': 'facture',
+};
+
 // Brevo refuse une piece jointe de plus de 4 Mo et plafonne le mail entier a 20 Mo.
 // On coupe a 4 Mo par fichier : mieux vaut un mail sans la piece qu'un envoi rejete.
 const PJ_MAX_OCTETS = 4 * 1024 * 1024;
@@ -228,7 +247,9 @@ const CANAUX = {
     configure: (env) => !!env.EMAIL_KEY,
     manque: 'EMAIL_KEY (cle API Brevo, commence par xkeysib-, creee sur https://app.brevo.com/settings/keys/api)',
     requete(env, msg) {
-      const pj = piecesJointes(msg.modele);
+      // msg.pj : piece(s) DYNAMIQUE(s) deja produites par l'appelant (server.js), format
+      // identique a piecesJointes() ({content en base64, name}). Voir PIECES_JOINTES_DYNAMIQUES.
+      const pj = [...piecesJointes(msg.modele), ...(msg.pj || [])];
       return {
         url: 'https://api.brevo.com/v3/smtp/email',
         options: {
@@ -372,4 +393,7 @@ function etat(env) {
   return { actif, canaux, test };
 }
 
-module.exports = { envoyer, blocage, etat, destinataire, CANAUX, piecesJointes, PIECES_JOINTES };
+module.exports = {
+  envoyer, blocage, etat, destinataire, CANAUX, piecesJointes, PIECES_JOINTES,
+  PIECES_JOINTES_DYNAMIQUES,
+};

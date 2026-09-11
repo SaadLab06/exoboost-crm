@@ -12,7 +12,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { piecesJointes, PIECES_JOINTES, CANAUX } = require('./sender.js');
+const { piecesJointes, PIECES_JOINTES, PIECES_JOINTES_DYNAMIQUES, CANAUX } = require('./sender.js');
 
 let ok = 0;
 const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
@@ -80,6 +80,46 @@ const sansPJ = CANAUX.Email.requete(env, {
 const corpsSans = JSON.parse(sansPJ.options.body);
 check('cle attachment ABSENTE quand il n\'y en a pas', !('attachment' in corpsSans));
 check('le mail sans piece garde son contenu', corpsSans.textContent === 'bonjour' && !!corpsSans.htmlContent);
+
+console.log('\n# pieces DYNAMIQUES (etat des lieux, facture) : le routage, pas la production');
+// server.js produit le PDF (Airtable, pas testable ici sans reseau) ; ce qu'on peut et
+// doit verifier sans reseau, c'est que la table de routage reste correcte et qu'un
+// modele n'a pas les deux regimes a la fois.
+check('mail 7 (retour ok) attend un etat des lieux',
+  PIECES_JOINTES_DYNAMIQUES['Email 7 - OK + retour caution 7j'] === 'etat-des-lieux');
+check('mail 9 (retenue) attend un etat des lieux',
+  PIECES_JOINTES_DYNAMIQUES['Email 9 - Retenu sur caution'] === 'etat-des-lieux');
+check('mail 8 (cloture) attend une facture',
+  PIECES_JOINTES_DYNAMIQUES['Email 8 - Caution remboursée'] === 'facture');
+check('chaque type declare est connu (etat-des-lieux ou facture)',
+  Object.values(PIECES_JOINTES_DYNAMIQUES).every(t => t === 'etat-des-lieux' || t === 'facture'));
+check('aucun modele n\'a a la fois une piece statique ET dynamique',
+  Object.keys(PIECES_JOINTES_DYNAMIQUES).every(m => !(m in PIECES_JOINTES)));
+
+console.log('\n# msg.pj : la piece DYNAMIQUE deja produite par l\'appelant part bien dans le mail');
+const pieceDynamique = { content: 'JVBERi0=', name: 'etat-des-lieux-LOC-2026-014.pdf' };
+const avecDynamique = CANAUX.Email.requete(env, {
+  canal: 'Email', destinataire: 'client@exemple.test', texte: 'bonjour',
+  objet: 'Tout est en ordre', modele: 'Email 7 - OK + retour caution 7j',
+  pj: [pieceDynamique],
+});
+const corpsDynamique = JSON.parse(avecDynamique.options.body);
+check('la piece dynamique est dans l\'attachment Brevo',
+  Array.isArray(corpsDynamique.attachment)
+  && corpsDynamique.attachment.some(p => p.name === pieceDynamique.name));
+check('un modele sans piece statique ET une piece dynamique : un seul attachment, pas zero',
+  corpsDynamique.attachment.length === 1);
+
+// Un modele qui a AUSSI des pieces statiques (cas hypothetique, aucun aujourd'hui) doit
+// pouvoir cumuler les deux sans que l'une efface l'autre.
+const avecLesDeux = CANAUX.Email.requete(env, {
+  canal: 'Email', destinataire: 'client@exemple.test', texte: 'bonjour',
+  objet: 'Exo arrivé', modele: 'Email 3 - Exo arrivé + guides',
+  pj: [pieceDynamique],
+});
+const corpsLesDeux = JSON.parse(avecLesDeux.options.body);
+check('statique + dynamique se cumulent (3 guides + 1 piece dynamique = 4)',
+  corpsLesDeux.attachment.length === 4);
 
 console.log('\n# le Dockerfile embarque pj/');
 // Le piege du 24/08 avec sender.js : un fichier present sur le disque du VPS mais absent

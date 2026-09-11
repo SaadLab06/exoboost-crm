@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
 const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution, loyerFinal } = require('./public/rental');
-const { envoyer, blocage, destinataire, etat: etatEnvoi } = require('./sender');
+const { envoyer, blocage, destinataire, etat: etatEnvoi, PIECES_JOINTES_DYNAMIQUES } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
 const EDL = require('./public/etat-des-lieux.js');
@@ -340,6 +340,22 @@ async function dernierDepart(serie, locationIdActuelle) {
   return candidats[0];
 }
 
+/* L'etat des lieux RETOUR de CETTE location (pas d'une autre, contrairement a
+ * dernierDepart ci-dessus) : c'est lui qu'on attache aux mails 7 (retour ok) et 9
+ * (retenue), voir PIECES_JOINTES_DYNAMIQUES dans sender.js et pieceJointeDynamique()
+ * plus bas. Meme filtre Statut === 'Validé' qu'ailleurs : un brouillon interrompu ne doit
+ * jamais partir chez un client. */
+async function etatDesLieuxRetourDe(locationId) {
+  if (!locationId) return null;
+  const tous = await listAll('ETATS DES LIEUX');
+  const candidats = tous.filter(r => (r['Location'] || [])[0] === locationId
+    && r['Sens'] === 'Retour' && r['Statut'] === 'Validé');
+  if (!candidats.length) return null;
+  candidats.sort((a, b) => new Date(b['Date du contrôle'] || b.createdTime)
+    - new Date(a['Date du contrôle'] || a.createdTime));
+  return candidats[0];
+}
+
 async function rendreEtatDesLieux(id) {
   const rec = await getRecord('ETATS DES LIEUX', id);
   if (!rec) return null;
@@ -631,71 +647,89 @@ if (Number(process.env.RELANCES_INTERVAL_MIN) > 0) {
   console.log(`Relances : toutes les ${process.env.RELANCES_INTERVAL_MIN} min, mise en file uniquement.`);
 }
 
+/* Produit la facture d'une location : ecrit le registre (table FACTURES, numerotation
+ * chronologique sans trou) puis rend le PDF. Extrait de la route ci-dessous le 11/09 pour
+ * que l'envoi du mail 8 (pieceJointeDynamique, plus bas) partage EXACTEMENT le meme
+ * chemin que le bouton « facture » du CRM : une seule fonction qui numerote et rend, pas
+ * une copie qui pourrait un jour diverger (deux facture numero X pour le meme dossier).
+ *
+ * Leve avec .status pose : 409 + .questions/.variables si le fiscal n'est pas tranche
+ * (repris tel quel par la route), 404 si la location n'existe pas. Ne renvoie jamais de
+ * facture a moitie ecrite : le registre est ecrit avant le rendu, comme avant. */
+async function genererFacture(locationId) {
+  const config = configFiscale();
+  const manque = Facture.fiscalManquant(config);
+  if (manque.length) {
+    const err = new Error('Facturation non configurée : le régime fiscal doit être tranché avant toute émission.');
+    err.status = 409;
+    err.questions = manque.map(m => m.question);
+    // Le vrai nom de la variable, pas un nom derive de la cle : dire a l'operateur de
+    // renseigner « FACTURE_PREFIXENUMERO » l'enverrait poser une variable que personne
+    // ne lit (trouve en appelant la route pour de vrai).
+    err.variables = manque.map(m => VARS_FISCALES[m.cle]).filter(Boolean);
+    throw err;
+  }
+
+  const loc = await getRecord('LOCATIONS', locationId);
+  if (!loc) { const err = new Error('Location introuvable.'); err.status = 404; throw err; }
+  const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+  const locations = await readTable('LOCATIONS');
+  const lf = loyerFinal(loc, locations);
+
+  const annee = new Date().getFullYear();
+  const rang = await rangFactureSuivant(annee);
+  const numero = Facture.numero(config.prefixeNumero, annee, rang);
+
+  const facture = {
+    numero,
+    date: dateFr(new Date().toISOString().slice(0, 10)),
+    reference: loc['Référence'] || '',
+    client: {
+      nom: client ? client['Nom'] : '',
+      adresse: client ? client['Adresse'] : '',
+      email: client ? client['Email'] : '',
+    },
+    lignes: Facture.lignes(loc, lf, []),
+    reglement: 'Payé à la commande',
+  };
+
+  // Le registre s'ecrit AVANT de rendre le document : une facture remise a un client
+  // sans trace dans le registre serait un trou dans la suite, exactement ce que la
+  // numerotation doit empecher.
+  await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('FACTURES')}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      records: [{
+        fields: {
+          'Numéro': numero,
+          'Année': annee,
+          'Rang': rang,
+          'Date': new Date().toISOString(),
+          'Location': [loc.id],
+          'Total TTC': Facture.totaux(facture.lignes, config).ttc,
+        },
+      }],
+      typecast: true,
+    }),
+  });
+
+  const doc = pdf(Facture.blocs(facture, config, LARGEUR), {
+    titre: `Facture ${numero}`, marque: Facture.MARQUE_FACTURE,
+  });
+  return { numero, doc };
+}
+
 app.post('/api/facture/:id', async (req, res) => {
   try {
-    const config = configFiscale();
-    const manque = Facture.fiscalManquant(config);
-    if (manque.length) {
-      return res.status(409).json({
-        error: 'Facturation non configurée : le régime fiscal doit être tranché avant toute émission.',
-        questions: manque.map(m => m.question),
-        // Le vrai nom de la variable, pas un nom derive de la cle : dire a l'operateur de
-        // renseigner « FACTURE_PREFIXENUMERO » l'enverrait poser une variable que personne
-        // ne lit (trouve en appelant la route pour de vrai).
-        variables: manque.map(m => VARS_FISCALES[m.cle]).filter(Boolean),
-      });
-    }
-
-    const loc = await getRecord('LOCATIONS', req.params.id);
-    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
-    const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
-    const locations = await readTable('LOCATIONS');
-    const lf = loyerFinal(loc, locations);
-
-    const annee = new Date().getFullYear();
-    const rang = await rangFactureSuivant(annee);
-    const numero = Facture.numero(config.prefixeNumero, annee, rang);
-
-    const facture = {
-      numero,
-      date: dateFr(new Date().toISOString().slice(0, 10)),
-      reference: loc['Référence'] || '',
-      client: {
-        nom: client ? client['Nom'] : '',
-        adresse: client ? client['Adresse'] : '',
-        email: client ? client['Email'] : '',
-      },
-      lignes: Facture.lignes(loc, lf, []),
-      reglement: 'Payé à la commande',
-    };
-
-    // Le registre s'ecrit AVANT de rendre le document : une facture remise a un client
-    // sans trace dans le registre serait un trou dans la suite, exactement ce que la
-    // numerotation doit empecher.
-    await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('FACTURES')}`, {
-      method: 'POST',
-      body: JSON.stringify({
-        records: [{
-          fields: {
-            'Numéro': numero,
-            'Année': annee,
-            'Rang': rang,
-            'Date': new Date().toISOString(),
-            'Location': [loc.id],
-            'Total TTC': Facture.totaux(facture.lignes, config).ttc,
-          },
-        }],
-        typecast: true,
-      }),
-    });
-
-    const doc = pdf(Facture.blocs(facture, config, LARGEUR), {
-      titre: `Facture ${numero}`, marque: Facture.MARQUE_FACTURE,
-    });
+    const { numero, doc } = await genererFacture(req.params.id);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${numero}.pdf"`);
     res.send(doc);
-  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  } catch (e) {
+    const corps = { error: e.message };
+    if (e.questions) { corps.questions = e.questions; corps.variables = e.variables; }
+    res.status(e.status || 500).json(corps);
+  }
 });
 
 /* ---- Etat des lieux : demande de generation, cote CRM (authentifie) ----
@@ -735,6 +769,44 @@ app.post('/api/etat-des-lieux/:id/generer-pdf', async (req, res) => {
  */
 app.get('/api/envoi/etat', (_req, res) => res.json(etatEnvoi()));
 
+/* Les mails 7/8/9 promettent un document dans leur propre texte (« votre facture est
+ * jointe », le lien vers l'etat des lieux). Contrairement aux guides statiques
+ * (PIECES_JOINTES dans sender.js), ce fichier n'existe pas sur le disque : il faut le
+ * produire pour CE dossier, ici, juste avant l'envoi. Voir PIECES_JOINTES_DYNAMIQUES dans
+ * sender.js pour la table qui declare quel modele attend quel type de document.
+ *
+ * Rend null si ce modele n'attend rien de dynamique (comportement d'avant, inchange).
+ * Leve avec .status pose si le document promis ne peut pas etre produit : le mail ne doit
+ * jamais partir a moitie tenu (« tout est en ordre » sans l'etat des lieux, « votre
+ * facture est jointe » sans facture), donc on bloque l'envoi plutot que d'envoyer sans
+ * piece — meme discipline que le garde-fou fiscal de genererFacture(). */
+async function pieceJointeDynamique(comm) {
+  const type = PIECES_JOINTES_DYNAMIQUES[comm['Modèle']];
+  if (!type) return null;
+
+  const locId = (comm['Location'] || [])[0];
+  if (!locId) {
+    const err = new Error("Ce message n'est rattaché à aucune location, impossible de produire sa pièce jointe.");
+    err.status = 409;
+    throw err;
+  }
+
+  if (type === 'etat-des-lieux') {
+    const rec = await etatDesLieuxRetourDe(locId);
+    if (!rec) {
+      const err = new Error("Aucun état des lieux retour validé pour cette location : ce mail ne peut pas partir sans sa pièce jointe.");
+      err.status = 409;
+      throw err;
+    }
+    const doc = await rendreEtatDesLieux(rec.id);
+    return { content: doc.toString('base64'), name: `etat-des-lieux-${rec['Référence'] || rec.id}.pdf` };
+  }
+
+  // type === 'facture'
+  const { numero, doc } = await genererFacture(locId);
+  return { content: doc.toString('base64'), name: `${numero}.pdf` };
+}
+
 app.post('/api/envoi/:id', async (req, res) => {
   try {
     const [comms, clients, locations] = await Promise.all(
@@ -752,13 +824,22 @@ app.post('/api/envoi/:id', async (req, res) => {
       return res.status(409).json({ error: `Le client n'a pas ${canal === 'Email' ? "d'email" : 'de téléphone'} renseigné.` });
     }
 
-    // `modele` decide des pieces jointes (sender.js, PIECES_JOINTES). Vide sur les
-    // messages mis en file avant l'ajout du champ, et sur ceux ecrits a la main :
-    // dans les deux cas rien n'est joint, ce qui est le comportement d'avant.
+    // `modele` decide des pieces jointes (sender.js, PIECES_JOINTES + PIECES_JOINTES_DYNAMIQUES).
+    // Vide sur les messages mis en file avant l'ajout du champ, et sur ceux ecrits a la
+    // main : dans les deux cas rien n'est joint, ce qui est le comportement d'avant.
     const msg = {
       canal, destinataire: adresse,
       texte: comm['Contenu'] || '', titre: comm['Titre'] || '', modele: comm['Modèle'] || '',
     };
+
+    let pj;
+    try {
+      pj = await pieceJointeDynamique(comm);
+    } catch (e) {
+      return res.status(e.status || 500).json({ error: e.message, envoye: false });
+    }
+    if (pj) msg.pj = [pj];
+
     const raison = blocage(msg, process.env);
     if (raison) return res.status(409).json({ error: raison, envoye: false });
 
