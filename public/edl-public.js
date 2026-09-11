@@ -37,13 +37,26 @@
     return body;
   }
 
+  /* Photo vers Drive (Gauthier, 11/09) : meme route publique que l'ecriture EDL, bornee a
+   * :locId. Corps brut, pas JSON, donc pas via api() ci-dessus. */
+  async function upload(file) {
+    const res = await fetch(`/api/edl-public/${encodeURIComponent(locId)}/photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name || 'photo.jpg') },
+      body: file,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+    return body.url;
+  }
+
   fetch(`/api/edl-public/${encodeURIComponent(locId)}/${sens}`)
     .then(r => r.json().then(body => ({ ok: r.ok, body })))
     .then(({ ok, body }) => {
       if (!ok) { echec(body.error || 'Erreur de chargement.'); return; }
       etatEl.hidden = true;
       EdlForm.ouvrir({
-        loc: body.loc, machine: body.machine, sens, api,
+        loc: body.loc, machine: body.machine, sens, api, upload,
         dejaEnCours: body.dejaEnCours,
         onFini: () => { etatEl.hidden = false; etatEl.textContent = 'Merci, vous pouvez fermer cette page.'; },
       });

@@ -162,15 +162,56 @@
       controle);
 
   /* Ouvre le parcours. `opts` :
-   *   { loc, machine, sens, api, dejaEnCours, onFini }
+   *   { loc, machine, sens, api, upload, dejaEnCours, onFini }
    * `api` est passe par app.js plutot que d'appeler fetch ici : c'est lui qui sait
-   * rediriger vers la page de connexion sur un 401. */
+   * rediriger vers la page de connexion sur un 401. `upload` est le meme genre de
+   * fonction, dediee a l'envoi d'une photo (voir champPhoto ci-dessous). */
   function ouvrir(opts) {
     const sens = opts.sens === 'aller' ? 'aller' : 'retour';
     const questionnaire = sens === 'aller' ? EDL.PREPARATION : EDL.RETOUR;
     const loc = opts.loc || {};
     const machine = opts.machine || null;
     const api = opts.api;
+    const upload = opts.upload;
+
+    /* Un champ photo = le lien (modifiable a la main, colle depuis Signal/Drive comme
+     * avant) + un bouton qui automatise ce collage (Gauthier, 11/09) : « Choisir la
+     * photo » ouvre le selecteur natif du telephone (galerie ou appareil photo, le choix
+     * de l'operateur), envoie le fichier a Drive, et remplit le lien tout seul. Les deux
+     * ecrivent le MEME champ, etat.photos[cle] : rien d'autre dans le fichier ne change,
+     * blocs()/fiche() continuent de lire une simple URL. */
+    function champPhoto(cle, libelle, note) {
+      const zone = h('div', { class: 'edl-photo' });
+      const lien = h('input', {
+        type: 'url', valeur: etat.photos[cle] || '', placeholder: 'https://…',
+        oninput: (e) => { etat.photos[cle] = e.target.value.trim(); },
+      });
+      const statut = h('span', { class: 'mut edl-photo-statut' });
+      const fichier = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+      const bouton = h('button', { type: 'button', class: 'btn', texte: 'Choisir la photo' });
+
+      bouton.addEventListener('click', () => fichier.click());
+      fichier.addEventListener('change', async () => {
+        const f = fichier.files[0];
+        fichier.value = '';
+        if (!f || !upload) return;
+        bouton.disabled = true;
+        statut.textContent = 'Envoi…';
+        try {
+          const url = await upload(f);
+          etat.photos[cle] = url;
+          lien.value = url;
+          statut.textContent = 'Photo envoyée.';
+        } catch (e) {
+          statut.textContent = `Échec : ${e.message}`;
+        } finally {
+          bouton.disabled = false;
+        }
+      });
+
+      zone.append(h('div', { class: 'edl-photo-bouton' }, bouton, statut), lien);
+      return champ(libelle, zone, note);
+    }
 
     const meta = {
       refLocation: loc['Référence'] || '',
@@ -269,8 +310,9 @@
           h('span', { class: 'mut', texte: '(affiche la section batterie)' })),
         h('p', {
           class: 'edl-note',
-          texte: "Les photos se collent en lien : photo prise au téléphone, déposée dans le Drive "
-            + "ou le groupe Signal, puis l'URL collée ici. Le CRM ne stocke aucun fichier.",
+          texte: '« Choisir la photo » envoie directement vers le dossier Drive partagé et '
+            + 'remplit le lien. Le lien peut aussi se coller à la main (Signal, autre dossier…), '
+            + 'le CRM ne stocke jamais le fichier lui-même.',
         }));
     }
 
@@ -302,10 +344,7 @@
       const signale = val === 'signale';
       const detail = signale
         ? h('div', { class: 'edl-signale' },
-          champ('Lien de la photo', h('input', {
-            type: 'url', valeur: etat.photos[k] || '', placeholder: 'https://…',
-            oninput: (e) => { etat.photos[k] = e.target.value.trim(); },
-          }), 'obligatoire'),
+          champPhoto(k, 'Photo', 'obligatoire'),
           section.precision
             ? champ('Précision', h('div', { class: 'edl-choix' },
               section.precision.map(c => h('label', { class: 'check-label' },
@@ -353,10 +392,7 @@
           })
           : null,
         (section.photos || []).length
-          ? h('div', { class: 'field-grid' }, section.photos.map(nom => champ(nom, h('input', {
-            type: 'url', valeur: etat.photos[nom] || '', placeholder: 'https://…',
-            oninput: (e) => { etat.photos[nom] = e.target.value.trim(); },
-          }))))
+          ? h('div', { class: 'field-grid' }, section.photos.map(nom => champPhoto(nom, nom)))
           : null,
         q
           ? h('div', { class: 'edl-question' },

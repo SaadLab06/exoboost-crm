@@ -12,6 +12,7 @@ const { ajouterDemo } = require('./demo-pipeline');
 const EDL = require('./public/etat-des-lieux.js');
 const Contrat = require('./contrat.js');
 const Facture = require('./facture.js');
+const Drive = require('./drive.js');
 const { pdf, LARGEUR } = require('./pdf.js');
 const QRCode = require('qrcode');
 
@@ -443,6 +444,31 @@ app.patch('/api/edl-public/:locId/:recordId', async (req, res) => {
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
+/* Photo d'etat des lieux, envoyee vers Drive plutot que collee en lien (Gauthier, 11/09).
+ * Corps BRUT (Content-Type: image/...), pas multipart : un seul fichier par appel, inutile
+ * d'ajouter une lib de parsing multipart pour ca. Le nom du fichier vient d'un en-tete
+ * plutot que d'un champ de formulaire, X-Filename, encode comme un header HTTP (pas
+ * d'accents/espaces bruts). Publique : c'est Lumecav, sans session, qui appelle celle-ci ;
+ * aucune donnee de LOCATIONS n'est lue ni ecrite, seul le dossier Drive partage recoit un
+ * fichier de plus, donc pas de risque a la borner par id comme les routes d'ecriture EDL. */
+const PHOTO_MAX_OCTETS = 15 * 1024 * 1024;
+const recevoirPhoto = express.raw({ type: () => true, limit: '16mb' });
+
+async function traiterPhoto(req, res, prefixe) {
+  try {
+    const type = req.get('Content-Type') || '';
+    if (!/^image\//.test(type)) return res.status(400).json({ error: 'Seules les images sont acceptées.' });
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'Fichier vide.' });
+    if (req.body.length > PHOTO_MAX_OCTETS) return res.status(413).json({ error: 'Photo trop lourde (15 Mo max).' });
+    let nom = 'photo.jpg';
+    try { nom = decodeURIComponent(req.get('X-Filename') || nom); } catch { /* en-tete illisible : nom par defaut */ }
+    const r = await Drive.upload(req.body, prefixe ? `${prefixe}-${nom}` : nom, type);
+    res.json({ url: r.url });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+}
+
+app.post('/api/edl-public/:locId/photo', recevoirPhoto, (req, res) => traiterPhoto(req, res, req.params.locId));
+
 // Tout le reste exige une session. Seule la page de connexion et ses ressources passent.
 const PUBLIC = new Set([
   '/login.html', '/logo.png', '/styles.css', '/favicon.ico',
@@ -602,6 +628,12 @@ app.get('/api/edl-qr/:locId/:sens', async (req, res) => {
     res.send(png);
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
+
+// Meme upload que /api/edl-public/:locId/photo (voir traiterPhoto plus haut), pour un
+// operateur qui remplit un etat des lieux depuis le CRM authentifie plutot que Lumecav
+// depuis le lien public. Pas de prefixe de nom : le contexte de la location n'a pas besoin
+// d'etre devine depuis l'URL, l'operateur est deja dans le bon dossier.
+app.post('/api/edl-photo', recevoirPhoto, (req, res) => traiterPhoto(req, res, null));
 
 // ---- Synchro Shopify -> Airtable (bouton Actualiser + intervalle optionnel) ----
 let syncRunning = null;

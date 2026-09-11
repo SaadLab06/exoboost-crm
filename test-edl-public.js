@@ -77,6 +77,30 @@ const cleanup = [];
   const rQr = await api(`/api/edl-qr/${locA.id}/aller`);
   check('generer le QR sans session est refuse (401)', rQr.status === 401);
 
+  console.log('\n# photo vers Drive, sur le vrai dossier partage');
+  const PIXEL_PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64');
+  const rPhoto = await fetch(`${BASE}/api/edl-public/${locA.id}/photo`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/png', 'X-Filename': 'pixel.png' },
+    body: PIXEL_PNG,
+  });
+  const bPhoto = await rPhoto.json();
+  check('l upload public reussit', rPhoto.ok && /^https:\/\/drive\.google\.com\//.test(bPhoto.url || ''));
+  const idMatch = (bPhoto.url || '').match(/\/d\/([^/]+)|id=([^&]+)/);
+  cleanup.push(() => require('./drive.js').supprimer((idMatch && (idMatch[1] || idMatch[2])) || ''));
+
+  const rPhotoTexte = await fetch(`${BASE}/api/edl-public/${locA.id}/photo`, {
+    method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'pas une image',
+  });
+  check('un fichier non-image est refuse (400)', rPhotoTexte.status === 400);
+
+  const rPhotoAuth = await fetch(`${BASE}/api/edl-photo`, {
+    method: 'POST', headers: { 'Content-Type': 'image/png' }, body: PIXEL_PNG,
+  });
+  check('l upload authentifie sans session est refuse (401)', rPhotoAuth.status === 401);
+
   console.log(`\n${ok} verifications OK au total.`);
 })()
   .catch(e => { console.error('\n' + e.message); process.exitCode = 1; })

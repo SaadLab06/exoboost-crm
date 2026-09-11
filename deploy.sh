@@ -38,7 +38,7 @@ echo "2/4 envoi des fichiers"
 # `npm ci --omit=dev` du Dockerfile installe ce qui est DEJA sur le VPS, pas ce que git
 # demande, et un require() tout neuf fait crash-looper le conteneur au demarrage.
 scp -q server.js shopify-sync.js sender.js cache.js demo-pipeline.js pdf.js \
-       contrat.js facture.js Dockerfile package.json package-lock.json \
+       contrat.js facture.js drive.js Dockerfile package.json package-lock.json \
        exoboost:/opt/exoboost-crm/
 # La liste est explicite, donc un nouveau fichier ne part PAS tout seul. Le 23/08,
 # rental.js et scheduler.js ont failli manquer : server.js les require au demarrage,

@@ -117,6 +117,21 @@ function libelleEdl(loc, sens, libelleNeuf) {
   return rec['Statut'] === 'Validé' ? `${libelleNeuf} (refaire)` : `${libelleNeuf} (reprendre)`;
 }
 
+/* Envoi d'une photo vers Drive (Gauthier, 11/09), pas de JSON : le fichier part en corps
+ * brut, api() ne convient pas ici (elle serialise toujours en JSON). Le nom passe par un
+ * en-tete, encodeURIComponent le rend sans risque meme avec des accents ou espaces. */
+async function uploadEdlPhoto(file) {
+  const res = await fetch('/api/edl-photo', {
+    method: 'POST',
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name || 'photo.jpg') },
+    body: file,
+  });
+  if (res.status === 401) { window.location.replace('/login.html'); throw new Error('Session expirée'); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+  return body.url;
+}
+
 function ouvrirEdl(loc, sens) {
   const machine = byId('FLOTTE', (loc['Machine envoyée'] || [])[0]);
   const existant = edlDe(loc, sens === 'aller' ? 'Aller' : 'Retour');
@@ -125,6 +140,7 @@ function ouvrirEdl(loc, sens) {
     machine,
     sens,
     api,
+    upload: uploadEdlPhoto,
     // Un brouillon se reprend la ou il s'est arrete ; un controle deja valide repart a neuf.
     dejaEnCours: existant && existant['Statut'] !== 'Validé' ? existant : null,
     /* load() sans `fresh` : les ecritures du formulaire sont passees par le serveur, qui a
