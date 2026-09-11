@@ -33,7 +33,13 @@ echo "1/4 sauvegarde sur le VPS (bak-$stamp, snapshot complet)"
 ssh exoboost "cd /opt/exoboost-crm && cp -r public public.bak-$stamp && mkdir -p bak-$stamp   && cp -r public bak-$stamp/   && for f in server.js shopify-sync.js sender.js Dockerfile package.json package-lock.json; do        [ -f \$f ] && cp \$f bak-$stamp/ || true; done; true"
 
 echo "2/4 envoi des fichiers"
-scp -q server.js shopify-sync.js sender.js cache.js demo-pipeline.js pdf.js Dockerfile exoboost:/opt/exoboost-crm/
+# package.json/package-lock.json : rarement necessaires, mais indispensables des qu'une
+# dependance npm change (11/09 : qrcode pour le portail Lumecav). Sans eux le
+# `npm ci --omit=dev` du Dockerfile installe ce qui est DEJA sur le VPS, pas ce que git
+# demande, et un require() tout neuf fait crash-looper le conteneur au demarrage.
+scp -q server.js shopify-sync.js sender.js cache.js demo-pipeline.js pdf.js \
+       contrat.js facture.js Dockerfile package.json package-lock.json \
+       exoboost:/opt/exoboost-crm/
 # La liste est explicite, donc un nouveau fichier ne part PAS tout seul. Le 23/08,
 # rental.js et scheduler.js ont failli manquer : server.js les require au demarrage,
 # le conteneur aurait boucle sur un crash. Ajouter ici tout nouveau fichier de public/.
@@ -41,10 +47,14 @@ scp -q server.js shopify-sync.js sender.js cache.js demo-pipeline.js pdf.js Dock
 # rattrape. Les deux verifications de ce script ne suivent que ce que server.js require,
 # et lui n'est charge que par index.html. Absent, le conteneur demarre normalement et
 # c'est app.js qui casse dans le navigateur, a l'ouverture d'un dossier a l'etape 4.
+# edl-public.html/edl-public.js (11/09, portail Lumecav) : meme categorie de risque —
+# rien cote serveur ne les require, seul le navigateur de Lumecav les demande, en
+# scannant le QR. Absents, le scan tombe sur un 404 silencieux.
 scp -q public/app.js public/rental.js public/scheduler.js public/index.html \
        public/login.html public/styles.css public/logo.png \
        public/signature.html public/signature.js public/contrat-x-series-v13.html \
        public/etat-des-lieux.js public/edl-form.js \
+       public/edl-public.html public/edl-public.js \
        exoboost:/opt/exoboost-crm/public/
 
 # Les guides joints aux mails. Le Dockerfile fait « COPY pj ./pj » : sans ce dossier sur
