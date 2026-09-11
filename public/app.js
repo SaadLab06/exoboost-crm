@@ -1132,7 +1132,6 @@ function openDrawer(locId) {
         </div>
         <div class="field"><label>Étape</label>
           <select data-lf="Étape">${STEPS.map(s => `<option ${s === loc['Étape'] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-          <div class="r-sub">Colonne du pipeline : « ${esc(place.colonne)} » (${esc(place.raison)})</div>
         </div>
       </div>
     </section>
@@ -1144,6 +1143,30 @@ function openDrawer(locId) {
       </div>
       ${ext.length ? `<div class="r-sub" style="margin-top:10px">Rallongée par ${ext.map(r => esc(r['Référence'] || '')).join(', ')} · échéance réelle ${esc(fmtDate(finEffective(loc)) || '—')}</div>` : ''}
       ${(loc['Prolongation de'] || []).length ? `<div class="r-sub" style="margin-top:10px">Cette ligne est une rallonge de ${esc((byId('LOCATIONS', loc['Prolongation de'][0]) || {})['Référence'] || '')}</div>` : ''}
+    </section>
+    <section>
+      <h3>Livraison</h3>
+      <div class="field-grid">
+        <div class="field"><label>Date de livraison</label>
+          <input type="text" value="" placeholder="à créer, scan Chronopost" readonly title="Champ demandé par la maquette du 01/09. Il n'existe pas encore dans Airtable : il sera écrit par le webhook Chronopost « livré au point relais » et fera partir le compteur 72h d'accord tacite." ></div>
+        ${drawerField(loc, 'Point relais')}
+        ${drawerField(loc, 'Étiquette aller', 'url', { label: 'Lien étiquette aller', placeholder: 'https://... (étiquette Chronopost)' })}
+        ${drawerField(loc, 'Étiquette retour', 'url', { label: 'Lien étiquette retour', placeholder: 'https://... (étiquette prépayée)' })}
+        ${drawerField(loc, 'N° suivi aller')}
+        ${drawerField(loc, 'N° suivi retour')}
+      </div>
+    </section>
+    <section>
+      <h3>Contact SAV <span class="h3-note mut">hors mails automatiques</span></h3>
+      <div class="field-grid">
+        <div class="field"><label>Canal</label>
+          <input type="text" id="sav-canal" placeholder="téléphone, mail…"></div>
+        <div class="field"><label>Horodatage</label>
+          <input type="datetime-local" id="sav-horodatage"></div>
+      </div>
+      <div class="field"><label>Résumé</label>
+        <textarea id="sav-resume" placeholder="Résumé de l'échange"></textarea></div>
+      <div class="sms-actions"><button class="btn" id="sav-consigner">Consigner</button></div>
     </section>
     <section>
       <h3>Loyer &amp; caution</h3>
@@ -1159,20 +1182,11 @@ function openDrawer(locId) {
             <option value="0"${loc['Option Sérénité'] ? '' : ' selected'}>Non</option>
           </select></div>
         ${drawerField(loc, 'Caution', 'number', { label: 'Montant caution', readonly: true })}
+        ${drawerField(loc, 'Montant Option Sérénité', 'number', { label: 'Montant option caution', readonly: true })}
       </div>
       <div class="calc" id="loyer-calc"></div>
       <div class="calc" id="caution-calc"></div>
       <div id="regul-slot"></div>
-    </section>
-    <section>
-      <h3>Livraison</h3>
-      <div class="field-grid">
-        <div class="field"><label>Date de livraison</label>
-          <input type="text" value="" placeholder="à créer, scan Chronopost" readonly title="Champ demandé par la maquette du 01/09. Il n'existe pas encore dans Airtable : il sera écrit par le webhook Chronopost « livré au point relais » et fera partir le compteur 72h d'accord tacite." ></div>
-        ${drawerField(loc, 'Point relais')}
-        ${drawerField(loc, 'Étiquette aller', 'url', { label: 'Lien étiquette aller', placeholder: 'https://... (étiquette Chronopost)' })}
-        ${drawerField(loc, 'Étiquette retour', 'url', { label: 'Lien étiquette retour', placeholder: 'https://... (étiquette prépayée)' })}
-      </div>
     </section>
     <section>
       <h3>SMS à envoyer</h3>
@@ -1185,7 +1199,7 @@ function openDrawer(locId) {
       </div>
     </section>
     <section>
-      <h3>Mail à envoyer <span class="h3-note">2e temps</span></h3>
+      <h3>Mail à envoyer</h3>
       <div class="field"><label>Modèle</label><select id="mail-template"></select></div>
       <div class="field" style="margin-top:14px"><label>Objet</label>
         <input type="text" id="mail-objet"></div>
@@ -1206,13 +1220,6 @@ function openDrawer(locId) {
       <div class="field-grid">
         ${drawerField(loc, 'Date dépôt retour', 'date')}
         ${drawerField(loc, 'Date retour effective', 'date')}
-        ${drawerField(loc, 'N° suivi aller')}
-        ${drawerField(loc, 'N° suivi retour')}
-        ${drawerField(loc, 'Montant Option Sérénité', 'number')}
-        <div class="field"><label>Type de caution</label>
-          <input type="text" value="${loc['Option Sérénité'] ? 'Réduite (Option caution)' : 'Complète'}" readonly></div>
-        <div class="field"><label>Jours de retard</label>
-          <input type="text" value="${joursRetard(loc) === null ? 'pas encore rendu' : joursRetard(loc)}" readonly></div>
         <div class="field"><label>Caution remboursée</label>
           <select data-lf="Caution remboursée">
             <option value=""></option>
@@ -1239,39 +1246,20 @@ function openDrawer(locId) {
         ${loc['Étape'] === '8. Retour reçu / contrôle' ? `<button class="btn" id="btn-edl-retour">${esc(libelleEdl(loc, 'Retour', 'État des lieux retour'))}</button>` : ''}
       </div>
       <section>
-        <h3>Autre canal <span class="h3-note mut">WhatsApp, appel</span></h3>
-        <div class="field-grid">
-          <div class="field"><label>Canal</label>
-            <select id="autre-canal">${['WhatsApp', 'Appel'].map(c => `<option>${c}</option>`).join('')}</select></div>
-          <div class="field"><label>Modèle</label><select id="autre-template"></select></div>
-        </div>
-        <textarea class="sms-preview" id="autre-preview" placeholder="Texte du message (modifiable)"></textarea>
-        <div class="cell-sub" id="autre-compteur"></div>
-        <div class="sms-actions">
-          <button class="btn" id="autre-plan">Programmer</button>
-          <button class="btn primary" id="autre-sent">Marquer envoyé</button>
-        </div>
-      </section>
-      <section>
         <h3>Placer dans une colonne <span class="h3-note mut">outil de test</span></h3>
         <div class="field-grid">
           <div class="field"><label>Colonne visée</label>
             <select id="forcer-colonne">${COLONNES_TEST.map(c =>
               `<option ${c === place.colonne ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         </div>
-        <div class="cell-sub">Écrit les champs dont la colonne dépend (étape, dates, N° de suivi,
-          caution) pour que le dossier y tombe vraiment. Sur une vraie location ces champs sont
-          écrasés, et changer la date de fin change la durée donc le loyer.</div>
         <div class="sms-actions"><button class="btn" id="forcer-placer">Placer le dossier ici</button></div>
       </section>
-      <section id="chrono-slot"></section>
       <section id="journal-slot"></section>
     </details>
     <div class="drawer-save"><button class="btn primary" id="save-loc">Enregistrer</button></div>`;
 
-  // La chronologie est construite en DOM, pas par template : elle affiche des titres de
-  // messages et des descriptions d'incidents, c'est-a-dire du texte saisi a la main.
-  remplirChrono($('#chrono-slot'), loc);
+  // Chronologie retiree du volet le 11/09 (Gauthier : doublon de Communications).
+  // remplirChrono/chronologie restent en place, testes ailleurs (test-timeline.js).
   remplirJournal($('#journal-slot'), loc, client);
   remplirComms($('#comms-slot'), comms);
   remplirRegul($('#regul-slot'), loc);
@@ -1345,8 +1333,31 @@ function openDrawer(locId) {
 
   cablerEnvoi('sms', () => 'SMS');
   cablerEnvoi('mail', () => 'Email');
-  const rechargerAutre = cablerEnvoi('autre', () => $('#autre-canal').value);
-  $('#autre-canal').addEventListener('change', rechargerAutre);
+
+  /* Contact SAV (pop-up client 11/09) : saisie libre, hors mails automatiques,
+   * remplace le bloc « Autre canal » (WhatsApp/Appel par modele) retire le meme jour.
+   * Une ligne COMMUNICATIONS suffit, meme mecanique que le journal d'actions. */
+  const btnSav = $('#sav-consigner');
+  if (btnSav) btnSav.addEventListener('click', async () => {
+    const canal = $('#sav-canal').value.trim();
+    const resume = $('#sav-resume').value.trim();
+    if (!canal || !resume) { toast('Renseigne le canal et le résumé.'); return; }
+    const horo = $('#sav-horodatage').value;
+    btnSav.disabled = true;
+    try {
+      await createRecord('COMMUNICATIONS', {
+        'Titre': `Contact SAV - ${canal}`,
+        'Canal': canal,
+        'Statut': 'Fait',
+        'Date': horo ? new Date(horo).toISOString() : new Date().toISOString(),
+        'Contenu': resume,
+        'Location': [loc.id],
+        'Client': client ? [client.id] : [],
+      });
+      toast('Contact SAV consigné.');
+      openDrawer(loc.id);
+    } catch (e) { btnSav.disabled = false; toast(`Erreur : ${e.message}`); }
+  });
 
   const hintEl = $('#machine-hint');
   if (hintEl && !machine) {
@@ -1556,8 +1567,6 @@ function openDrawer(locId) {
   };
   $('#sms-sent').addEventListener('click', () => saveComm('sms', 'SMS', 'Envoyé'));
   $('#mail-sent').addEventListener('click', () => saveComm('mail', 'Email', 'Envoyé', true));
-  $('#autre-plan').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'À envoyer'));
-  $('#autre-sent').addEventListener('click', () => saveComm('autre', $('#autre-canal').value, 'Envoyé'));
 
 
   // Les fiches incident et entretien renvoient vers leur onglet.
@@ -1789,13 +1798,35 @@ const ACTIONS_JOURNAL = ['Étiquette créée', 'Carton préparé', 'Colis remis 
   'Colis reçu en retour', 'Contrôle retour fait', 'Autre'];
 const OPERATEURS = ['Lucho', 'Benoit', 'Clémente', 'Jay', 'Lukasz', 'Saad'];
 
+/* Trois actions du journal font aussi bouger le dossier, pas seulement le journal
+ * (Gauthier, pop-up client 11/09, section 3 « cas réels ») : avant ce correctif,
+ * consigner « Colis remis au transporteur » ou « Contrôle retour fait » ecrivait
+ * une ligne COMMUNICATIONS mais ne touchait aucun champ LOCATIONS, donc la colonne
+ * du pipeline (calculee depuis Étape/dates/N° de suivi/caution) ne bougeait jamais
+ * — le dossier #1019 en est l'exemple reel. Chaque entree ci-dessous ecrit EXACTEMENT
+ * le meme patch que le bouton d'etape equivalent (voir actionEtape plus haut), pour
+ * garder un seul endroit qui decide ce qu'une etape signifie.
+ * La sequence de cloture (mails, loyer final figé) reste reservee au bouton
+ * « Clôturer, bon état » : consigner ici avance seulement l'étape.
+ * « Carton préparé » et « Autre » restent des notes pures, rien ne les lit ailleurs. */
+const PATCH_JOURNAL = {
+  'Colis remis au transporteur': () => ({ 'Étape': '4. Expédié', 'Date envoi colis': new Date().toISOString().slice(0, 10) }),
+  'Colis reçu en retour': () => ({ 'Étape': '8. Retour reçu / contrôle', 'Date retour effective': new Date().toISOString().slice(0, 10) }),
+  'Contrôle retour fait': () => ({ 'Étape': '9. Clôturée' }),
+};
+
 function remplirJournal(slot, loc, client) {
   if (!slot) return;
   const selAction = el('select', {}, ACTIONS_JOURNAL.map(a => el('option', { text: a })));
   const libre = el('input', { type: 'text', placeholder: 'Précision (obligatoire si « Autre »)' });
+  // « Étiquette créée » n'a pas de patch automatique : un numero de suivi est une
+  // valeur, pas un booleen. Le champ n'apparait que pour cette action.
+  const suivi = el('input', { type: 'text', placeholder: 'N° de suivi aller', hidden: true });
   const par = el('input', { type: 'text', list: 'journal-operateurs', placeholder: 'Qui' });
   const dl = el('datalist', { id: 'journal-operateurs' }, OPERATEURS.map(o => el('option', { value: o })));
   const btn = el('button', { class: 'btn', text: 'Consigner' });
+
+  selAction.addEventListener('change', () => { suivi.hidden = selAction.value !== 'Étiquette créée'; });
 
   btn.addEventListener('click', async () => {
     const type = selAction.value;
@@ -1814,14 +1845,18 @@ function remplirJournal(slot, loc, client) {
         'Location': [loc.id],
         'Client': client ? [client.id] : [],
       });
+      let patch = PATCH_JOURNAL[type] ? PATCH_JOURNAL[type]() : null;
+      if (type === 'Étiquette créée' && suivi.value.trim()) patch = { 'N° suivi aller': suivi.value.trim() };
+      if (patch) await patchRecord('LOCATIONS', loc.id, patch);
       toast('Action consignée.');
+      if (patch) renderAll();
       openDrawer(loc.id);
     } catch (e) { btn.disabled = false; toast(`Erreur : ${e.message}`); }
   });
 
   slot.replaceChildren(...[
     el('h3', { text: "Journal d'actions" }),
-    el('div', { class: 'journal-form' }, selAction, libre, par, dl, btn),
+    el('div', { class: 'journal-form' }, selAction, libre, suivi, par, dl, btn),
   ]);
 }
 
