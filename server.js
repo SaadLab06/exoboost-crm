@@ -358,6 +358,78 @@ async function etatDesLieuxRetourDe(locationId) {
   return candidats[0];
 }
 
+/* Meme filtre que etatDesLieuxRetourDe, cote Aller : c'est elle qu'on attache au mail 3
+ * (Gauthier, 11/09 : confirmer que l'etat des lieux aller est genere et inclus dans MAIL
+ * 3). Contrairement au `depart` de dernierDepart() ci-dessus, CETTE location precise, pas
+ * une precedente : c'est le carton reellement prepare pour CE client qui doit partir dans
+ * son mail d'arrivee, pas celui d'un client anterieur. */
+async function etatDesLieuxAllerDe(locationId) {
+  if (!locationId) return null;
+  const tous = await listAll('ETATS DES LIEUX');
+  const candidats = tous.filter(r => (r['Location'] || [])[0] === locationId
+    && r['Sens'] === 'Aller' && r['Statut'] === 'Validé');
+  if (!candidats.length) return null;
+  candidats.sort((a, b) => new Date(b['Date du contrôle'] || b.createdTime)
+    - new Date(a['Date du contrôle'] || a.createdTime));
+  return candidats[0];
+}
+
+/* Ce que Gauthier consignait a la main dans le journal d'actions (11/09, « ça serait bien
+ * qu'à termes l'enregistrement des états des lieux soit renseigné automatiquement et
+ * valide l'étape prévue ») : valider un etat des lieux journalise le geste tout seul, et
+ * pour un retour fait aussi avancer le dossier — sans repasser par le formulaire
+ * « Journal d'actions » de app.js. Memes champs COMMUNICATIONS que remplirJournal(), meme
+ * patch LOCATIONS que PATCH_JOURNAL['Contrôle retour fait'] pour le cas conforme : un seul
+ * endroit qui decide ce qu'une etape signifie reste vrai si celui-ci ne le redecide pas a
+ * cote (meme principe que le commentaire du 11/09 sur PATCH_JOURNAL dans app.js).
+ *
+ * Non conforme -> « Litige état (9.1) », qui place le dossier en colonne v15
+ * « 12. Retenue à valider » (voir patchPourColonne dans rental.js). Conforme -> « 9.
+ * Clôturée », colonne « 11. Caution à rembourser ».
+ *
+ * Best-effort et jamais bloquant : la saisie de l'operateur est deja ecrite dans ETATS
+ * DES LIEUX au moment ou cette fonction tourne, une panne ici ne doit jamais la remettre
+ * en cause ni faire echouer sa reponse HTTP. */
+async function apresValidationEdl(locId, champsEDL) {
+  if (!locId || (champsEDL || {})['Statut'] !== 'Validé') return;
+  try {
+    const loc = await getRecord('LOCATIONS', locId);
+    if (!loc) return;
+    const sens = champsEDL['Sens'] === 'Aller' ? 'Aller' : 'Retour';
+    const journal = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName('COMMUNICATIONS'))}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        records: [{
+          fields: {
+            'Titre': sens === 'Aller' ? 'Carton prêt' : 'Contrôlé',
+            'Canal': 'Action',
+            'Statut': 'Fait',
+            'Date': new Date().toISOString(),
+            'Contenu': '',
+            'Par': champsEDL['Contrôlé par'] || '',
+            'Location': [locId],
+            'Client': loc['Client'] || [],
+          },
+        }],
+        typecast: true,
+      }),
+    });
+    cache.majLigne('COMMUNICATIONS', { id: journal.records[0].id, ...journal.records[0].fields });
+
+    if (sens === 'Retour') {
+      const conforme = champsEDL['Conclusion'] === EDL.RETOUR.conclusion.options[0];
+      const patch = conforme ? { 'Étape': '9. Clôturée' } : { 'Étape': 'Litige état (9.1)' };
+      const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName('LOCATIONS'))}/${locId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ fields: patch, typecast: true }),
+      });
+      cache.majLigne('LOCATIONS', { id: body.id, ...body.fields });
+    }
+  } catch (e) {
+    console.error('apresValidationEdl:', e.message);
+  }
+}
+
 async function rendreEtatDesLieux(id) {
   const rec = await getRecord('ETATS DES LIEUX', id);
   if (!rec) return null;
@@ -440,6 +512,7 @@ app.patch('/api/edl-public/:locId/:recordId', async (req, res) => {
       body: JSON.stringify({ fields: champs, typecast: true }),
     });
     cache.majLigne('EDL', { id: body.id, ...body.fields });
+    await apresValidationEdl(req.params.locId, body.fields);
     res.json({ id: body.id, ...body.fields });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
@@ -592,6 +665,7 @@ app.patch('/api/records/:table/:id', async (req, res) => {
     });
     // La reponse Airtable porte l'enregistrement complet : le cache reste exact sans relire.
     cache.majLigne(req.params.table, { id: body.id, ...body.fields });
+    if (req.params.table === 'EDL') await apresValidationEdl((body.fields['Location'] || [])[0], body.fields);
     res.json({ id: body.id, ...body.fields });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
@@ -896,10 +970,11 @@ async function pieceJointeDynamique(comm) {
     throw err;
   }
 
-  if (type === 'etat-des-lieux') {
-    const rec = await etatDesLieuxRetourDe(locId);
+  if (type === 'etat-des-lieux' || type === 'etat-des-lieux-aller') {
+    const aller = type === 'etat-des-lieux-aller';
+    const rec = aller ? await etatDesLieuxAllerDe(locId) : await etatDesLieuxRetourDe(locId);
     if (!rec) {
-      const err = new Error("Aucun état des lieux retour validé pour cette location : ce mail ne peut pas partir sans sa pièce jointe.");
+      const err = new Error(`Aucun état des lieux ${aller ? 'aller' : 'retour'} validé pour cette location : ce mail ne peut pas partir sans sa pièce jointe.`);
       err.status = 409;
       throw err;
     }

@@ -10,6 +10,7 @@
 require('dotenv').config({ quiet: true });
 const { spawn } = require('child_process');
 const assert = require('assert');
+const { RETOUR } = require('./public/etat-des-lieux.js');
 
 let ok = 0;
 const check = (label, cond) => { assert.ok(cond, 'ECHEC : ' + label); console.log('  OK ' + label); ok++; };
@@ -65,6 +66,30 @@ const cleanup = [];
   const relu1 = await (await fetch(`${AT}/${TABLE_EDL}/${bPost.id}`, { headers: atHead })).json();
   check('le Statut n a pas bouge apres la tentative croisee refusee', relu1.fields['Statut'] === 'Brouillon');
 
+  // Snapshot AVANT le PATCH qui valide, pas apres : c'est ce PATCH qui journalise, et locA
+  // est un dossier REEL qui peut deja porter d'anciennes lignes « Carton prêt »/« Contrôlé »
+  // (Gauthier, 11/09). Seule la difference entre les deux releves est forcement la notre.
+  //
+  // Piege Airtable : {Location} DANS une filterByFormula resout la valeur AFFICHEE des
+  // fiches liees (leur champ primaire), pas leur id — FIND(id, ARRAYJOIN({Location})) ne
+  // matche donc jamais rien. On liste toute la table (56 lignes aujourd'hui, sans commune
+  // mesure avec une pagination reelle) et on filtre cote client sur le vrai tableau d'ids,
+  // exactement comme le fait le serveur lui-meme (etatDesLieuxRetourDe et consorts).
+  async function toutesCommunications() {
+    let records = [], offset;
+    do {
+      const url = new URL(`${AT}/COMMUNICATIONS`);
+      url.searchParams.set('pageSize', '100');
+      if (offset) url.searchParams.set('offset', offset);
+      const body = await (await fetch(url, { headers: atHead })).json();
+      records = records.concat(body.records || []);
+      offset = body.offset;
+    } while (offset);
+    return records.filter(r => (r.fields['Location'] || [])[0] === locA.id);
+  }
+  const nouvellesLignes = async (avant) => (await toutesCommunications()).filter(r => !avant.has(r.id));
+  const avantAller = new Set((await toutesCommunications()).map(r => r.id));
+
   const rOwnPatch = await api(`/api/edl-public/${locA.id}/${bPost.id}`, {
     method: 'PATCH',
     body: JSON.stringify({ fields: { 'Statut': 'Validé' } }),
@@ -72,6 +97,48 @@ const cleanup = [];
   check('patcher via le BON lien (locA) reussit', rOwnPatch.ok);
   const relu2 = await (await fetch(`${AT}/${TABLE_EDL}/${bPost.id}`, { headers: atHead })).json();
   check('le Statut est bien passe a Valide', relu2.fields['Statut'] === 'Validé');
+
+  console.log('\n# effet de bord (Gauthier, 11/09) : valider journalise automatiquement');
+  // bPost (deja valide juste au-dessus) est un Aller : la ligne "Carton prêt" est deja partie.
+  const lignesAller = await nouvellesLignes(avantAller);
+  check('valider un EDL Aller ecrit "Carton prêt" dans le journal, tout seul',
+    lignesAller.length === 1 && lignesAller[0].fields['Titre'] === 'Carton prêt'
+    && lignesAller[0].fields['Canal'] === 'Action');
+  for (const r of lignesAller) cleanup.push(() => fetch(`${AT}/COMMUNICATIONS/${r.id}`, { method: 'DELETE', headers: atHead }));
+
+  console.log('\n# effet de bord (Gauthier, 11/09) : le retour journalise ET bascule le dossier');
+  const etapeAvant = (await (await fetch(`${AT}/LOCATIONS/${locA.id}`, { headers: atHead })).json()).fields['Étape'];
+  cleanup.push(() => fetch(`${AT}/LOCATIONS/${locA.id}`, {
+    method: 'PATCH', headers: atHead, body: JSON.stringify({ fields: { 'Étape': etapeAvant } }),
+  }));
+
+  async function validerRetour(conclusion) {
+    const avant = new Set((await toutesCommunications()).map(r => r.id));
+    const rPost2 = await api(`/api/edl-public/${locA.id}`, {
+      method: 'POST',
+      body: JSON.stringify({ fields: { 'Sens': 'Retour', 'Statut': 'Brouillon', 'Conclusion': conclusion } }),
+    });
+    const bPost2 = await rPost2.json();
+    cleanup.push(() => fetch(`${AT}/${TABLE_EDL}/${bPost2.id}`, { method: 'DELETE', headers: atHead }));
+    await api(`/api/edl-public/${locA.id}/${bPost2.id}`, {
+      method: 'PATCH', body: JSON.stringify({ fields: { 'Statut': 'Validé' } }),
+    });
+    const lignes = await nouvellesLignes(avant);
+    for (const r of lignes) cleanup.push(() => fetch(`${AT}/COMMUNICATIONS/${r.id}`, { method: 'DELETE', headers: atHead }));
+    const loc = await (await fetch(`${AT}/LOCATIONS/${locA.id}`, { headers: atHead })).json();
+    return { lignes, etape: loc.fields['Étape'] };
+  }
+
+  const conforme = await validerRetour(RETOUR.conclusion.options[0]);
+  check('retour conforme journalise "Contrôlé"',
+    conforme.lignes.length === 1 && conforme.lignes[0].fields['Titre'] === 'Contrôlé');
+  check('retour conforme bascule le dossier en "9. Clôturée" (colonne 11)', conforme.etape === '9. Clôturée');
+
+  const nonConforme = await validerRetour(RETOUR.conclusion.options[1]);
+  check('retour non conforme journalise aussi "Contrôlé"',
+    nonConforme.lignes.length === 1 && nonConforme.lignes[0].fields['Titre'] === 'Contrôlé');
+  check('retour non conforme bascule le dossier en "Litige état (9.1)" (colonne 12)',
+    nonConforme.etape === 'Litige état (9.1)');
 
   console.log('\n# le QR (staff, pas Lumecav) reste derriere la session');
   const rQr = await api(`/api/edl-qr/${locA.id}/aller`);

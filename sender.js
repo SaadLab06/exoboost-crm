@@ -70,6 +70,10 @@ const PIECES_JOINTES = {
  * Meme cle que PIECES_JOINTES : le champ « Modèle » de COMMUNICATIONS. Un modele absent
  * d'ici n'attend rien de dynamique, ce qui reste le comportement par defaut. */
 const PIECES_JOINTES_DYNAMIQUES = {
+  // Gauthier, 11/09 : confirmer que l'etat des lieux aller part bien avec le mail
+  // d'arrivee. S'ajoute aux guides statiques de PIECES_JOINTES ci-dessus, ne les remplace
+  // pas (piecesJointes() et cette table se combinent dans /api/envoi/:id).
+  'Email 3 - Exo arrivé + guides': 'etat-des-lieux-aller',
   'Email 7 - OK + retour caution 7j': 'etat-des-lieux',
   'Email 9 - Retenu sur caution': 'etat-des-lieux',
   'Email 8 - Caution remboursée': 'facture',

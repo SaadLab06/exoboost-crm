@@ -307,13 +307,7 @@
             onchange: (e) => { etat.motorise = e.target.checked; rendre(); },
           }),
           ' Modèle motorisé ',
-          h('span', { class: 'mut', texte: '(affiche la section batterie)' })),
-        h('p', {
-          class: 'edl-note',
-          texte: '« Choisir la photo » envoie directement vers le dossier Drive partagé et '
-            + 'remplit le lien. Le lien peut aussi se coller à la main (Signal, autre dossier…), '
-            + 'le CRM ne stocke jamais le fichier lui-même.',
-        }));
+          h('span', { class: 'mut', texte: '(affiche la section batterie)' })));
     }
 
     function ligneMotif(q, r) {
@@ -465,7 +459,11 @@
     function ecranFin() {
       const msgPdf = h('div', { class: 'cell-sub' });
       return h('div', { class: 'edl-card' },
-        h('h3', { texte: 'Contrôle enregistré' }),
+        h('h3', { texte: 'État des lieux terminé' }),
+        h('p', {
+          class: 'edl-note',
+          texte: 'Données enregistrées. Vous pouvez fermer la fenêtre.',
+        }),
         h('p', {
           class: 'edl-note',
           texte: "La fiche est validée dans Airtable. Elle servira d'état de référence « AU DÉPART » "

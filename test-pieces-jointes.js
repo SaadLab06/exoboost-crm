@@ -91,10 +91,17 @@ check('mail 9 (retenue) attend un etat des lieux',
   PIECES_JOINTES_DYNAMIQUES['Email 9 - Retenu sur caution'] === 'etat-des-lieux');
 check('mail 8 (cloture) attend une facture',
   PIECES_JOINTES_DYNAMIQUES['Email 8 - Caution remboursée'] === 'facture');
-check('chaque type declare est connu (etat-des-lieux ou facture)',
-  Object.values(PIECES_JOINTES_DYNAMIQUES).every(t => t === 'etat-des-lieux' || t === 'facture'));
-check('aucun modele n\'a a la fois une piece statique ET dynamique',
-  Object.keys(PIECES_JOINTES_DYNAMIQUES).every(m => !(m in PIECES_JOINTES)));
+check('mail 3 (arrivee) attend un etat des lieux aller',
+  PIECES_JOINTES_DYNAMIQUES['Email 3 - Exo arrivé + guides'] === 'etat-des-lieux-aller');
+check('chaque type declare est connu (etat-des-lieux, etat-des-lieux-aller ou facture)',
+  Object.values(PIECES_JOINTES_DYNAMIQUES).every(t => ['etat-des-lieux', 'etat-des-lieux-aller', 'facture'].includes(t)));
+/* Depuis le 11/09, Email 3 cumule DELIBEREMENT les deux regimes : ses 3 guides statiques
+ * (PIECES_JOINTES) plus l'etat des lieux aller genere pour ce dossier (Gauthier, confirmer
+ * que l'aller part avec le mail d'arrivee). Les autres modeles restent single-regime :
+ * seul Email 3 a le droit de cumuler. */
+check('seul Email 3 cumule statique et dynamique',
+  Object.keys(PIECES_JOINTES_DYNAMIQUES).filter(m => m in PIECES_JOINTES)
+    .every(m => m === 'Email 3 - Exo arrivé + guides'));
 
 console.log('\n# msg.pj : la piece DYNAMIQUE deja produite par l\'appelant part bien dans le mail');
 const pieceDynamique = { content: 'JVBERi0=', name: 'etat-des-lieux-LOC-2026-014.pdf' };
@@ -110,8 +117,9 @@ check('la piece dynamique est dans l\'attachment Brevo',
 check('un modele sans piece statique ET une piece dynamique : un seul attachment, pas zero',
   corpsDynamique.attachment.length === 1);
 
-// Un modele qui a AUSSI des pieces statiques (cas hypothetique, aucun aujourd'hui) doit
-// pouvoir cumuler les deux sans que l'une efface l'autre.
+// Email 3 a AUSSI des pieces statiques (les 3 guides), et depuis le 11/09 une piece
+// dynamique en plus (l'etat des lieux aller) : les deux doivent cumuler sans que l'une
+// efface l'autre.
 const avecLesDeux = CANAUX.Email.requete(env, {
   canal: 'Email', destinataire: 'client@exemple.test', texte: 'bonjour',
   objet: 'Exo arrivé', modele: 'Email 3 - Exo arrivé + guides',
