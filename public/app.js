@@ -1157,6 +1157,18 @@ function openDrawer(locId) {
       </div>
     </section>
     <section>
+      <h3>QR Lumecav <span class="h3-note mut">envoi / retour</span></h3>
+      <div class="field-grid">
+        <div class="field"><label>Envoi — préparation carton</label>
+          <img src="/api/edl-qr/${loc.id}/aller" alt="QR envoi" width="140" height="140">
+          <input type="text" readonly value="${esc(location.origin)}/edl-public.html?loc=${esc(loc.id)}&sens=aller" onclick="this.select()"></div>
+        <div class="field"><label>Retour — contrôle</label>
+          <img src="/api/edl-qr/${loc.id}/retour" alt="QR retour" width="140" height="140">
+          <input type="text" readonly value="${esc(location.origin)}/edl-public.html?loc=${esc(loc.id)}&sens=retour" onclick="this.select()"></div>
+      </div>
+      <div class="r-sub">À scanner ou transmettre à Lumecav : ouvre le questionnaire du dossier sans compte CRM.</div>
+    </section>
+    <section>
       <h3>Contact SAV <span class="h3-note mut">hors mails automatiques</span></h3>
       <div class="field-grid">
         <div class="field"><label>Canal</label>

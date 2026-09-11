@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>État des lieux — Exoboost</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { padding: 24px 16px 60px; }
+  .edl-wrap { max-width: 760px; margin: 0 auto; }
+  .edl-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .edl-header img { height: 32px; }
+  .edl-title { font-weight: 700; font-size: 18px; }
+  #etat { padding: 40px 24px; text-align: center; color: var(--grey-600); }
+</style>
+</head>
+<body>
+<div class="edl-wrap">
+  <div class="edl-header">
+    <img src="logo.png" alt="Exoboost">
+    <div class="edl-title">Questionnaire état des lieux</div>
+  </div>
+  <div id="etat">Chargement…</div>
+</div>
+<script src="rental.js"></script>
+<script src="etat-des-lieux.js"></script>
+<script src="edl-form.js"></script>
+<script src="edl-public.js"></script>
+</body>
+</html>

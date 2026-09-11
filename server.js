@@ -13,6 +13,7 @@ const EDL = require('./public/etat-des-lieux.js');
 const Contrat = require('./contrat.js');
 const Facture = require('./facture.js');
 const { pdf, LARGEUR } = require('./pdf.js');
+const QRCode = require('qrcode');
 
 /* Pipeline de DEMONSTRATION. Demande de Gauthier le 02/09 : des dossiers fictifs a
  * chaque etape, avec leurs mails et SMS, pour relire le pipeline avant deploiement.
@@ -385,10 +386,68 @@ app.get('/api/etat-des-lieux/:id/pdf', async (req, res) => {
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
+/* Portail Lumecav (Gauthier, 11/09 : « ils ont besoin du QR code d'appel des
+ * questionnaires pour les envois et les retours »). Lumecav n'a pas de compte CRM, et
+ * un compte partage de plus affaiblirait le systeme de session existant pour rien.
+ * Meme modele de securite que la signature et les PDF juste au-dessus : l'id Airtable
+ * de la location tient lieu de jeton, personne ne le devine. La page publique
+ * (public/edl-public.html) rejoue EdlForm.ouvrir() a l'identique, avec un `api()` qui
+ * pointe ici plutot que sur /api/records/EDL (reserve aux sessions, voir plus bas). */
+app.get('/api/edl-public/:locId/:sens', async (req, res) => {
+  try {
+    const sens = req.params.sens === 'aller' ? 'Aller' : 'Retour';
+    const loc = await getRecord('LOCATIONS', req.params.locId);
+    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
+    const machine = (loc['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
+    const tous = await listAll('ETATS DES LIEUX');
+    const dejaEnCours = tous
+      .filter(r => (r['Location'] || [])[0] === loc.id && r['Sens'] === sens && r['Statut'] !== 'Validé')
+      .sort((a, b) => new Date(b['Date du contrôle'] || b.createdTime) - new Date(a['Date du contrôle'] || a.createdTime))[0] || null;
+    res.json({ loc, machine, dejaEnCours });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+/* Ecriture : memes formes que POST/PATCH /api/records/EDL (generique, sous garde de
+ * session), mais bornee a la table EDL et a la location du lien. Un lien donne a Lumecav
+ * pour le carton #1019 ne doit jamais pouvoir toucher un autre dossier, meme en devinant
+ * un id de brouillon — d'ou la verification sur PATCH que la fiche visee appartient bien
+ * a :locId avant d'ecrire dessus. */
+app.post('/api/edl-public/:locId', async (req, res) => {
+  try {
+    const loc = await getRecord('LOCATIONS', req.params.locId);
+    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
+    const champs = { ...(req.body.fields || {}), 'Location': [loc.id] };
+    const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName('EDL'))}`, {
+      method: 'POST',
+      body: JSON.stringify({ records: [{ fields: champs }], typecast: true }),
+    });
+    const rec = body.records[0];
+    cache.majLigne('EDL', { id: rec.id, ...rec.fields });
+    res.json({ id: rec.id, ...rec.fields });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+app.patch('/api/edl-public/:locId/:recordId', async (req, res) => {
+  try {
+    const existant = await getRecord('ETATS DES LIEUX', req.params.recordId);
+    if (!existant || (existant['Location'] || [])[0] !== req.params.locId) {
+      return res.status(404).json({ error: 'Fiche introuvable pour cette location.' });
+    }
+    const champs = { ...(req.body.fields || {}), 'Location': [req.params.locId] };
+    const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName('EDL'))}/${req.params.recordId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ fields: champs, typecast: true }),
+    });
+    cache.majLigne('EDL', { id: body.id, ...body.fields });
+    res.json({ id: body.id, ...body.fields });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
 // Tout le reste exige une session. Seule la page de connexion et ses ressources passent.
 const PUBLIC = new Set([
   '/login.html', '/logo.png', '/styles.css', '/favicon.ico',
   '/signature.html', '/signature.js', '/contrat-x-series-v13.html', '/rental.js',
+  '/edl-public.html', '/edl-public.js', '/etat-des-lieux.js', '/edl-form.js',
 ]);
 app.use((req, res, next) => {
   if (!APP_USER || !APP_PASS) return next();
@@ -528,6 +587,20 @@ app.post('/api/records/:table', async (req, res) => {
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
+});
+
+/* QR code pour Lumecav (Gauthier, 11/09). Encode l'URL de la page publique
+ * edl-public.html pour ce dossier et ce sens. Authentifiee : c'est un operateur du CRM
+ * qui l'affiche ou l'imprime pour Lumecav, pas Lumecav qui vient la chercher elle-meme
+ * — la page qu'elle scanne, elle, est publique (voir /api/edl-public plus haut). */
+app.get('/api/edl-qr/:locId/:sens', async (req, res) => {
+  try {
+    const sens = req.params.sens === 'aller' ? 'aller' : 'retour';
+    const url = `${PUBLIC_BASE_URL}/edl-public.html?loc=${req.params.locId}&sens=${sens}`;
+    const png = await QRCode.toBuffer(url, { type: 'png', width: 300, margin: 1 });
+    res.setHeader('Content-Type', 'image/png');
+    res.send(png);
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 // ---- Synchro Shopify -> Airtable (bouton Actualiser + intervalle optionnel) ----
