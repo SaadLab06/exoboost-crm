@@ -6,6 +6,8 @@ const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
 const { messagesDus } = require('./public/scheduler');
 const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution, loyerFinal } = require('./public/rental');
+const Rental = require('./public/rental');
+const Suivi = require('./suivi.js');
 const { envoyer, blocage, destinataire, etat: etatEnvoi, PIECES_JOINTES_DYNAMIQUES } = require('./sender');
 const { creerCache } = require('./cache');
 const { ajouterDemo } = require('./demo-pipeline');
@@ -824,6 +826,87 @@ if (Number(process.env.RELANCES_INTERVAL_MIN) > 0) {
   setInterval(() => runRelances().catch(e => console.error('relances', e.message)),
     Number(process.env.RELANCES_INTERVAL_MIN) * 60000);
   console.log(`Relances : toutes les ${process.env.RELANCES_INTERVAL_MIN} min, mise en file uniquement.`);
+}
+
+/* ---- Suivi des colis (La Poste Suivi v2) ----
+ * Ne fait qu'une chose : quand le RETOUR est confirme livre par le transporteur, pose
+ * exactement le meme patch que le bouton "Colis reçu en retour" (app.js, PATCH_JOURNAL) —
+ * meme etape, meme champ — plus une ligne au journal COMMUNICATIONS pour dire que c'est
+ * arrive tout seul.
+ *
+ * Le sens ALLER n'est PAS ecrit ici alors qu'aInterroger le rend : sa condition d'arret
+ * est "Date début", qui est la date de location PREVUE synchronisee depuis Shopify
+ * (shopify-sync.js), pas un signal de livraison. L'ecraser casserait la duree et la
+ * facturation (loyerFinal). Tant qu'aucun champ dedie n'existe pour "livre chez le
+ * client", l'aller reste interroge par aInterroger mais son resultat n'est pas ecrit.
+ *
+ * Coupe par defaut comme le reste : sans LAPOSTE_KEY, Suivi.suivre() repond
+ * { connu:false } sans jamais appeler La Poste (voir suivi.js). SUIVI_INTERVAL_MIN dans
+ * .env pour allumer la boucle ; POST /api/suivi?dry=1 pour voir ce qu'elle ferait sans
+ * rien ecrire, meme principe que /api/relances?dry=1.
+ */
+async function runSuivi({ dry } = {}) {
+  const locations = await listAll(tableName('LOCATIONS'));
+  const aInterroger = Suivi.aInterroger(locations, Rental).filter(x => x.sens === 'retour');
+
+  const resultats = [];
+  for (const item of aInterroger) {
+    const r = await Suivi.suivre(item.idship, { env: process.env });
+    resultats.push({ ...item, ...r });
+    if (dry || !r.connu || !r.rendu) continue;
+
+    try {
+      const patch = {
+        'Étape': '8. Retour reçu / contrôle',
+        // Date de l'evenement rapporte par le transporteur, pas la date du sondage : le
+        // depot peut avoir eu lieu avant qu'on interroge. Repli sur aujourd'hui si le
+        // transporteur ne date pas l'evenement (rare, voir suivi.js).
+        'Date retour effective': (r.date || new Date().toISOString()).slice(0, 10),
+      };
+      const body = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName('LOCATIONS'))}/${item.locId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ fields: patch, typecast: true }),
+      });
+      cache.majLigne('LOCATIONS', { id: body.id, ...body.fields });
+
+      const loc = locations.find(l => l.id === item.locId);
+      const journal = await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent(tableName('COMMUNICATIONS'))}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          records: [{
+            fields: {
+              'Titre': 'Colis reçu',
+              'Canal': 'Action',
+              'Statut': 'Fait',
+              'Date': new Date().toISOString(),
+              'Contenu': `Suivi La Poste : ${item.idship}${r.libelle ? ', ' + r.libelle : ''}`,
+              'Par': 'Suivi auto (La Poste)',
+              'Location': [item.locId],
+              'Client': loc ? (loc['Client'] || []) : [],
+            },
+          }],
+          typecast: true,
+        }),
+      });
+      cache.majLigne('COMMUNICATIONS', { id: journal.records[0].id, ...journal.records[0].fields });
+    } catch (e) {
+      // Best-effort, comme apresValidationEdl : un raté ici ne doit jamais casser la
+      // boucle pour les dossiers suivants, ni faire planter l'intervalle.
+      console.error('runSuivi patch', item.locId, e.message);
+    }
+  }
+  return { interroges: aInterroger.length, resultats, dry: !!dry };
+}
+
+app.post('/api/suivi', async (req, res) => {
+  try { res.json(await runSuivi({ dry: req.query.dry === '1' })); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+if (Number(process.env.SUIVI_INTERVAL_MIN) > 0) {
+  setInterval(() => runSuivi().catch(e => console.error('suivi', e.message)),
+    Number(process.env.SUIVI_INTERVAL_MIN) * 60000);
+  console.log(`Suivi colis : toutes les ${process.env.SUIVI_INTERVAL_MIN} min, retour uniquement.`);
 }
 
 /* Produit la facture d'une location : ecrit le registre (table FACTURES, numerotation
