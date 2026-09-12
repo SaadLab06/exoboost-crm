@@ -66,18 +66,6 @@
     return manques;
   }
 
-  /* Ou reprendre la serie de prises de vue d'une section. Les onze photos se prennent
-   * « une par ecran » (etat-des-lieux.js), donc il faut savoir sur laquelle atterrir :
-   * la premiere qui manque, sinon la derniere. Une seule regle pour les trois cas :
-   * entree dans la section, retour par « Précédent », et reprise d'un brouillon
-   * interrompu au milieu de la serie. */
-  function photoDepart(section, etat) {
-    const photos = (section || {}).photos || [];
-    if (!photos.length) return 0;
-    const manquante = photos.findIndex(nom => !(etat.photos || {})[nom]);
-    return manquante === -1 ? photos.length - 1 : manquante;
-  }
-
   const pointsSignales = (etat) =>
     Object.keys(etat.points || {}).filter(k => etat.points[k] === 'signale');
 
@@ -281,7 +269,6 @@
 
     const sectionsVisibles = () => EDL.sections(questionnaire, { motorise: etat.motorise !== false, sens });
     let etape = 0; // 0 = intro, 1..n = sections, n+1 = conclusion
-    let photoIndex = 0; // prise de vue en cours dans une section a photos
     let message = '';
     let termine = false;
 
@@ -431,19 +418,16 @@
           })
           : null,
         (section.photos || []).length
-          /* Une seule prise de vue affichee a la fois, pas les onze en grille : l'operateur
-           * a les mains prises et suit une consigne a l'ecran, il ne choisit pas dans une
-           * liste. Le compteur dit ou il en est, « Photo suivante » (voir avancer())
-           * enchaine la suivante. */
+          /* Les onze prises de vue sont toutes a l'ecran, pas une par ecran : l'operateur
+           * choisit laquelle il fait, et surtout laquelle il refait. Les imposer dans
+           * l'ordre obligeait a repasser par les precedentes pour corriger la quatrieme.
+           * Le compteur remplace ce que l'ordre impose donnait : savoir ou on en est. */
           ? (() => {
-            const total = section.photos.length;
-            const i = Math.min(Math.max(photoIndex, 0), total - 1);
             const faites = section.photos.filter(nom => etat.photos[nom]).length;
-            return h('div', { class: 'edl-photo-serie' },
+            return h('div', {},
               h('div', { class: 'edl-photo-compteur' },
-                h('strong', { texte: `Prise de vue ${i + 1} / ${total}` }),
-                h('span', { class: 'mut', texte: ` · ${faites} enregistrée${faites > 1 ? 's' : ''}` })),
-              champPhoto(section.photos[i], section.photos[i]));
+                h('strong', { texte: `${faites} / ${section.photos.length} prises de vue enregistrées` })),
+              h('div', { class: 'edl-photo-liste' }, section.photos.map(nom => champPhoto(nom, nom))));
           })()
           : null,
         q
@@ -554,15 +538,10 @@
         titreEtape = `Section ${etape}/${sections.length}`;
       } else { corps = ecranConclusion(); titreEtape = 'Conclusion'; }
 
-      const sectionCourante = etape >= 1 && etape <= sections.length ? sections[etape - 1] : null;
-      const photosSection = (sectionCourante || {}).photos || [];
-      const encorePhoto = photoIndex < photosSection.length - 1;
-
       const libelleSuivant = termine ? null
         : etape === 0 ? 'Commencer'
-          : encorePhoto ? 'Photo suivante'
-            : etape < derniere ? 'Valider la section'
-              : 'Terminer et enregistrer';
+          : etape < derniere ? 'Valider la section'
+            : 'Terminer et enregistrer';
 
       panneau.replaceChildren(
         h('header', { class: 'edl-head' },
@@ -579,15 +558,7 @@
           h('button', {
             class: 'btn ghost', texte: 'Précédent',
             disabled: etape === 0 || termine,
-            /* Reculer d'une prise de vue avant de reculer d'une section : sortir des
-             * photos parce qu'on veut refaire la precedente ferait tout reprendre. */
-            onclick: () => {
-              if (etape === 0 || termine) return;
-              if (photoIndex > 0 && (sectionCourante || {}).photos) photoIndex--;
-              else { etape--; photoIndex = photoDepart(sections[etape - 1], etat); }
-              message = '';
-              rendre();
-            },
+            onclick: () => { if (etape > 0) { etape--; message = ''; rendre(); } },
           }),
           h('span', { class: 'edl-msg', texte: message }),
           libelleSuivant ? h('button', { class: 'btn primary', texte: libelleSuivant, onclick: avancer }) : null));
@@ -602,34 +573,17 @@
         if (!etat.controleur) { message = 'Renseigne « Contrôlé par » avant de commencer.'; rendre(); return; }
         etat.date = new Date().toISOString();
         try { await sauver('Brouillon'); } catch (e) { return; }
-        etape = 1; photoIndex = photoDepart(sections[0], etat); message = ''; rendre();
+        etape = 1; message = ''; rendre();
         return;
       }
 
       if (etape <= sections.length) {
         const section = sections[etape - 1];
-
-        /* Serie de prises de vue : chaque photo est une etape a part entiere. On exige
-         * celle qui est a l'ecran puis on passe a la suivante, sans enregistrer entre
-         * deux (la photo est deja sur Drive, seul son lien attend la fin de section).
-         * manquePourValider() reste le garde-fou final, y compris pour des liens colles
-         * a la main sans passer par ce parcours. */
-        const photos = section.photos || [];
-        if (photoIndex < photos.length - 1) {
-          if (!etat.photos[photos[photoIndex]]) {
-            message = `Photo manquante : ${photos[photoIndex]}`;
-            rendre();
-            return;
-          }
-          photoIndex++; message = ''; rendre();
-          return;
-        }
-
         const manques = manquePourValider(section, etat);
         if (manques.length) { message = manques.join(' · '); rendre(); return; }
         etat.horodatages[section.id] = new Date().toISOString();
         try { await sauver('Brouillon'); } catch (e) { return; }
-        etape++; photoIndex = photoDepart(sections[etape - 1], etat); message = ''; rendre();
+        etape++; message = ''; rendre();
         return;
       }
 
@@ -646,7 +600,7 @@
   }
 
   return {
-    ouvrir, etatInitial, manquePourValider, pointsSignales, photoDepart,
+    ouvrir, etatInitial, manquePourValider, pointsSignales,
     retenueProposee, reference, champsAirtable, reprendre,
   };
 }));
