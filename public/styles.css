@@ -545,3 +545,18 @@ button, input, select, textarea { font-family: inherit; }
 .edl-question-lib { font-weight: 600; margin-bottom: 8px; }
 .edl-sinon { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .edl-total { margin: 12px 0; padding: 10px 12px; background: var(--blue-light); border-radius: var(--radius-sm); }
+
+/* ---- Prises de vue de l'etat des lieux ----
+   « Comme les applications » (Lukas, 12/09) : un bouton qui declenche l'appareil photo,
+   l'apercu du cliche juste en dessous, une seule prise de vue a l'ecran. Les cibles sont
+   volontairement hautes : la saisie se fait au telephone, en entrepot, souvent gante. */
+.edl-photo { display: flex; flex-direction: column; gap: 10px; }
+.edl-photo-bouton { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.edl-photo-bouton .btn { min-height: 44px; }
+.edl-photo-statut { font-size: 13px; }
+.edl-photo-apercu {
+  align-self: flex-start; max-width: 100%; max-height: 320px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); object-fit: contain;
+}
+.edl-photo-serie { margin-top: 12px; }
+.edl-photo-compteur { margin-bottom: 8px; font-size: 14px; }

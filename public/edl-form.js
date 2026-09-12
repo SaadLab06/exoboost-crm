@@ -66,6 +66,18 @@
     return manques;
   }
 
+  /* Ou reprendre la serie de prises de vue d'une section. Les onze photos se prennent
+   * « une par ecran » (etat-des-lieux.js), donc il faut savoir sur laquelle atterrir :
+   * la premiere qui manque, sinon la derniere. Une seule regle pour les trois cas :
+   * entree dans la section, retour par « Précédent », et reprise d'un brouillon
+   * interrompu au milieu de la serie. */
+  function photoDepart(section, etat) {
+    const photos = (section || {}).photos || [];
+    if (!photos.length) return 0;
+    const manquante = photos.findIndex(nom => !(etat.photos || {})[nom]);
+    return manquante === -1 ? photos.length - 1 : manquante;
+  }
+
   const pointsSignales = (etat) =>
     Object.keys(etat.points || {}).filter(k => etat.points[k] === 'signale');
 
@@ -175,41 +187,73 @@
     const upload = opts.upload;
 
     /* Un champ photo = le lien (modifiable a la main, colle depuis Signal/Drive comme
-     * avant) + un bouton qui automatise ce collage (Gauthier, 11/09) : « Choisir la
-     * photo » ouvre le selecteur natif du telephone (galerie ou appareil photo, le choix
-     * de l'operateur), envoie le fichier a Drive, et remplit le lien tout seul. Les deux
-     * ecrivent le MEME champ, etat.photos[cle] : rien d'autre dans le fichier ne change,
-     * blocs()/fiche() continuent de lire une simple URL. */
+     * avant) + deux boutons qui automatisent ce collage. « Prendre la photo » (Lukas,
+     * 12/09 : « comme les applications : un bouton prendre photo, l'utilisateur prend la
+     * photo directement dans le crm ») porte l'attribut capture : le telephone ouvre
+     * l'appareil photo arriere, pas la galerie, et rend le cliche a la page, qui l'envoie
+     * a Drive sans que l'operateur ait rien a coller. « Importer » garde l'ancien
+     * selecteur de fichiers, pour une photo deja prise et pour un poste fixe (capture y
+     * est ignore par le navigateur, qui retombe sur le selecteur : rien a detecter
+     * nous-memes). Les trois chemins ecrivent le MEME champ, etat.photos[cle] :
+     * blocs()/fiche() continuent de lire une simple URL.
+     *
+     * L'apercu vient du fichier local (URL.createObjectURL) et non de l'URL rendue :
+     * Drive repond un webViewLink, c'est-a-dire une page de visionneuse, qui ne s'affiche
+     * pas dans une balise img. Il disparait donc au changement d'ecran, la ou le lien,
+     * lui, reste. */
     function champPhoto(cle, libelle, note) {
       const zone = h('div', { class: 'edl-photo' });
       const lien = h('input', {
         type: 'url', valeur: etat.photos[cle] || '', placeholder: 'https://…',
         oninput: (e) => { etat.photos[cle] = e.target.value.trim(); },
       });
-      const statut = h('span', { class: 'mut edl-photo-statut' });
-      const fichier = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
-      const bouton = h('button', { type: 'button', class: 'btn', texte: 'Choisir la photo' });
+      const statut = h('span', {
+        class: 'mut edl-photo-statut',
+        texte: etat.photos[cle] ? 'Photo déjà enregistrée.' : '',
+      });
+      const apercu = h('img', { class: 'edl-photo-apercu', alt: '' });
+      apercu.hidden = true;
 
-      bouton.addEventListener('click', () => fichier.click());
-      fichier.addEventListener('change', async () => {
-        const f = fichier.files[0];
-        fichier.value = '';
+      const prendre = h('button', { type: 'button', class: 'btn primary', texte: 'Prendre la photo' });
+      const importer = h('button', { type: 'button', class: 'btn', texte: 'Importer' });
+      const appareil = h('input', {
+        type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none',
+      });
+      const galerie = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+
+      async function envoyer(input) {
+        const f = input.files[0];
+        input.value = '';
         if (!f || !upload) return;
-        bouton.disabled = true;
+        prendre.disabled = true;
+        importer.disabled = true;
         statut.textContent = 'Envoi…';
+        const local = URL.createObjectURL(f);
+        apercu.src = local;
+        apercu.hidden = false;
         try {
           const url = await upload(f);
           etat.photos[cle] = url;
           lien.value = url;
-          statut.textContent = 'Photo envoyée.';
+          statut.textContent = 'Photo enregistrée.';
         } catch (e) {
+          apercu.hidden = true;
+          URL.revokeObjectURL(local);
           statut.textContent = `Échec : ${e.message}`;
         } finally {
-          bouton.disabled = false;
+          prendre.disabled = false;
+          importer.disabled = false;
         }
-      });
+      }
 
-      zone.append(h('div', { class: 'edl-photo-bouton' }, bouton, statut), lien);
+      prendre.addEventListener('click', () => appareil.click());
+      importer.addEventListener('click', () => galerie.click());
+      appareil.addEventListener('change', () => envoyer(appareil));
+      galerie.addEventListener('change', () => envoyer(galerie));
+
+      zone.append(
+        h('div', { class: 'edl-photo-bouton' }, prendre, importer, statut),
+        appareil, galerie, apercu, lien);
       return champ(libelle, zone, note);
     }
 
@@ -237,6 +281,7 @@
 
     const sectionsVisibles = () => EDL.sections(questionnaire, { motorise: etat.motorise !== false, sens });
     let etape = 0; // 0 = intro, 1..n = sections, n+1 = conclusion
+    let photoIndex = 0; // prise de vue en cours dans une section a photos
     let message = '';
     let termine = false;
 
@@ -386,7 +431,20 @@
           })
           : null,
         (section.photos || []).length
-          ? h('div', { class: 'field-grid' }, section.photos.map(nom => champPhoto(nom, nom)))
+          /* Une seule prise de vue affichee a la fois, pas les onze en grille : l'operateur
+           * a les mains prises et suit une consigne a l'ecran, il ne choisit pas dans une
+           * liste. Le compteur dit ou il en est, « Photo suivante » (voir avancer())
+           * enchaine la suivante. */
+          ? (() => {
+            const total = section.photos.length;
+            const i = Math.min(Math.max(photoIndex, 0), total - 1);
+            const faites = section.photos.filter(nom => etat.photos[nom]).length;
+            return h('div', { class: 'edl-photo-serie' },
+              h('div', { class: 'edl-photo-compteur' },
+                h('strong', { texte: `Prise de vue ${i + 1} / ${total}` }),
+                h('span', { class: 'mut', texte: ` · ${faites} enregistrée${faites > 1 ? 's' : ''}` })),
+              champPhoto(section.photos[i], section.photos[i]));
+          })()
           : null,
         q
           ? h('div', { class: 'edl-question' },
@@ -496,10 +554,15 @@
         titreEtape = `Section ${etape}/${sections.length}`;
       } else { corps = ecranConclusion(); titreEtape = 'Conclusion'; }
 
+      const sectionCourante = etape >= 1 && etape <= sections.length ? sections[etape - 1] : null;
+      const photosSection = (sectionCourante || {}).photos || [];
+      const encorePhoto = photoIndex < photosSection.length - 1;
+
       const libelleSuivant = termine ? null
         : etape === 0 ? 'Commencer'
-          : etape < derniere ? 'Valider la section'
-            : 'Terminer et enregistrer';
+          : encorePhoto ? 'Photo suivante'
+            : etape < derniere ? 'Valider la section'
+              : 'Terminer et enregistrer';
 
       panneau.replaceChildren(
         h('header', { class: 'edl-head' },
@@ -516,7 +579,15 @@
           h('button', {
             class: 'btn ghost', texte: 'Précédent',
             disabled: etape === 0 || termine,
-            onclick: () => { if (etape > 0) { etape--; message = ''; rendre(); } },
+            /* Reculer d'une prise de vue avant de reculer d'une section : sortir des
+             * photos parce qu'on veut refaire la precedente ferait tout reprendre. */
+            onclick: () => {
+              if (etape === 0 || termine) return;
+              if (photoIndex > 0 && (sectionCourante || {}).photos) photoIndex--;
+              else { etape--; photoIndex = photoDepart(sections[etape - 1], etat); }
+              message = '';
+              rendre();
+            },
           }),
           h('span', { class: 'edl-msg', texte: message }),
           libelleSuivant ? h('button', { class: 'btn primary', texte: libelleSuivant, onclick: avancer }) : null));
@@ -531,17 +602,34 @@
         if (!etat.controleur) { message = 'Renseigne « Contrôlé par » avant de commencer.'; rendre(); return; }
         etat.date = new Date().toISOString();
         try { await sauver('Brouillon'); } catch (e) { return; }
-        etape = 1; message = ''; rendre();
+        etape = 1; photoIndex = photoDepart(sections[0], etat); message = ''; rendre();
         return;
       }
 
       if (etape <= sections.length) {
         const section = sections[etape - 1];
+
+        /* Serie de prises de vue : chaque photo est une etape a part entiere. On exige
+         * celle qui est a l'ecran puis on passe a la suivante, sans enregistrer entre
+         * deux (la photo est deja sur Drive, seul son lien attend la fin de section).
+         * manquePourValider() reste le garde-fou final, y compris pour des liens colles
+         * a la main sans passer par ce parcours. */
+        const photos = section.photos || [];
+        if (photoIndex < photos.length - 1) {
+          if (!etat.photos[photos[photoIndex]]) {
+            message = `Photo manquante : ${photos[photoIndex]}`;
+            rendre();
+            return;
+          }
+          photoIndex++; message = ''; rendre();
+          return;
+        }
+
         const manques = manquePourValider(section, etat);
         if (manques.length) { message = manques.join(' · '); rendre(); return; }
         etat.horodatages[section.id] = new Date().toISOString();
         try { await sauver('Brouillon'); } catch (e) { return; }
-        etape++; message = ''; rendre();
+        etape++; photoIndex = photoDepart(sections[etape - 1], etat); message = ''; rendre();
         return;
       }
 
@@ -558,7 +646,7 @@
   }
 
   return {
-    ouvrir, etatInitial, manquePourValider, pointsSignales,
+    ouvrir, etatInitial, manquePourValider, pointsSignales, photoDepart,
     retenueProposee, reference, champsAirtable, reprendre,
   };
 }));

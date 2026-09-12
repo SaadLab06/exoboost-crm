@@ -66,6 +66,23 @@ check('dix sur onze : bloque encore, et ne nomme que celle qui manque',
   F.manquePourValider(sPhotos, dixSurOnze).length === 1
   && F.manquePourValider(sPhotos, dixSurOnze)[0].includes(sPhotos.photos[10]));
 
+console.log('\n# prises de vue : une par ecran, on reprend la ou ca manque');
+// Le parcours affiche UNE photo a la fois (« comme les applications », Lukas 12/09).
+// photoDepart dit sur laquelle atterrir : a l'entree, au retour par « Precedent », et
+// surtout a la reprise d'un brouillon interrompu au milieu des onze.
+check('serie vierge : on demarre a la premiere', F.photoDepart(sPhotos, vide) === 0);
+check('brouillon repris : on atterrit sur la premiere qui manque',
+  F.photoDepart(sPhotos, dixSurOnze) === 10);
+const troisFaites = { ...vide, photos: {} };
+sPhotos.photos.slice(0, 3).forEach(n => { troisFaites.photos[n] = 'https://x.test/p.jpg'; });
+check('trois faites : on reprend a la quatrieme', F.photoDepart(sPhotos, troisFaites) === 3);
+const toutes = { ...vide, photos: {} };
+sPhotos.photos.forEach(n => { toutes.photos[n] = 'https://x.test/p.jpg'; });
+check('serie complete : on reste sur la derniere, pas hors du tableau',
+  F.photoDepart(sPhotos, toutes) === sPhotos.photos.length - 1);
+check('section sans photos : index zero', F.photoDepart(section('proprete'), vide) === 0);
+check('section absente : index zero, pas de plantage', F.photoDepart(null, vide) === 0);
+
 console.log('\n# validation : un point laisse « À valider » ne bloque pas');
 // nettoyage_fait se coche apres le controle : l'exiger ici ferait signer un nettoyage
 // qui n'a pas encore eu lieu (commentaire du questionnaire, section proprete).
