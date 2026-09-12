@@ -634,6 +634,14 @@ function lignes15(loc, step) {
       add(ligneComm(loc, 'MAIL 9 · retenue sur caution', /Email 9 -|retenue sur caution/i, 'Email')
         || ligne15('fut', 'MAIL 9 · retenue sur caution'));
       add(ligne15('fut', 'Remboursement du solde · 72 h de contestation'));
+      /* MAIL 8 ferme les DEUX branches, pas seulement l'etape 11 (Gauthier, 09/09 :
+       * « Email 8 devient le mail de cloture des deux branches, porte {{montant_retenu}}
+       * et {{montant_restant}} », voir patch-modeles-20260909.js). La decision etait prise
+       * et le modele patche, mais cette timeline ne l'affichait qu'en branche « bon
+       * etat » : en branche dommages l'operateur ne voyait aucune etape facture, donc il
+       * ne l'envoyait pas, donc le client repartait sans facture. */
+      add(ligneComm(loc, 'MAIL 8 · facture + solde rendu', /Email 8 -|facture|caution remboursée/i, 'Email')
+        || ligne15('fut', 'MAIL 8 · facture + solde rendu'));
       break;
     }
     case '13. Clôturée':

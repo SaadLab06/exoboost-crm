@@ -70,6 +70,10 @@ const PIECES_JOINTES = {
  * Meme cle que PIECES_JOINTES : le champ « Modèle » de COMMUNICATIONS. Un modele absent
  * d'ici n'attend rien de dynamique, ce qui reste le comportement par defaut. */
 const PIECES_JOINTES_DYNAMIQUES = {
+  // Le declencheur de ce modele en base dit « Pièces jointes : contrat » depuis sa
+  // creation, mais rien ne le produisait : le mail serait parti avec le lien de
+  // signature et sans le document a signer.
+  'Email 2 - Contrat à signer': 'contrat',
   // Gauthier, 11/09 : confirmer que l'etat des lieux aller part bien avec le mail
   // d'arrivee. S'ajoute aux guides statiques de PIECES_JOINTES ci-dessus, ne les remplace
   // pas (piecesJointes() et cette table se combinent dans /api/envoi/:id).

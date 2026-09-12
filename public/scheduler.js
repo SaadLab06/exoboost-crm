@@ -113,28 +113,51 @@
           now, 'Arrivée au point relais', {});
       }
 
-      /* Messages de creation (etape 1-2 du V11) : bienvenue + confirmation, et l'envoi
-       * du contrat si aucune signature n'est deja en route. Regle d'ETAT, pas de date :
-       * ils sont dus des qu'on voit la location, la deduplication fait le reste.
-       * Garde anti-retroactif : uniquement les locations qui n'ont pas commence —
+      /* Messages de creation (etape 1 du V11) : bienvenue + confirmation. Le contrat a
+       * sa propre regle juste apres, ses conditions ne sont pas les memes. Regle d'ETAT,
+       * pas de date : ils sont dus des qu'on voit la location, la deduplication fait le
+       * reste.
+       * Garde anti-retroactif : uniquement les locations qui n'ont pas commence,
        * souhaiter la bienvenue sur une location deja partie serait du bruit. Les lignes
        * saisies a la main (sans N° commande) ne sont pas des commandes : rien a confirmer. */
-      /* PAS le modele Envoi du contrat : son texte porte {{lien_yousign}} et aucune
-       * signature electronique n'existe — la variable n'a pas de source, le message
-       * partirait avec le trou visible. Il rejoindra la regle quand la question de la
-       * e-signature sera tranchee (build plan, section 4, variables sans source). */
       if (loc['N° commande'] && String(loc['Date début'] || '') >= ymd(now)) {
         pousser(dus, deja, loc, 'crea',
           ['SMS 1 - Confirmation', 'Email 1 - Confirmation'],
           now, 'Bienvenue commande', {});
       }
 
-      /* Relance signature J+3 (V11 : « si toujours pas signe »). La condition se
-       * reverifie a chaque passage : signee entre-temps -> silence. Seul le SMS existe
-       * en base ; la relance EMAIL J+1/J+3 attend son modele, que Lukas n'a pas ecrit
-       * (absent aussi de ses documents). Ne pas inventer un texte client. */
+      /* Envoi du contrat, etape 2 du document V15 : « Envoi contrat (CRM) · Signature
+       * sans OTP (Client) · Relances J+1 / J+3 (CRM) » (rental.js, ETAPES_V15).
+       *
+       * Cette regle a longtemps manque, au motif que le modele portait {{lien_yousign}}
+       * et qu'aucune signature electronique n'existait. Les deux ont cesse d'etre vrais
+       * le 04/09 : la signature est interne (public/signature.js, POST /api/signature),
+       * et les trois modeles en base (Email 2, 2bis, 2ter) portent {{lien_signature}},
+       * que le moteur de relances construit deja (server.js, variables()). Le commentaire
+       * qui disait le contraire a survecu six semaines a ce qu'il decrivait, et c'est lui,
+       * pas un choix, qui tenait l'etape 2 du pipeline eteinte.
+       *
+       * Trois gardes, chacune pour une raison differente : sans N° commande il n'y a pas
+       * de commande a contractualiser ; « Signature envoyée le » deja pose veut dire que
+       * les relances J+1/J+3 tiennent le dossier a partir d'ici, pas cette regle ; un
+       * contrat signe n'a plus rien a demander. */
+      if (loc['N° commande'] && !loc['Signature envoyée le'] && signatureEtat(loc) !== 'Signé'
+          && String(loc['Date début'] || '') >= ymd(now)) {
+        pousser(dus, deja, loc, 'contrat', ['Email 2 - Contrat à signer'],
+          now, 'Envoi du contrat à signer', {});
+      }
+
+      /* Relances signature J+1 puis J+3 (V11 : « si toujours pas signe »). La condition
+       * se reverifie a chaque passage : signee entre-temps -> silence sur les deux.
+       * Les deux modeles existent en base (Email 2bis, Email 2ter) et portent tous deux
+       * {{lien_signature}} ; le commentaire qui disait que Lukas ne les avait pas ecrits
+       * datait d'avant leur creation. */
       const envoiSign = loc['Signature envoyée le'];
       if (envoiSign && !loc['Signature signée le']) {
+        const e1 = at(shiftYmd(String(envoiSign).slice(0, 10), 1), 10);
+        if (e1 <= now) {
+          pousser(dus, deja, loc, 'sign J+1', ['Email 2bis - Relance J+1'], e1, 'Contrat non signé J+1', {});
+        }
         const e3 = at(shiftYmd(String(envoiSign).slice(0, 10), 3), 10);
         if (e3 <= now) {
           /* La relance J+3 devient un mail dans le document V15 : « SMS 2bis » y designe

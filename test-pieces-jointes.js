@@ -93,8 +93,13 @@ check('mail 8 (cloture) attend une facture',
   PIECES_JOINTES_DYNAMIQUES['Email 8 - Caution remboursée'] === 'facture');
 check('mail 3 (arrivee) attend un etat des lieux aller',
   PIECES_JOINTES_DYNAMIQUES['Email 3 - Exo arrivé + guides'] === 'etat-des-lieux-aller');
-check('chaque type declare est connu (etat-des-lieux, etat-des-lieux-aller ou facture)',
-  Object.values(PIECES_JOINTES_DYNAMIQUES).every(t => ['etat-des-lieux', 'etat-des-lieux-aller', 'facture'].includes(t)));
+check('chaque type declare est connu (etat-des-lieux, -aller, facture ou contrat)',
+  Object.values(PIECES_JOINTES_DYNAMIQUES).every(t => ['etat-des-lieux', 'etat-des-lieux-aller', 'facture', 'contrat'].includes(t)));
+// Le declencheur du modele en base dit « Pièces jointes : contrat » depuis sa creation,
+// mais la table ne le declarait pas : le mail partait avec le lien de signature et sans
+// le document a signer (cable le 12/09).
+check('mail 2 (contrat a signer) attend le contrat',
+  PIECES_JOINTES_DYNAMIQUES['Email 2 - Contrat à signer'] === 'contrat');
 /* Depuis le 11/09, Email 3 cumule DELIBEREMENT les deux regimes : ses 3 guides statiques
  * (PIECES_JOINTES) plus l'etat des lieux aller genere pour ce dossier (Gauthier, confirmer
  * que l'aller part avec le mail d'arrivee). Les autres modeles restent single-regime :

@@ -194,26 +194,29 @@ app.post('/api/signature/:id', async (req, res) => {
  *
  * Un gabarit dont toutes les variables ne sont pas remplies ne produit PAS de document :
  * un contrat portant « {{nom_prenom_locataire}} » en clair serait un incident client. */
+async function genererContrat(locId) {
+  const loc = await getRecord('LOCATIONS', locId);
+  if (!loc) { const e = new Error('Location introuvable.'); e.status = 404; throw e; }
+  const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
+  const machine = (loc['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
+  const signeLe = loc['Signature statut'] === 'Signé' ? loc['Signature signée le'] : null;
+  const vars = varsSignature(loc, client, machine, signeLe);
+
+  const gabarit = fs.readFileSync(path.join(__dirname, 'public', 'contrat-x-series-v13.html'), 'utf8');
+  const rempli = remplirHtml(gabarit, vars);
+  const manquantes = Contrat.variablesRestantes(rempli);
+  if (manquantes.length) {
+    const e = new Error(`Contrat incomplet, ${manquantes.length} variable(s) non remplie(s) : ${manquantes.join(', ')}`);
+    e.status = 409;
+    throw e;
+  }
+  const titre = `Contrat de location · ${loc['Référence'] || locId}`;
+  return { loc, doc: pdf(Contrat.blocs(rempli, LARGEUR), { titre, marque: Contrat.MARQUE_CONTRAT }) };
+}
+
 app.get('/api/contrat/:id/pdf', async (req, res) => {
   try {
-    const loc = await getRecord('LOCATIONS', req.params.id);
-    if (!loc) return res.status(404).json({ error: 'Location introuvable.' });
-    const client = (loc['Client'] || [])[0] ? await getRecord('CLIENTS', loc['Client'][0]) : null;
-    const machine = (loc['Machine envoyée'] || [])[0] ? await getRecord('FLOTTE', loc['Machine envoyée'][0]) : null;
-    const signeLe = loc['Signature statut'] === 'Signé' ? loc['Signature signée le'] : null;
-    const vars = varsSignature(loc, client, machine, signeLe);
-
-    const gabarit = fs.readFileSync(path.join(__dirname, 'public', 'contrat-x-series-v13.html'), 'utf8');
-    const rempli = remplirHtml(gabarit, vars);
-    const manquantes = Contrat.variablesRestantes(rempli);
-    if (manquantes.length) {
-      return res.status(409).json({
-        error: `Contrat incomplet, ${manquantes.length} variable(s) non remplie(s) : ${manquantes.join(', ')}`,
-      });
-    }
-
-    const titre = `Contrat de location · ${loc['Référence'] || req.params.id}`;
-    const doc = pdf(Contrat.blocs(rempli, LARGEUR), { titre, marque: Contrat.MARQUE_CONTRAT });
+    const { doc } = await genererContrat(req.params.id);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="contrat-${req.params.id}.pdf"`);
     res.send(doc);
@@ -1065,6 +1068,16 @@ async function pieceJointeDynamique(comm) {
     return { content: doc.toString('base64'), name: `etat-des-lieux-${rec['Référence'] || rec.id}.pdf` };
   }
 
+  /* Le contrat part en piece jointe de l'Email 2 (son declencheur en base dit
+   * « Pièces jointes : contrat »). Produit par la MEME fonction que la route publique :
+   * le PDF que le client recoit et celui qu'il retelechargera plus tard depuis le lien
+   * ne peuvent pas diverger. A ce moment-la il n'est pas encore signe, et c'est normal,
+   * c'est le document qu'on lui demande de signer. */
+  if (type === 'contrat') {
+    const { loc, doc } = await genererContrat(locId);
+    return { content: doc.toString('base64'), name: `contrat-${loc['Référence'] || locId}.pdf` };
+  }
+
   // type === 'facture'
   const { numero, doc } = await genererFacture(locId);
   return { content: doc.toString('base64'), name: `${numero}.pdf` };
@@ -1136,7 +1149,37 @@ app.post('/api/envoi/:id', async (req, res) => {
           + 'NE PAS renvoyer : passer le statut à « Envoyé » à la main.',
       });
     }
-    res.json({ envoye: true, traceEcrite: true, canal, destinataire: adresse, test: r.test || false });
+    /* Le contrat vient de partir : on pose « Signature envoyée le » sur la location.
+     * Ce n'est pas cosmetique. Les relances J+1 et J+3 du scheduler lisent CE champ et
+     * rien d'autre ; sans lui elles ne se declenchent jamais, et la regle d'envoi du
+     * contrat, elle, continue de croire que rien n'est parti. Sur les 16 dossiers de la
+     * base le champ etait vide partout, ce qui explique qu'aucune relance signature ne
+     * soit jamais sortie.
+     *
+     * Ecriture a part, apres coup : un echec ici ne doit pas faire croire que l'envoi a
+     * rate, le mail est deja chez le client. Il se voit dans la reponse (relancesArmees)
+     * plutot que de disparaitre dans les logs, parce que la consequence est silencieuse. */
+    let relancesArmees = null;
+    const locDuContrat = (comm['Location'] || [])[0];
+    if (comm['Modèle'] === 'Email 2 - Contrat à signer' && locDuContrat) {
+      try {
+        await atFetch(`${AT}/${BASE_ID}/${encodeURIComponent('LOCATIONS')}/${locDuContrat}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            fields: { 'Signature statut': 'Envoyé', 'Signature envoyée le': new Date().toISOString() },
+            typecast: true,
+          }),
+        });
+        cache.vider('LOCATIONS');
+        relancesArmees = true;
+      } catch (e) {
+        console.error('CONTRAT ENVOYE MAIS DATE NON POSEE', comm.id, e.message);
+        relancesArmees = false;
+      }
+    }
+
+    res.json({ envoye: true, traceEcrite: true, canal, destinataire: adresse, test: r.test || false,
+      ...(relancesArmees === null ? {} : { relancesArmees }) });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message, envoye: false });
   }

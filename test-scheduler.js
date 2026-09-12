@@ -88,11 +88,13 @@ const creaOut = messagesDus([aVenir], [], new Date('2026-08-25T12:00:00'));
 check('bienvenue et confirmation dus des la creation',
   creaOut.some(m => m.modele === 'SMS 1 - Confirmation')
   && creaOut.some(m => m.modele === 'Email 1 - Confirmation'));
-/* L'Email 2 porte {{lien_signature}} et aucune e-signature n'existe : le mettre en
- * file produirait un message troue. Il ne doit JAMAIS sortir tant que la variable n'a
- * pas de source. Ce test tombera le jour ou on cablera l'e-signature, c'est voulu. */
-check('l envoi du contrat ne sort pas : {{lien_signature}} n a pas de source',
-  !creaOut.some(m => /^Email 2 -/.test(m.modele)));
+/* Ce test disait l'inverse jusqu'au 12/09 : « l'envoi du contrat ne sort pas,
+ * {{lien_signature}} n'a pas de source », avec la note « ce test tombera le jour ou on
+ * cablera l'e-signature, c'est voulu ». Ce jour est arrive : la signature interne existe
+ * depuis le 04/09 et server.js construit la variable. Le test est donc retourne, pas
+ * affaibli. */
+check('l envoi du contrat sort des la creation',
+  creaOut.some(m => m.modele === 'Email 2 - Contrat à signer' && m.code === 'contrat'));
 check('location deja commencee : pas de bienvenue retroactive',
   !messagesDus([loc({ 'N° commande': '1098' })], [], j(0, '12'))
     .some(m => m.code === 'crea'));
@@ -101,6 +103,41 @@ check('ligne saisie a la main sans N° commande : rien a confirmer',
     .some(m => m.code === 'crea' || m.code === 'contrat'));
 check('un second passage ne redouble pas la bienvenue',
   messagesDus([aVenir], creaOut.map(m => ({ 'Titre': m.titre })), new Date('2026-08-25T13:00:00')).length === 0);
+
+console.log('');
+console.log('# envoi du contrat : les trois gardes');
+
+// Garde 1 : « Signature envoyee le » deja pose = les relances tiennent le dossier.
+check('contrat deja envoye : la regle d envoi se tait, les relances prennent le relais',
+  !messagesDus([loc({ 'N° commande': '1096', 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12',
+    'Signature envoyée le': '2026-08-24T15:00:00Z' })], [], new Date('2026-08-25T12:00:00'))
+    .some(m => m.code === 'contrat'));
+// Garde 2 : deja signe, plus rien a demander.
+check('contrat deja signe : aucun envoi',
+  !messagesDus([loc({ 'N° commande': '1095', 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12',
+    'Signature statut': 'Signé' })], [], new Date('2026-08-25T12:00:00'))
+    .some(m => m.code === 'contrat'));
+// Garde 3 : un second passage ne renvoie pas le contrat (deduplication par titre).
+check('un second passage ne redouble pas le contrat',
+  !messagesDus([aVenir], creaOut.map(m => ({ 'Titre': m.titre })), new Date('2026-08-25T13:00:00'))
+    .some(m => m.code === 'contrat'));
+
+console.log('');
+console.log('# relance signature J+1');
+
+const attendJ1 = loc({ 'N° commande': '1094', 'Date début': '2026-09-10', 'Date fin prévue': '2026-09-12',
+  'Signature envoyée le': '2026-08-20T15:00:00Z' });
+check('a J+1 10h01 la relance sort, datee a son heure prevue',
+  (() => {
+    const m = messagesDus([attendJ1], [], new Date('2026-08-21T10:01:00')).find(x => x.code === 'sign J+1');
+    return m && m.modele === 'Email 2bis - Relance J+1'
+      && new Date(m.date).getTime() === new Date('2026-08-21T10:00:00').getTime();
+  })());
+check('avant J+1 rien',
+  !messagesDus([attendJ1], [], new Date('2026-08-20T18:00:00')).some(x => x.code === 'sign J+1'));
+check('signe entre-temps : ni J+1 ni J+3',
+  !messagesDus([loc({ ...attendJ1, 'Signature signée le': '2026-08-20T20:00:00Z' })], [], new Date('2026-08-25T12:00:00'))
+    .some(x => x.code === 'sign J+1' || x.code === 'sign J+3'));
 
 console.log('');
 console.log('# relance signature J+3');
