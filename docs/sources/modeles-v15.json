@@ -19,7 +19,8 @@
     "Email 0, Email 2bis, Email 2ter : meme correction que Email 5, sauts de ligne (Gauthier 08/09, deuxieme passage)",
     "Email 8 : objet et texte remplaces, devient le mail de cloture des deux branches, porte {{montant_retenu}} et {{montant_restant}} (Gauthier 09/09)",
     "Email 9 : Declencheur « Pieces jointes : etat des lieux retour » ajoute (Gauthier 09/09)",
-    "SMS 0 : {{lien_checkout}} retire, deja au bord du segment (158/160) et un risque de partir a 2 SMS (Gauthier 11/09)"
+    "SMS 0 : {{lien_checkout}} retire, deja au bord du segment (158/160) et un risque de partir a 2 SMS (Gauthier 11/09)",
+    "Email 0 : objet « tester l'hypershell {{modele}} » -> « tester votre {{modele}} », ABANDONS.Modèle vaut deja « Hypershell X Go » (envoi test 15/09)"
   ],
   "messages": [
     {
@@ -29,7 +30,7 @@
       "libelle": "relance",
       "supprimer": false,
       "pieces": "",
-      "objet": "Finalisez votre commande pour tester l'hypershell {{modele}}",
+      "objet": "Finalisez votre commande pour tester votre {{modele}}",
       "texte": "Bonjour {{prenom}},\n\nVotre demande pour tester le {{modele}} n'a pas été finalisée.\n\nSi vous souhaitez toujours tenter l'expérience Hypershell, vous pouvez reprendre et finaliser votre commande ici :\n\n{{lien_checkout}}\n\nÀ bientôt,\n\nL'équipe Exoboost"
     },
     {

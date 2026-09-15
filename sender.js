@@ -74,6 +74,10 @@ const PIECES_JOINTES_DYNAMIQUES = {
   // creation, mais rien ne le produisait : le mail serait parti avec le lien de
   // signature et sans le document a signer.
   'Email 2 - Contrat à signer': 'contrat',
+  // Son texte dit « Vous le retrouverez en pièce jointe » et rien ne le joignait (vu en
+  // envoi test le 15/09). Meme generateur que l'Email 2 : sur un dossier signe,
+  // genererContrat() porte deja la date de signature.
+  'Email 2.1 - Confirmation signature': 'contrat',
   // Gauthier, 11/09 : confirmer que l'etat des lieux aller part bien avec le mail
   // d'arrivee. S'ajoute aux guides statiques de PIECES_JOINTES ci-dessus, ne les remplace
   // pas (piecesJointes() et cette table se combinent dans /api/envoi/:id).

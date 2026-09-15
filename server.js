@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { syncShopify } = require('./shopify-sync');
-const { messagesDus } = require('./public/scheduler');
+const { messagesDus, estTitreAuto, objetEmail } = require('./public/scheduler');
 const { remplir, remplirHtml, dateFr, pointRelais, varsSignature, varsCaution, loyerFinal } = require('./public/rental');
 const Rental = require('./public/rental');
 const Suivi = require('./suivi.js');
@@ -340,7 +340,11 @@ async function dernierDepart(serie, locationIdActuelle) {
   const tous = await listAll('ETATS DES LIEUX');
   const candidats = tous.filter(r => r['N° de série'] === serie
     && r['Sens'] === 'Retour' && r['Statut'] === 'Validé'
-    && (r['Location'] || [])[0] !== locationIdActuelle);
+    && (r['Location'] || [])[0] !== locationIdActuelle
+    // Le dossier « TEST TECHNIQUE » porte le vrai Go 2 : un retour de test valide ne doit
+    // jamais devenir la colonne AU DÉPART de la fiche envoyee a un vrai client.
+    // ponytail: filtre sur le prefixe de reference, un champ « Test » si les dossiers de test se multiplient.
+    && !/^EDL-TEST/.test(r['Référence'] || ''));
   if (!candidats.length) return null;
   candidats.sort((a, b) => new Date(b['Date du contrôle'] || b.createdTime)
     - new Date(a['Date du contrôle'] || a.createdTime));
@@ -748,6 +752,35 @@ if (Number(process.env.SYNC_INTERVAL_MIN) > 0) {
  * Toute la decision est dans public/scheduler.js, fonction pure et testee. Ici il ne
  * reste que la lecture, l'ecriture, et rien d'autre.
  */
+/* Les variables d'un message pour CE dossier. Partagees par la mise en file (runRelances)
+ * et par l'envoi (/api/envoi, objet des lignes mises en file) : deux copies finiraient par
+ * annoncer deux choses differentes au meme client. */
+function variablesMessage(loc, client, machine) {
+  const cautionVars = varsCaution(loc);
+  return {
+    prenom: client ? String(client['Prénom'] || client['Nom'] || '').split(' ')[0] : '',
+    modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
+    date_debut: dateFr(loc['Date début']),
+    date_fin: dateFr(loc['Date fin prévue']),
+    adresse_point_relais: pointRelais(loc['Point relais']),
+    // Email 1 les reclame ; remplir() laisse {{x}} visible quand la variable manque,
+    // donc chaque variable d'un modele mis en file DOIT avoir sa source ici.
+    adresse_client: client ? client['Adresse'] : '',
+    // SANS « € » : les modeles portent deja l'unite (« Prix : {{loyer_total_ttc}} € »),
+    // et le contrat V13 aussi. L'ajouter ici donnait « 462 € € » dans les mails mis en
+    // file. rental.js (varsSignature) rend deja le nombre nu, c'etait la divergence.
+    loyer_total_ttc: loc['Prix location'] ?? '',
+    lien_signature: `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`,
+    /* MAIL 8 et MAIL 9, meme regle que le composeur du volet (rental.js). Aucun des
+     * deux n'est mis en file automatiquement aujourd'hui, mais les deux chemins doivent
+     * dire la meme chose le jour ou l'un d'eux le sera : c'est a un client que ces
+     * chiffres s'adressent. Une retenue non validee rend '', donc remplir() laisse
+     * {{montant_retenu}} visible et le message ne peut pas passer pour complet. */
+    montant_retenu: cautionVars.aValider ? '' : cautionVars.montant_retenu,
+    montant_restant: cautionVars.aValider ? '' : (cautionVars.montant_restant ?? ''),
+  };
+}
+
 async function runRelances({ dry } = {}) {
   const [locations, communications, modeles, clients, flotte] = await Promise.all(
     ['LOCATIONS', 'COMMUNICATIONS', 'MODELES MESSAGES', 'CLIENTS', 'FLOTTE'].map(listAll));
@@ -768,30 +801,7 @@ async function runRelances({ dry } = {}) {
     const client = parId.get((loc['Client'] || [])[0]);
     const machine = parId.get((loc['Machine envoyée'] || [])[0]);
 
-    const cautionVars = varsCaution(loc);
-    const vars = {
-      prenom: client ? String(client['Prénom'] || client['Nom'] || '').split(' ')[0] : '',
-      modele: machine ? machine['Modèle'] : loc['Modèle commandé'],
-      date_debut: dateFr(loc['Date début']),
-      date_fin: dateFr(loc['Date fin prévue']),
-      adresse_point_relais: pointRelais(loc['Point relais']),
-      // Email 1 les reclame ; remplir() laisse {{x}} visible quand la variable manque,
-      // donc chaque variable d'un modele mis en file DOIT avoir sa source ici.
-      adresse_client: client ? client['Adresse'] : '',
-      // SANS « € » : les modeles portent deja l'unite (« Prix : {{loyer_total_ttc}} € »),
-      // et le contrat V13 aussi. L'ajouter ici donnait « 462 € € » dans les mails mis en
-      // file. rental.js (varsSignature) rend deja le nombre nu, c'etait la divergence.
-      loyer_total_ttc: loc['Prix location'] ?? '',
-      lien_signature: `${PUBLIC_BASE_URL}/signature.html?loc=${loc.id}`,
-      /* MAIL 8 et MAIL 9, meme regle que le composeur du volet (rental.js). Aucun des
-       * deux n'est mis en file automatiquement aujourd'hui, mais les deux chemins doivent
-       * dire la meme chose le jour ou l'un d'eux le sera : c'est a un client que ces
-       * chiffres s'adressent. Une retenue non validee rend '', donc remplir() laisse
-       * {{montant_retenu}} visible et le message ne peut pas passer pour complet. */
-      montant_retenu: cautionVars.aValider ? '' : cautionVars.montant_retenu,
-      montant_restant: cautionVars.aValider ? '' : (cautionVars.montant_restant ?? ''),
-      ...d.variables,
-    };
+    const vars = { ...variablesMessage(loc, client, machine), ...d.variables };
 
     lignes.push({
       fields: {
@@ -1100,12 +1110,26 @@ app.post('/api/envoi/:id', async (req, res) => {
       return res.status(409).json({ error: `Le client n'a pas ${canal === 'Email' ? "d'email" : 'de téléphone'} renseigné.` });
     }
 
+    /* L'objet : le Titre, sauf pour une ligne mise en file par le planificateur, dont le
+     * Titre est la cle de dedup (voir objetEmail dans scheduler.js). Tables lues seulement
+     * dans ce cas, et par le cache : l'endpoint fait deja trois lectures et Airtable
+     * plafonne a 5 requetes par seconde. */
+    let objet = comm['Titre'] || '';
+    if (canal === 'Email' && estTitreAuto(objet)) {
+      const [modeles, flotte] = await Promise.all([readTable('MODELES'), readTable('FLOTTE')]);
+      const loc = locations.find(l => l.id === (comm['Location'] || [])[0]);
+      const machine = loc && flotte.find(f => f.id === (loc['Machine envoyée'] || [])[0]);
+      objet = objetEmail(objet, modeles.find(m => m['Nom'] === comm['Modèle']),
+        loc ? variablesMessage(loc, client, machine) : {});
+    }
+
     // `modele` decide des pieces jointes (sender.js, PIECES_JOINTES + PIECES_JOINTES_DYNAMIQUES).
     // Vide sur les messages mis en file avant l'ajout du champ, et sur ceux ecrits a la
     // main : dans les deux cas rien n'est joint, ce qui est le comportement d'avant.
+    // Pas de `titre` : sender.js s'en servait d'objet de repli, soit la cle interne.
     const msg = {
       canal, destinataire: adresse,
-      texte: comm['Contenu'] || '', titre: comm['Titre'] || '', modele: comm['Modèle'] || '',
+      texte: comm['Contenu'] || '', objet, modele: comm['Modèle'] || '',
     };
 
     let pj;

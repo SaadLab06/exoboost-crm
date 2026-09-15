@@ -1040,10 +1040,14 @@ function fillTemplate(text, loc) {
     // location.origin : l'utilisateur regarde deja le CRM depuis la bonne adresse
     // publique, pas besoin d'une variable d'environnement cote navigateur.
     lien_signature: `${location.origin}/signature.html?loc=${loc.id}`,
+    /* MAIL 9. Les lignes du bareme cochees dans l'etat des lieux retour, avec leur
+     * montant. Le nom porte un accent, d'ou la regex Unicode ci-dessous : avec \w ce
+     * placeholder n'etait jamais reconnu et partait tel quel chez le client. */
+    liste_dommages_barème: EDL.listeDommages(edlDe(loc, 'Retour')) || '(dommages à lister)',
   };
   // \s* tolere l'espace parasite de {{date_signature }} (contrat V13), meme piege que
-  // cote serveur (voir Rental.remplir).
-  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
+  // cote serveur (voir Rental.remplir). \p{L} et non \w : meme raison qu'au-dessus.
+  return text.replace(/\{\{\s*([\p{L}\p{N}_]+)\s*\}\}/gu, (_, k) => vars[k] ?? `{{${k}}}`);
 }
 
 /* Un champ du volet. `opts.label` renomme l'etiquette sans toucher au nom du champ

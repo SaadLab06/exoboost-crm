@@ -764,8 +764,20 @@
     };
   }
 
+  /* {{liste_dommages_barème}} de MAIL 9 : les lignes du bareme cochees au retour, lues dans
+   * le meme JSON « Réponses » que depuisEnregistrement(). Chaine vide sans etat des lieux
+   * ou sans ligne cochee : a l'appelant de dire ce qu'il affiche a la place. */
+  function listeDommages(record) {
+    let reponses = {};
+    try { reponses = JSON.parse((record && record['Réponses']) || '{}'); } catch { reponses = {}; }
+    return ((reponses.retenue && reponses.retenue.lignes) || [])
+      .map(id => BAREME.find(b => b.id === id)).filter(Boolean)
+      .map(b => `${b.libelle} (${b.montant} €)`).join(', ');
+  }
+
   return {
     PREPARATION, RETOUR, BAREME, COMMENTAIRE, sections, points, blocs, fiche, depuisEnregistrement,
+    listeDommages,
     LIBELLE_ETAT, OK, ATTENTE, MARQUE_FICHE,
   };
 }));

@@ -279,4 +279,20 @@ check('elle ne repart pas au passage suivant',
   })());
 
 console.log('');
+console.log("# objet du mail d'une ligne mise en file (envoi test du 15/09)");
+{
+  // Le Titre d'une ligne auto est sa cle de dedup ; /api/envoi l'envoyait comme objet.
+  const { objetEmail, estTitreAuto } = require('./public/scheduler.js');
+  const l = loc({ 'Référence': '1023 - charbit - Pro 7j', 'N° commande': '#1023', 'Date début': '2026-09-20' });
+  const contrat = messagesDus([l], [], new Date('2026-09-15T10:00:00')).find(m => m.code === 'contrat');
+  const modele = { 'Nom': 'Email 2 - Contrat à signer', 'Objet': 'Votre contrat est prêt, {{prenom}}' };
+  check('le titre du planificateur est reconnu comme cle interne', !!contrat && estTitreAuto(contrat.titre));
+  check("l'objet envoye est celui du modele, rempli, jamais la cle",
+    objetEmail(contrat.titre, modele, { prenom: 'Karol' }) === 'Votre contrat est prêt, Karol');
+  check('sans modele, objet vide (sender.js met un objet generique)', objetEmail(contrat.titre, null, {}) === '');
+  check("un titre ecrit par le composeur reste l'objet",
+    objetEmail('Votre Go est arrivé', modele, {}) === 'Votre Go est arrivé');
+}
+
+console.log('');
 console.log(`TOUT OK (${ok} verifications)`);

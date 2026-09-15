@@ -379,7 +379,9 @@
     // dans le contrat V13, piege documente dans contrat-x-series-v13.md) : sans ca la
     // variable ne matche jamais et reste visible telle quelle dans un contrat signe par
     // un vrai client, ce qui n'est acceptable nulle part contrairement a un message interne.
-    return String(texte || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (brut, cle) => {
+    // [\p{L}\p{N}_] et non \w : {{liste_dommages_barème}} (MAIL 9) porte un accent, et \w
+    // s'arrete a [A-Za-z0-9_]. Le placeholder n'etait jamais examine et partait tel quel.
+    return String(texte || '').replace(/\{\{\s*([\p{L}\p{N}_]+)\s*\}\}/gu, (brut, cle) => {
       const v = vars[cle];
       return v === undefined || v === null || v === '' ? brut : String(v);
     });

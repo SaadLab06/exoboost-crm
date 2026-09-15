@@ -100,6 +100,9 @@ check('chaque type declare est connu (etat-des-lieux, -aller, facture ou contrat
 // le document a signer (cable le 12/09).
 check('mail 2 (contrat a signer) attend le contrat',
   PIECES_JOINTES_DYNAMIQUES['Email 2 - Contrat à signer'] === 'contrat');
+// Son texte annonce le contrat signe en piece jointe ; rien ne le joignait avant le 15/09.
+check('mail 2.1 (contrat signe) joint le contrat',
+  PIECES_JOINTES_DYNAMIQUES['Email 2.1 - Confirmation signature'] === 'contrat');
 /* Depuis le 11/09, Email 3 cumule DELIBEREMENT les deux regimes : ses 3 guides statiques
  * (PIECES_JOINTES) plus l'etat des lieux aller genere pour ce dossier (Gauthier, confirmer
  * que l'aller part avec le mail d'arrivee). Les autres modeles restent single-regime :

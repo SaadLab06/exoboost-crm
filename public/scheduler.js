@@ -214,5 +214,17 @@
     }
   }
 
-  return { messagesDus, REGLES, PAIEMENTS_VALIDES };
+  /* L'objet d'un mail au moment de l'envoi. Le Titre d'une ligne mise en file ici est sa
+   * cle de deduplication (« [auto contrat] Email 2 - Contrat à signer - 1023 », voir
+   * pousser()), pas un objet : /api/envoi l'envoyait tel quel et le client le recevait en
+   * objet (vu en envoi test le 15/09). Les autres chemins (composeur, cloture) ecrivent
+   * deja l'objet rempli dans le Titre, on le leur rend intact. Sans modele ni Objet :
+   * chaine vide, sender.js met alors un objet generique plutot que la cle interne. */
+  const estTitreAuto = (titre) => /^\[auto /.test(titre || '');
+  function objetEmail(titre, modele, vars) {
+    if (!estTitreAuto(titre)) return titre || '';
+    return modele && modele['Objet'] ? Rental.remplir(modele['Objet'], vars || {}) : '';
+  }
+
+  return { messagesDus, REGLES, PAIEMENTS_VALIDES, estTitreAuto, objetEmail };
 }));

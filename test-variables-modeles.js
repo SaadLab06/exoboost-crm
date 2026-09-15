@@ -57,7 +57,8 @@ function clesDuBloc(source, depart) {
     const avant = corps.slice(0, k).replace(/[ \t]+$/, '');
     const debutDeLigne = k === 0 || avant.endsWith('\n') || avant.endsWith(',');
     if (!debutDeLigne) continue;
-    const m = /^([a-z_][a-z0-9_]*)\s*:/i.exec(corps.slice(k));
+    // \p{L} et non [a-z] : la cle liste_dommages_barème (app.js) porte un accent.
+    const m = corps.slice(k).match(/^([\p{L}_][\p{L}\p{N}_]*)\s*:/u);
     if (m) { cles.add(m[1]); k += m[0].length - 1; }
   }
   return cles;
@@ -88,7 +89,7 @@ const { nomModele } = require('./modeles-v15.js');
 const modeles = source.messages.filter(m => !m.supprimer);
 
 const variablesDe = m => new Set(
-  [...`${m.objet || ''} ${m.texte || ''}`.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(x => x[1]));
+  [...`${m.objet || ''} ${m.texte || ''}`.matchAll(/\{\{\s*([\p{L}\p{N}_]+)\s*\}\}/gu)].map(x => x[1]));
 
 console.log('\n# chemin AUTOMATIQUE : aucune variable sans source toleree');
 let auto = 0;
@@ -140,31 +141,23 @@ const nouveaux = Object.keys(trouves).filter(n => !(n in MANQUES_CONNUS));
 check(`aucun NOUVEAU modele manuel avec variable sans source${nouveaux.length ? ' -> ' + nouveaux.join(' | ') : ''}`,
   nouveaux.length === 0);
 
-console.log('\n# placeholders que le moteur ne peut meme pas VOIR');
-/* Piege d'une autre nature, trouve en ecrivant ce test. `remplir()` reconnait
- * /\{\{\s*(\w+)\s*\}\}/, et `\w` s'arrete a [A-Za-z0-9_]. Un accent dans un nom de
- * variable rend donc le placeholder invisible au moteur : il n'est pas « non rempli »,
- * il n'est jamais examine, et aucune source ne le sauvera jamais.
- *
- * Un seul cas aujourd'hui, {{liste_dommages_barème}} dans Email 9. Il est liste ici
- * plutot que corrige en douce : renommer une variable d'un modele est un changement de
- * texte, et les textes appartiennent a Gauthier. La liste fige le connu, elle ne doit
- * pas grandir. */
-const ACCENT_CONNU = { 'Email 9 - Retenu sur caution': ['liste_dommages_barème'] };
-const MOTEUR = /\{\{\s*\w+\s*\}\}/;
-const invisibles = {};
+console.log('\n# placeholders accentues : le moteur les voit');
+/* Trouve en ecrivant ce test le 09/09 : `remplir()` reconnaissait /\{\{\s*(\w+)\s*\}\}/,
+ * et `\w` s'arrete a [A-Za-z0-9_]. {{liste_dommages_barème}} (Email 9) n'etait donc
+ * jamais examine et partait tel quel chez le client (vu en envoi test le 15/09).
+ * Corrige le 15/09 dans le MOTEUR plutot qu'en renommant la variable : les textes
+ * appartiennent a Gauthier. Ce controle echoue si un placeholder redevient invisible. */
+const R = require('./public/rental.js');
+const MOTEUR = /\{\{\s*[\p{L}\p{N}_]+\s*\}\}/u;
+const invisibles = [];
 for (const m of modeles) {
   const tous = [...`${m.objet || ''} ${m.texte || ''}`.matchAll(/\{\{[^}]*\}\}/g)].map(x => x[0]);
-  const muets = tous.filter(t => !MOTEUR.test(t)).map(t => t.slice(2, -2).trim());
-  if (muets.length) invisibles[nomModele(m)] = muets.sort();
+  if (tous.some(t => !MOTEUR.test(t))) invisibles.push(nomModele(m));
 }
-for (const [nom, attendus] of Object.entries(ACCENT_CONNU)) {
-  check(`${nom} : placeholder illisible connu, inchange`,
-    JSON.stringify(invisibles[nom] || []) === JSON.stringify(attendus));
-}
-const nouveauxMuets = Object.keys(invisibles).filter(n => !(n in ACCENT_CONNU));
-check(`aucun NOUVEAU placeholder invisible du moteur${nouveauxMuets.length ? ' -> ' + nouveauxMuets.join(' | ') : ''}`,
-  nouveauxMuets.length === 0);
+check(`aucun placeholder invisible du moteur${invisibles.length ? ' -> ' + invisibles.join(' | ') : ''}`,
+  invisibles.length === 0);
+check('remplir() remplit un nom de variable accentue',
+  R.remplir('{{liste_dommages_barème}}', { 'liste_dommages_barème': 'x' }) === 'x');
 
 console.log('\n# le changement du 09/09 sur MAIL 8');
 const m8 = modeles.find(m => m.canal === 'Email' && m.numero === '8');
@@ -179,5 +172,11 @@ check('MAIL 8 a une ligne vide apres la salutation', /\{\{prenom\}\},\n\n/.test(
 check('MAIL 8 garde les apostrophes droites de la base', !m8.texte.includes(String.fromCharCode(8217)));
 const m9 = modeles.find(m => m.canal === 'Email' && m.numero === '9');
 check("MAIL 9 annonce l'etat des lieux en piece jointe", /état des lieux/i.test(m9.pieces || ''));
+const EDL = require('./public/etat-des-lieux.js');
+check('MAIL 9 : liste_dommages_barème liste les lignes cochees avec leur montant',
+  EDL.listeDommages({ 'Réponses': JSON.stringify({ retenue: { lignes: ['rayure', 'cable'], total: 70 } }) })
+    === "Rayure superficielle / marque d'usage (60 €), Câble ou chargeur manquant (10 €)");
+check('MAIL 9 : sans etat des lieux ou JSON illisible, chaine vide (le composeur met son repere)',
+  EDL.listeDommages(null) === '' && EDL.listeDommages({ 'Réponses': 'pas du json' }) === '');
 
 console.log(`\n${ok} verifications OK.`);
